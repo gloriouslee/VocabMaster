@@ -211,6 +211,7 @@ describe('Vocabulary import migrations (real Postgres)', () => {
       '20261008144108_vocabmaster_schema.sql',
       '20261014163404_vocabulary_import_batches.sql',
       '20261015090000_atomic_vocabulary_import.sql',
+      '20261114120000_nested_import_folders.sql',
     ]) await db.exec(readFileSync(dir + file, 'utf8'));
 
     const user = '00000000-0000-0000-0000-00000000000a';
@@ -244,5 +245,41 @@ describe('Vocabulary import migrations (real Postgres)', () => {
 
     await assert.rejects(() => asUser(`select public.create_vocabulary_import_batch('bad.csv', '[{"folder_id":"4c2f6a8e-1b3d-4f59-8a7c-2e6d0b1f9c99","word":"broken","meaning":"x"}]'::jsonb, '[]'::jsonb)`));
     assert.equal((await asUser<{ count: number }>(`select count(*)::int as count from public.vocabulary_import_batches where file_name = 'bad.csv'`))[0].count, 0);
+
+    // --- Nested folders: "Environment / Climate" arrives as parent then child ---
+    const parentId = '6d1e2b3c-4f5a-4b6c-8d7e-9f0a1b2c3d4e';
+    const childId = '7e2f3c4d-5a6b-4c7d-9e8f-0a1b2c3d4e5f';
+    const [existing] = await asUser<{ id: string }>(`insert into public.folders (user_id, name) values ('${user}', 'Existing') returning id`);
+    const nestedFolders = [
+      { id: parentId, name: 'Environment', parent_id: null },
+      { id: childId, name: 'Climate', parent_id: parentId },
+    ];
+    const nestedRows = [
+      { folder_id: childId, word: 'glacier', meaning: 'song bang' },
+      { folder_id: existing.id, word: 'kept', meaning: 'giu lai' },
+    ];
+    await asUser(`select public.create_vocabulary_import_batch('nested.txt', $1::jsonb, $2::jsonb)`, [JSON.stringify(nestedRows), JSON.stringify(nestedFolders)]);
+    const [climate] = await asUser<{ parent_id: string | null }>(`select parent_id from public.folders where id = $1`, [childId]);
+    assert.equal(climate.parent_id, parentId, 'child folder points at the parent created in the same batch');
+    const [glacier] = await asUser<{ folder_id: string }>(`select folder_id from public.vocabularies where word = 'glacier'`);
+    assert.equal(glacier.folder_id, childId);
+    const [nestedBatch] = await asUser<{ id: string; created_folder_ids: string[] }>(`select id, created_folder_ids from public.vocabulary_import_batches where file_name = 'nested.txt'`);
+    assert.deepEqual(nestedBatch.created_folder_ids, [parentId, childId]);
+
+    // Folders without parent_id still work, and a parent owned by someone else is refused.
+    const strangerFolder = '8f3a4b5c-6d7e-4f8a-9b0c-1d2e3f4a5b6c';
+    await db.exec(`insert into auth.users values ('00000000-0000-0000-0000-00000000000b'); insert into public.folders (id, user_id, name) values ('${strangerFolder}', '00000000-0000-0000-0000-00000000000b', 'Not yours')`);
+    await assert.rejects(() => asUser(`select public.create_vocabulary_import_batch('stolen.txt', $1::jsonb, $2::jsonb)`, [
+      JSON.stringify([{ word: 'x', meaning: 'y' }]),
+      JSON.stringify([{ id: '9a4b5c6d-7e8f-4a9b-8c1d-2e3f4a5b6c7d', name: 'Intruder', parent_id: strangerFolder }]),
+    ]), /violates foreign key/);
+    assert.equal((await asUser<{ count: number }>(`select count(*)::int as count from public.vocabulary_import_batches where file_name = 'stolen.txt'`))[0].count, 0, 'whole batch rolled back');
+
+    // Removing the batch clears the empty child and then its empty parent; the pre-existing folder stays.
+    const [nestedDeleted] = await asUser<{ result: { words_deleted: number; folders_deleted: number } }>(`select public.delete_vocabulary_import_batch($1) as result`, [nestedBatch.id]);
+    assert.equal(nestedDeleted.result.words_deleted, 2);
+    assert.equal(nestedDeleted.result.folders_deleted, 2, 'child and parent both removed');
+    // "Imported topic" still holds the edited and studied words from the first batch, so it stays too.
+    assert.deepEqual((await asUser<{ name: string }>(`select name from public.folders order by name`)).map((row) => row.name), ['Existing', 'Imported topic']);
   }, 120_000);
 });

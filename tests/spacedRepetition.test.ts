@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { formatInterval, previewIntervals, scheduleReview, type SchedulingState } from '@/lib/spacedRepetition';
+import {
+  RATING_HELP,
+  RATING_HELP_CARDS,
+  RELEARN_GAP,
+  formatInterval,
+  previewIntervals,
+  ratingHelpVisible,
+  ratingLabels,
+  scheduleReview,
+  type SchedulingState,
+} from '@/lib/spacedRepetition';
 import { makeWord } from './fixtures';
 
 const fresh: SchedulingState = { intervalDays: 0, repetitions: 0, easeFactor: 2.5 };
@@ -51,8 +61,58 @@ describe('previewIntervals', () => {
   });
 });
 
+describe('ratingLabels', () => {
+  const card = makeWord({ id: 'a', repetitions: 2, intervalDays: 3 });
+
+  it('says when the card comes back in this session before it says the calendar gap', () => {
+    expect(ratingLabels(card, { relearn: false, practiceOnly: false })).toEqual({
+      forgot: 'Again in 4 cards',
+      hard: '7 cards later · then 4 days',
+      good: '8 days',
+      easy: '10 days',
+    });
+  });
+
+  it('shows a one-day check for a relearn that completes a lapse, and no change otherwise', () => {
+    expect(ratingLabels(makeWord({ id: 'b', intervalDays: 0 }), { relearn: true, practiceOnly: false })).toEqual({
+      forgot: 'Again in 4 cards',
+      hard: 'Again in 7 cards',
+      good: '1 day',
+      easy: '1 day',
+    });
+    expect(ratingLabels(makeWord({ id: 'c', intervalDays: 1, repetitions: 1 }), { relearn: true, practiceOnly: false })).toMatchObject({ good: 'Done', easy: 'Done' });
+  });
+
+  it('never promises a schedule change during extra practice', () => {
+    expect(ratingLabels(card, { relearn: false, practiceOnly: true })).toEqual({
+      forgot: 'Again in 4 cards',
+      hard: 'Again in 7 cards',
+      good: 'Done',
+      easy: 'Done',
+    });
+  });
+});
+
+describe('rating guide', () => {
+  it('stays visible until ten cards have been rated or it was dismissed', () => {
+    expect(ratingHelpVisible(null)).toBe(true);
+    expect(ratingHelpVisible('garbage')).toBe(true);
+    expect(ratingHelpVisible('9')).toBe(true);
+    expect(ratingHelpVisible(String(RATING_HELP_CARDS))).toBe(false);
+    expect(ratingHelpVisible('40')).toBe(false);
+  });
+
+  it('explains all four buttons', () => {
+    expect(RATING_HELP.map((entry) => entry.rating)).toEqual(['forgot', 'hard', 'good', 'easy']);
+  });
+});
+
 describe('SQL parity', () => {
   const sql = readFileSync('supabase/migrations/20261103143035_persist_relearning.sql', 'utf8');
+
+  it('re-queues Forgot and Hard the same number of cards later as the server', () => {
+    expect(sql).toContain(`case when p_rating = 'forgot' then ${RELEARN_GAP.forgot} else ${RELEARN_GAP.hard} end`);
+  });
 
   it('uses the same constants as the TypeScript scheduler', () => {
     for (const fragment of [

@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { chineseTestText, detectLanguage, findVoice, languageForText, missingVoiceMessage, summariseVoices, type VoiceLike } from '@/lib/speech';
+import {
+  HAN_SCRIPT,
+  REPEAT_TAP_MS,
+  SLOW_RATE,
+  autoSpeakEnabled,
+  chineseTestText,
+  detectLanguage,
+  findVoice,
+  isRepeatTap,
+  languageForText,
+  missingVoiceMessage,
+  speechRate,
+  summariseVoices,
+  type VoiceLike,
+} from '@/lib/speech';
 
 const voice = (lang: string, name = lang, localService = true): VoiceLike => ({ lang, name, localService });
 
@@ -17,6 +31,12 @@ describe('detectLanguage', () => {
     expect(detectLanguage('iPhone 手机')).toBe('zh');
     expect(detectLanguage('123 !?')).toBe('en');
     expect(detectLanguage('')).toBe('en');
+  });
+
+  it('recognises rare characters outside the BMP (CJK Extension B and later)', () => {
+    expect(detectLanguage('\u{20000}')).toBe('zh');
+    expect(HAN_SCRIPT.test('\u{2a700}')).toBe(true);
+    expect(HAN_SCRIPT.test('a')).toBe(false);
   });
 });
 
@@ -81,5 +101,37 @@ describe('device voice help', () => {
   it('names the missing language in the help message', () => {
     expect(missingVoiceMessage('zh-CN')).toContain('Chinese');
     expect(missingVoiceMessage('ko-KR')).toContain('Korean');
+  });
+});
+
+describe('speaking rate', () => {
+  it('reads Chinese a little slower by default and honours an explicit rate', () => {
+    expect(speechRate('en-US')).toBe(1);
+    expect(speechRate('zh-CN')).toBe(0.9);
+    expect(speechRate('en-GB', SLOW_RATE)).toBe(SLOW_RATE);
+    expect(speechRate('zh-TW', SLOW_RATE)).toBe(SLOW_RATE);
+  });
+
+  it('keeps the rate inside what browsers accept', () => {
+    expect(speechRate('en-US', 0)).toBe(0.1);
+    expect(speechRate('en-US', 9)).toBe(2);
+  });
+});
+
+describe('isRepeatTap', () => {
+  it('is a repeat only for the same text inside the window', () => {
+    const previous = { text: 'mitigate', at: 1000 };
+    expect(isRepeatTap(previous, 'mitigate', 1000 + REPEAT_TAP_MS - 1)).toBe(true);
+    expect(isRepeatTap(previous, 'mitigate', 1000 + REPEAT_TAP_MS)).toBe(false);
+    expect(isRepeatTap(previous, 'other', 1500)).toBe(false);
+    expect(isRepeatTap(null, 'mitigate', 1500)).toBe(false);
+  });
+});
+
+describe('auto speak preference', () => {
+  it('is on unless it was explicitly turned off', () => {
+    expect(autoSpeakEnabled(null)).toBe(true);
+    expect(autoSpeakEnabled('true')).toBe(true);
+    expect(autoSpeakEnabled('false')).toBe(false);
   });
 });

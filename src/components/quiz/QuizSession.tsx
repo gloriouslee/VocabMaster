@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, CheckCircle2, XCircle, ArrowRight, LogOut, AlertTriangle } from 'lucide-react';
 import { QuizAnswer, QuizQuestion, TYPE_LABELS, isAnswerCorrect, isNearSpelling } from '@/lib/quizBuilder';
 import { speak as speakAloud } from '@/lib/speech';
+import { ExampleText } from '@/components/common/ExampleText';
 
 export type { QuizQuestion, QuizAnswer };
 
@@ -121,7 +122,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
         <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Question {currentIndex + 1} of {questions.length}</span>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{TYPE_LABELS[question.type]}</span>
-          <button type="button" onClick={onExit} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="Your progress is saved">
+          <button type="button" onClick={onExit} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="Your progress is saved">
             <LogOut className="h-3.5 w-3.5" /> Save &amp; exit
           </button>
         </div>
@@ -135,7 +136,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
         <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="flex-1">{error}</span>
-          <button type="button" onClick={() => void handleNext()} className="font-semibold underline">Retry</button>
+          <button type="button" onClick={() => void handleNext()} className="-my-2 min-h-[44px] touch-manipulation px-2 font-semibold underline">Retry</button>
         </p>
       )}
 
@@ -143,16 +144,17 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
         <div className="space-y-2 rounded-2xl border border-slate-100 bg-slate-50 p-5 text-center">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{promptLabel[question.type]}</p>
           {question.type === 'listening' ? (
-            <button type="button" onClick={() => speak(question.audioText || '')} className="mx-auto flex items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700" aria-label="Play the word again">
-              <Volume2 className="h-5 w-5" /> Play again <kbd className="rounded bg-white/20 px-1.5 text-[10px]">P</kbd>
+            <button type="button" onClick={() => speak(question.audioText || '')} className="mx-auto flex min-h-[44px] touch-manipulation items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700" aria-label="Play the word again">
+              <Volume2 className="h-5 w-5" /> Play again <kbd className="hide-on-touch hidden rounded bg-white/20 px-1.5 text-[10px] sm:inline">P</kbd>
             </button>
           ) : (
             <div className="flex items-center justify-center gap-2">
               <h2 className={`font-extrabold text-slate-900 ${question.type === 'cloze' ? 'text-xl italic leading-relaxed' : 'text-3xl'}`}>
-                {question.type === 'cloze' ? `“${question.prompt}”` : question.prompt}
+                {/* After answering, the cloze blank is filled in and the word highlighted. */}
+                {question.type === 'cloze' ? <>“{isAnswered && question.vocab.example ? <ExampleText vocab={question.vocab} /> : question.prompt}”</> : question.prompt}
               </h2>
               {question.type === 'mcq' && (
-                <button type="button" onClick={() => speak(question.prompt)} aria-label={`Pronounce ${question.prompt}`} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-200/50 hover:text-indigo-600">
+                <button type="button" onClick={() => speak(question.prompt)} aria-label={`Pronounce ${question.prompt}`} className="inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 hover:bg-slate-200/50 hover:text-indigo-600">
                   <Volume2 className="h-5 w-5" />
                 </button>
               )}
@@ -185,12 +187,12 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               spellCheck={false}
               aria-label="Type the English word"
               placeholder="Type your answer…"
-              className={`min-w-0 flex-1 rounded-xl border-2 px-3 py-3 text-center text-base outline-none ${
+              className={`min-h-[44px] min-w-0 flex-1 rounded-xl border-2 px-3 py-3 text-center text-base outline-none ${
                 isAnswered ? (isCorrect ? 'border-emerald-500 bg-emerald-50' : 'border-rose-500 bg-rose-50') : 'border-slate-300 focus:border-indigo-500'
               }`}
             />
             {!isAnswered && (
-              <button type="submit" disabled={!typed.trim()} className="rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">Check</button>
+              <button type="submit" disabled={!typed.trim()} className="min-h-[44px] touch-manipulation rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">Check</button>
             )}
           </form>
         ) : (
@@ -212,7 +214,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
                   aria-checked={isChosen}
                   onClick={() => submitAnswer(option)}
                   disabled={isAnswered}
-                  className={`flex w-full items-center justify-between rounded-2xl border-2 p-3.5 text-left text-sm transition-all ${style}`}
+                  className={`flex min-h-[44px] w-full touch-manipulation items-center justify-between rounded-2xl border-2 p-3.5 text-left text-sm transition-all ${style}`}
                 >
                   <span className="flex items-center gap-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-bold text-slate-600">{String.fromCharCode(65 + index)}</span>
@@ -236,15 +238,16 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               <div className="flex flex-wrap items-center gap-2 text-slate-800">
                 <span className="text-base font-extrabold">{question.vocab.word}</span>
                 {question.vocab.phonetic && <span className="font-mono text-xs text-slate-600">{question.vocab.phonetic}</span>}
-                <button type="button" onClick={() => speak(question.vocab.word)} aria-label={`Pronounce ${question.vocab.word}`} className="rounded-full p-1 text-slate-500 hover:bg-white hover:text-indigo-600">
+                <button type="button" onClick={() => speak(question.vocab.word)} aria-label={`Pronounce ${question.vocab.word}`} className="-my-2 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 hover:bg-white hover:text-indigo-600">
                   <Volume2 className="h-4 w-4" />
                 </button>
                 <span className="text-slate-600">· {question.vocab.meaning}</span>
               </div>
-              {question.vocab.example && (
+              {/* A cloze question already shows the filled-in sentence above, so it is not repeated here. */}
+              {question.vocab.example && question.type !== 'cloze' && (
                 <p className="flex items-start gap-1.5 text-xs italic leading-relaxed text-slate-600">
-                  <span>“{question.vocab.example}”</span>
-                  <button type="button" onClick={() => speak(question.vocab.example || '')} aria-label="Read the example sentence aloud" className="shrink-0 rounded-full p-1 text-slate-500 not-italic hover:bg-white hover:text-indigo-600">
+                  <span>“<ExampleText vocab={question.vocab} />”</span>
+                  <button type="button" onClick={() => speak(question.vocab.example || '')} aria-label="Read the example sentence aloud" className="-my-3 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 not-italic hover:bg-white hover:text-indigo-600">
                     <Volume2 className="h-3.5 w-3.5" />
                   </button>
                 </p>
@@ -257,7 +260,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
         </div>
 
         <div className="flex items-center justify-between gap-3">
-          <span className="hidden text-xs text-slate-500 sm:block">
+          <span className="hide-on-touch hidden text-xs text-slate-500 sm:block">
             {isAnswered ? <><kbd className="rounded bg-slate-100 px-1">Enter</kbd> next</> : question.type === 'typing' ? 'Type then press Enter' : <><kbd className="rounded bg-slate-100 px-1">1–4</kbd> or <kbd className="rounded bg-slate-100 px-1">A–D</kbd> to answer</>}
           </span>
           {isAnswered && (
@@ -265,7 +268,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               type="button"
               onClick={() => void handleNext()}
               disabled={isSaving}
-              className="ml-auto flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-slate-800 disabled:opacity-60"
+              className="ml-auto flex min-h-[44px] touch-manipulation items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-slate-800 disabled:opacity-60"
             >
               <span>{isSaving ? 'Saving…' : isLast ? 'View results' : 'Next question'}</span>
               <ArrowRight className="h-4 w-4" />

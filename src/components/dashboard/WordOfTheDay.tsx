@@ -5,6 +5,7 @@ import { Volume2, Sparkles, RefreshCw, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { Vocabulary } from '@/types';
 import { speak } from '@/lib/speech';
+import { splitExample } from '@/lib/cards';
 
 interface WordOfTheDayProps {
   vocabularies: Vocabulary[];
@@ -92,7 +93,13 @@ export function WordOfTheDay({ vocabularies }: WordOfTheDayProps) {
           </p>
           {currentWord.example && (
             <p className="text-xs text-slate-300 mt-2 italic bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
-              &quot;{currentWord.example}&quot;
+              &quot;
+              {splitExample(currentWord).map((part, position) =>
+                part.isWord
+                  ? <mark key={position} className="rounded bg-indigo-500/30 px-0.5 font-semibold not-italic text-white">{part.text}</mark>
+                  : <React.Fragment key={position}>{part.text}</React.Fragment>,
+              )}
+              &quot;
             </p>
           )}
         </div>

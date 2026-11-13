@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { StorageService } from '@/lib/storage';
-import { persistSetting } from '@/lib/settings';
+import { SETTINGS_UPDATED_EVENT, persistSetting } from '@/lib/settings';
 import {
   DEFAULT_DAILY_PREFS,
   DailyPrefs,
@@ -17,9 +17,11 @@ import { ExamGoal, loadExamGoal, planForExam, saveExamGoal } from '@/lib/examGoa
 import { createBackup, parseBackup, previewBackupRestore } from '@/lib/backup';
 import { STARTER_PACK_SIZE } from '@/lib/starterPack';
 import {
+  AUTO_SPEAK_KEY,
   CHINESE_VARIANTS,
   CHINESE_VARIANT_KEY,
   ChineseVariant,
+  autoSpeakEnabled,
   chineseTestText,
   loadVoices,
   missingVoiceMessage,
@@ -31,7 +33,6 @@ import { supabase } from '@/lib/supabase';
 import { MAX_NAME_LENGTH, Profile, profileFromUser, removeAvatar, updateDisplayName, uploadAvatar } from '@/lib/profile';
 import { Avatar } from '@/components/layout/Avatar';
 import { InstallAppCard } from '@/components/common/InstallAppCard';
-import type { Folder, Vocabulary } from '@/types';
 
 type Notice = { tone: 'ok' | 'error'; text: string } | null;
 
@@ -60,6 +61,7 @@ export default function SettingsPage() {
   const [exam, setExam] = useState<ExamGoal | null>(null);
   const [chinese, setChinese] = useState<ChineseVariant>('zh-CN');
   const [chineseWritingEnabled, setChineseWritingEnabled] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const [voices, setVoices] = useState<ReturnType<typeof summariseVoices> | null>(null);
   const [newWords, setNewWords] = useState(0);
   const [notice, setNotice] = useState<{ section: string; value: Notice }>({ section: '', value: null });
@@ -69,8 +71,6 @@ export default function SettingsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [restorePreview, setRestorePreview] = useState<{ file: File; backup: ReturnType<typeof parseBackup>; foldersCreated: number; added: number; skipped: number } | null>(null);
-  const [currentFolders, setCurrentFolders] = useState<Folder[]>([]);
-  const [currentWords, setCurrentWords] = useState<Vocabulary[]>([]);
 
   const loadProfile = async () => {
     if (!supabase) return;
@@ -84,21 +84,26 @@ export default function SettingsPage() {
   /** Reloads words and folders so the exam plan and restore preview reflect the library right now. */
   const refreshLibrary = async () => {
     const [words, folders] = await Promise.all([StorageService.getVocabularies(), StorageService.getFolders()]);
-    setCurrentWords(words);
-    setCurrentFolders(folders);
     setNewWords(words.filter((word) => word.status === 'new').length);
     return { words, folders };
   };
 
   useEffect(() => {
+    const readPrefs = () => {
+      setChinese(readSpeechPreferences().chinese);
+      setChineseWritingEnabled(window.localStorage.getItem('vocabmaster.chineseWritingEnabled') === 'true');
+      setAutoSpeak(autoSpeakEnabled(window.localStorage.getItem(AUTO_SPEAK_KEY)));
+      setPrefs(loadDailyPrefs());
+      setExam(loadExamGoal());
+      setAccent(window.localStorage.getItem('vocabmaster.accent') === 'en-GB' ? 'en-GB' : 'en-US');
+    };
     void loadProfile();
-    setChinese(readSpeechPreferences().chinese);
-    setChineseWritingEnabled(window.localStorage.getItem('vocabmaster.chineseWritingEnabled') === 'true');
+    readPrefs();
     void loadVoices().then((list) => setVoices(summariseVoices(list)));
-    setPrefs(loadDailyPrefs());
-    setExam(loadExamGoal());
-    setAccent(window.localStorage.getItem('vocabmaster.accent') === 'en-GB' ? 'en-GB' : 'en-US');
     void refreshLibrary().catch(() => say('backup', 'error', 'Your library could not be loaded, so the exam plan and restore preview may be out of date.'));
+    // The account sync finishes after this screen mounts and may replace the local copy of every preference.
+    window.addEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
+    return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
   }, []);
 
   const say = (section: string, tone: 'ok' | 'error', text: string) => setNotice({ section, value: { tone, text } });
@@ -131,6 +136,11 @@ export default function SettingsPage() {
   const updateChinese = (next: ChineseVariant) => {
     setChinese(next);
     persistSetting(CHINESE_VARIANT_KEY, next);
+  };
+
+  const updateAutoSpeak = (enabled: boolean) => {
+    setAutoSpeak(enabled);
+    persistSetting(AUTO_SPEAK_KEY, String(enabled));
   };
 
   const updateChineseWriting = (enabled: boolean) => {
@@ -309,6 +319,13 @@ export default function SettingsPage() {
             <select value={chinese} onChange={(event) => updateChinese(event.target.value as ChineseVariant)} className={selectClass}>
               {CHINESE_VARIANTS.map((variant) => <option key={variant.value} value={variant.value}>{variant.label}</option>)}
             </select>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" checked={autoSpeak} onChange={(event) => updateAutoSpeak(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span>
+              <span className="block text-sm font-semibold text-slate-800">Read flashcards aloud automatically</span>
+              <span className="mt-0.5 block text-xs text-slate-500">Each word is pronounced when its card appears (or when the answer is revealed). You can also mute it from the study screen.</span>
+            </span>
           </label>
           <div className="space-y-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
             <p>

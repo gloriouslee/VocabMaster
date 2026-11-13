@@ -14,12 +14,13 @@ import {
   QuizSource,
   WeaknessInfo,
   buildQuiz,
+  buildRetryQuestions,
   dedupeWords,
   minimumWords,
   quizReviewOutcomes,
 } from '@/lib/quizBuilder';
-import { shuffle } from '@/lib/shuffle';
-import { persistSetting } from '@/lib/settings';
+import { getFolderScopeIds } from '@/lib/folderScope';
+import { SETTINGS_UPDATED_EVENT, persistSetting } from '@/lib/settings';
 import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 
 const SESSION_KEY = 'vocabmaster.quizSession';
@@ -40,6 +41,19 @@ interface QuizSnapshot {
   source?: QuizSource;
   format?: QuizFormat;
   applyToSchedule?: boolean;
+}
+
+/** Saved quiz preferences, or the defaults when nothing valid is stored. */
+function readQuizPrefs(): QuizPrefs {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PREFS_KEY) || 'null');
+    if (saved && SOURCES.includes(saved.source) && FORMATS.includes(saved.format) && typeof saved.count === 'number') {
+      return { count: saved.count, source: saved.source, format: saved.format, applyToSchedule: typeof saved.applyToSchedule === 'boolean' ? saved.applyToSchedule : false };
+    }
+  } catch {
+    // Keep defaults when saved preferences cannot be read.
+  }
+  return DEFAULT_PREFS;
 }
 
 const toSnapshotAnswers = (answers: QuizAnswer[]) =>
@@ -87,6 +101,8 @@ export default function QuizPage() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [initialAnswers, setInitialAnswers] = useState<QuizAnswer[]>([]);
   const [folderIds, setFolderIds] = useState<string[]>([]);
+  // Words in the quiz's scope, so a retry round can draw fresh distractors from the same topics.
+  const [scopePool, setScopePool] = useState<Vocabulary[]>([]);
   const [quizSettings, setQuizSettings] = useState<QuizSettings>(DEFAULT_PREFS);
   const [isPractice, setIsPractice] = useState(false);
   const [startedAt, setStartedAt] = useState(Date.now());
@@ -103,15 +119,17 @@ export default function QuizPage() {
   const weaknessInfo = useMemo<WeaknessInfo>(() => ({ lapses, mistakes: countMistakes(mistakes) }), [lapses, mistakes]);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(PREFS_KEY) || 'null');
-      if (saved && SOURCES.includes(saved.source) && FORMATS.includes(saved.format) && typeof saved.count === 'number') {
-        setPrefs({ count: saved.count, source: saved.source, format: saved.format, applyToSchedule: typeof saved.applyToSchedule === 'boolean' ? saved.applyToSchedule : false });
-      }
-    } catch {
-      // Keep defaults when saved preferences cannot be read.
-    }
+    const readPrefs = () => {
+      // Keep the same object when nothing changed so the config form does not reset a choice in progress.
+      setPrefs((current) => {
+        const next = readQuizPrefs();
+        return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+      });
+    };
+    readPrefs();
     setPrefsReady(true);
+    // The account sync finishes after this screen mounts and may replace the local copy.
+    window.addEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
 
     void Promise.all([
       StorageService.getFolders(),
@@ -130,6 +148,7 @@ export default function QuizPage() {
       })
       .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load quiz data.'))
       .finally(() => setIsLoading(false));
+    return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
   }, []);
 
   const persistSnapshot = (next: QuizSnapshot | null) => {
@@ -140,6 +159,12 @@ export default function QuizPage() {
 
   /** Time spent answering so far: earlier sittings of a resumed quiz plus this one. */
   const activeElapsed = () => priorElapsedMs + (Date.now() - sittingStartedAt);
+
+  /** Unique words inside the ticked folders and their subfolders; the whole library when none is ticked. */
+  const scopeWords = (ids: string[]) => {
+    const scopeSet = ids.length > 0 ? new Set(ids.flatMap((id) => Array.from(getFolderScopeIds(folders, id)))) : null;
+    return dedupeWords(vocabularies.filter((word) => !scopeSet || (word.folderId !== null && scopeSet.has(word.folderId))));
+  };
 
   const beginSession = (nextQuestions: QuizQuestion[], answers: QuizAnswer[], practice: boolean, ids: string[], started: number, settings: QuizSettings, elapsedBefore = 0) => {
     setQuestions(nextQuestions);
@@ -182,6 +207,7 @@ export default function QuizPage() {
 
     const started = Date.now();
     persistSnapshot({ questions: generated, answers: [], folderIds: options.folderIds, startedAt: started, elapsedMs: 0, ...settings });
+    setScopePool(scope);
     beginSession(generated, [], false, options.folderIds, started, settings);
   };
 
@@ -192,6 +218,7 @@ export default function QuizPage() {
       const question = byId.get(answer.questionId);
       return question ? [{ question, selectedAnswer: answer.selectedAnswer, isCorrect: answer.isCorrect }] : [];
     });
+    setScopePool(scopeWords(snapshot.folderIds));
     beginSession(snapshot.questions, answers, false, snapshot.folderIds, snapshot.startedAt, {
       source: snapshot.source || prefs.source,
       format: snapshot.format || prefs.format,
@@ -273,11 +300,10 @@ export default function QuizPage() {
   };
 
   const handleRetryWrong = () => {
-    const missed = finalAnswers.filter((answer) => !answer.isCorrect).map((answer, index) => ({
-      ...answer.question,
-      id: `retry-${index}`,
-      options: shuffle(answer.question.options),
-    }));
+    // Each missed word comes back one format harder, with wrong options drawn afresh, so the
+    // retry tests the word rather than memory of which option was right last time.
+    const pool = scopePool.length > 0 ? scopePool : scopeWords(folderIds);
+    const missed = buildRetryQuestions(finalAnswers, pool);
     beginSession(missed, [], true, folderIds, Date.now(), quizSettings);
   };
 

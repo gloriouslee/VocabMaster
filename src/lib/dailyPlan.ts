@@ -18,7 +18,16 @@ export const MAX_REVIEW_OPTIONS = [25, 50, 100, 0] as const;
 export const BACKLOG_RESTART_THRESHOLD = 100;
 
 const PREFS_KEY = 'vocabmaster.dailyPrefs';
-const SECONDS_PER_CARD = 8;
+/** Rough pace used for every time estimate in the app. */
+export const SECONDS_PER_CARD = 8;
+/** Session-length choices offered next to the start button, in minutes. */
+export const TIME_BUDGET_OPTIONS = [10, 15, 20] as const;
+export type TimeBudget = (typeof TIME_BUDGET_OPTIONS)[number];
+
+/** Returns the option when it is a valid session length, otherwise null (no time limit). */
+export function parseTimeBudget(value: unknown): TimeBudget | null {
+  return typeof value === 'number' && (TIME_BUDGET_OPTIONS as readonly number[]).includes(value) ? (value as TimeBudget) : null;
+}
 
 export interface TodayActivity {
   reviewsToday: number;
@@ -53,6 +62,11 @@ export function remainingNewToday(prefs: DailyPrefs, activity: TodayActivity): n
 
 export function estimateMinutes(cards: number): number {
   return cards === 0 ? 0 : Math.max(1, Math.round((cards * SECONDS_PER_CARD) / 60));
+}
+
+/** Inverse of `estimateMinutes`: how many cards fit in a session of `minutes` (at least one). */
+export function cardsForMinutes(minutes: number): number {
+  return Math.max(1, Math.floor((minutes * 60) / SECONDS_PER_CARD));
 }
 
 const isReview = (word: Vocabulary) => word.status !== 'new';

@@ -20,6 +20,11 @@ const MAX_EASE = 3;
 const MAX_INTERVAL_DAYS = 365;
 /** A word counts as mastered once it is scheduled at least this far ahead. */
 export const MASTERED_INTERVAL_DAYS = 21;
+/**
+ * How many cards later a Forgot/Hard card comes back inside the same session. Mirrors
+ * `case when p_rating = 'forgot' then 4 else 7 end` in `record_study_session_review`.
+ */
+export const RELEARN_GAP: Partial<Record<Rating, number>> = { forgot: 4, hard: 7 };
 
 const roundEase = (value: number) => Math.round(value * 100) / 100;
 
@@ -100,3 +105,55 @@ export function previewIntervals(vocab: Vocabulary): Record<Rating, string> {
     easy: formatInterval(scheduleReview(state, 'easy').intervalDays),
   };
 }
+
+export interface RatingLabelOptions {
+  /** The card is a same-session repeat of a Forgot/Hard answer. */
+  relearn: boolean;
+  /** Extra practice: nothing the learner rates touches the schedule. */
+  practiceOnly: boolean;
+}
+
+const againIn = (rating: Rating) => `Again in ${RELEARN_GAP[rating]} cards`;
+
+/**
+ * Honest label under each rating button: what happens to this card next, in this
+ * session first and on the calendar second. Mirrors `record_study_session_review`:
+ * a relearn Good/Easy on a lapsed card (interval 0) earns a one-day check, while a
+ * relearn of a card that still has a schedule leaves it alone.
+ */
+export function ratingLabels(vocab: Vocabulary, options: RatingLabelOptions): Record<Rating, string> {
+  if (options.practiceOnly) return { forgot: againIn('forgot'), hard: againIn('hard'), good: 'Done', easy: 'Done' };
+  if (options.relearn) {
+    const done = (vocab.intervalDays || 0) === 0 ? '1 day' : 'Done';
+    return { forgot: againIn('forgot'), hard: againIn('hard'), good: done, easy: done };
+  }
+  const intervals = previewIntervals(vocab);
+  return {
+    forgot: againIn('forgot'),
+    hard: `${RELEARN_GAP.hard} cards later · then ${intervals.hard}`,
+    good: intervals.good,
+    easy: intervals.easy,
+  };
+}
+
+/** Local-only counter of rated cards; the rating guide hides once it reaches RATING_HELP_CARDS. */
+export const RATING_HELP_KEY = 'vocabmaster.ratingHelpSeen';
+export const RATING_HELP_CARDS = 10;
+
+/** The stored counter as a number; anything missing or unreadable counts as zero cards seen. */
+export function ratingHelpCount(stored: string | null): number {
+  const count = Number(stored);
+  return Number.isFinite(count) ? count : 0;
+}
+
+/** Whether the guide explaining the four buttons should still be shown, given the stored counter. */
+export function ratingHelpVisible(stored: string | null): boolean {
+  return ratingHelpCount(stored) < RATING_HELP_CARDS;
+}
+
+export const RATING_HELP: ReadonlyArray<{ rating: Rating; title: string; text: string }> = [
+  { rating: 'forgot', title: 'Forgot', text: 'Blank or wrong. The card comes back in a few cards and its schedule starts over.' },
+  { rating: 'hard', title: 'Hard', text: 'Recalled, but slowly or only partly. It comes back later in this session and its next gap grows only a little.' },
+  { rating: 'good', title: 'Good', text: 'Recalled correctly. The card is scheduled for the day shown on the button.' },
+  { rating: 'easy', title: 'Easy', text: 'Instant and certain. A longer gap than Good, and the card becomes easier to grow.' },
+];

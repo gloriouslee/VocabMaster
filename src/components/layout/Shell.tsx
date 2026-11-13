@@ -22,6 +22,8 @@ import { Profile, profileFromUser } from '@/lib/profile';
 interface ShellProps {
   children: React.ReactNode;
   requireAuth?: boolean;
+  /** Hides the bottom tab bar on small screens, e.g. while a flashcard session needs that space for its rating bar. */
+  hideMobileNav?: boolean;
 }
 
 const DATA_ERROR = 'Some of your study data could not be loaded. Check your connection and refresh the page.';
@@ -50,7 +52,7 @@ function todaySummary(activity: { reviewsToday: number } | null, dueNow: number 
   };
 }
 
-export function Shell({ children, requireAuth = true }: ShellProps) {
+export function Shell({ children, requireAuth = true, hideMobileNav = false }: ShellProps) {
   const router = useRouter();
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -60,7 +62,6 @@ export function Shell({ children, requireAuth = true }: ShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [today, setToday] = useState<TodaySummary | null>(null);
-  const [settingsReady, setSettingsReady] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -82,10 +83,9 @@ export function Shell({ children, requireAuth = true }: ShellProps) {
         setToday(null);
         return;
       }
-      // Preferences are synced first so screens read the account's latest values.
-      await syncSettingsFromServer().catch(() => undefined);
-      if (!active) return;
-      setSettingsReady(true);
+      // Preferences sync in the background rather than gating the page: when the server copy
+      // wins it fires SETTINGS_UPDATED_EVENT, and screens that read preferences re-read them then.
+      void syncSettingsFromServer().catch(() => undefined);
       const [nextStats, activity, dueNow] = await Promise.all([
         StorageService.getUserStats().catch(() => null),
         StorageService.getTodayActivity().catch(() => null),
@@ -151,7 +151,8 @@ export function Shell({ children, requireAuth = true }: ShellProps) {
     return <div role="alert" className="min-h-screen p-8 text-sm text-rose-700">{authError}</div>;
   }
 
-  if (!authReady || (requireAuth && (!userEmail || !settingsReady))) {
+  // Only the session lookup (local, no network) gates rendering; everything else streams in.
+  if (!authReady || (requireAuth && !userEmail)) {
     return (
       <div className="flex min-h-screen bg-slate-50 font-sans text-slate-900 antialiased" aria-busy="true">
         <div className="hidden min-h-screen w-64 bg-slate-900 text-slate-100 md:block" />
@@ -183,7 +184,7 @@ export function Shell({ children, requireAuth = true }: ShellProps) {
           {children}
         </main>
       </div>
-      <MobileNav onMore={() => setMenuOpen(true)} />
+      {!hideMobileNav && <MobileNav onMore={() => setMenuOpen(true)} />}
       <SpeechNotice />
     </div>
   );

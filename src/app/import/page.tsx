@@ -5,7 +5,9 @@ import { CheckCircle2, Clock3, Loader2, Trash2 } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
 import { ImportWizard, ConfirmImportPayload } from '@/components/import/ImportWizard';
 import { StorageService } from '@/lib/storage';
-import { Folder, Vocabulary, VocabularyImportBatch } from '@/types';
+import { createFolderResolver } from '@/lib/excelCsvParser';
+import { DEFAULT_LEVEL } from '@/lib/vocabDefaults';
+import { Folder, PlannedImportFolder, Vocabulary, VocabularyImportBatch } from '@/types';
 
 export default function ImportPage() {
   const [existingVocabularies, setExistingVocabularies] = useState<Vocabulary[]>([]);
@@ -36,43 +38,35 @@ export default function ImportPage() {
   const handleConfirmImport = async (payload: ConfirmImportPayload) => {
     const { records, targetFolderId, newFolderName, useFileFolders, sourceFileName } = payload;
     let finalFolderId = targetFolderId;
-    const currentFolders = [...folders];
-    const createdFolders: Array<{ id: string; name: string }> = [];
+    const plannedFolders: PlannedImportFolder[] = [];
 
     if (newFolderName) {
       finalFolderId = crypto.randomUUID();
-      createdFolders.push({ id: finalFolderId, name: newFolderName });
+      plannedFolders.push({ id: finalFolderId, name: newFolderName, parentId: null });
     }
 
-    const folderNameToIdMap = new Map<string, string>();
-    currentFolders.forEach((folder) => folderNameToIdMap.set(folder.name.toLowerCase().trim(), folder.id));
+    // "Environment / Climate" in the folder column reuses or creates each level of the path.
+    const resolver = createFolderResolver(folders);
 
     const toInsert = [];
     for (const record of records) {
       let assignedFolderId = finalFolderId;
       if (useFileFolders && record.folderName?.trim()) {
-        const key = record.folderName.trim().toLowerCase();
-        if (folderNameToIdMap.has(key)) {
-          assignedFolderId = folderNameToIdMap.get(key)!;
-        } else {
-          const id = crypto.randomUUID();
-          folderNameToIdMap.set(key, id);
-          createdFolders.push({ id, name: record.folderName.trim() });
-          assignedFolderId = id;
-        }
+        assignedFolderId = resolver.resolve(record.folderName) ?? finalFolderId;
       }
       toInsert.push({
         word: record.word,
         meaning: record.meaning,
         wordType: record.wordType as any,
         phonetic: record.phonetic,
-        level: record.level || 'Band 7.0',
+        level: record.level || DEFAULT_LEVEL,
         example: record.example,
         folderId: assignedFolderId,
       });
     }
 
-    const batch = await StorageService.createVocabularyImportBatch(sourceFileName, toInsert, createdFolders);
+    // Folders are created in array order, so the target folder goes first and planned parents precede their children.
+    const batch = await StorageService.createVocabularyImportBatch(sourceFileName, toInsert, [...plannedFolders, ...resolver.created]);
     setFolders(await StorageService.getFolders());
     setBatches((current) => [batch, ...current]);
     setNotice(`Imported ${batch.wordCount} words from “${batch.fileName}”. You can remove this batch from the history below.`);

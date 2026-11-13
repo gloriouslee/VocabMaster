@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countDueReviews, dueForecast, estimateMinutes, remainingNewToday } from '@/lib/dailyPlan';
+import { SECONDS_PER_CARD, cardsForMinutes, countDueReviews, dueForecast, estimateMinutes, parseTimeBudget, remainingNewToday } from '@/lib/dailyPlan';
 import { DAY_MS, makeWord } from './fixtures';
 
 describe('remainingNewToday', () => {
@@ -44,5 +44,28 @@ describe('dueForecast and counts', () => {
     expect(estimateMinutes(0)).toBe(0);
     expect(estimateMinutes(1)).toBe(1);
     expect(estimateMinutes(60)).toBe(8);
+  });
+});
+
+describe('time budget', () => {
+  it('converts minutes into a card count at the shared pace', () => {
+    expect(cardsForMinutes(10)).toBe((10 * 60) / SECONDS_PER_CARD);
+    expect(cardsForMinutes(15)).toBe(112);
+    expect(cardsForMinutes(20)).toBe(150);
+  });
+
+  it('never returns fewer than one card', () => {
+    expect(cardsForMinutes(0)).toBe(1);
+  });
+
+  it('round-trips with estimateMinutes', () => {
+    for (const minutes of [10, 15, 20]) expect(estimateMinutes(cardsForMinutes(minutes))).toBe(minutes);
+  });
+
+  it('accepts only the offered budgets', () => {
+    expect(parseTimeBudget(15)).toBe(15);
+    expect(parseTimeBudget(7)).toBeNull();
+    expect(parseTimeBudget('10')).toBeNull();
+    expect(parseTimeBudget(undefined)).toBeNull();
   });
 });

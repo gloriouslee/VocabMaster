@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, useRef, Suspense, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
 import { ScopeSelector, StudyOptions } from '@/components/study/ScopeSelector';
 import { FlashcardDeck } from '@/components/study/FlashcardDeck';
@@ -9,14 +9,47 @@ import { StorageService } from '@/lib/storage';
 import { Folder, Vocabulary } from '@/types';
 import { Rating } from '@/lib/spacedRepetition';
 import { buildStudyQueue } from '@/lib/studyQueue';
-import { DEFAULT_DAILY_PREFS, DailyPrefs, TodayActivity, loadDailyPrefs, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
+import { DEFAULT_DAILY_PREFS, DailyPrefs, TimeBudget, TodayActivity, cardsForMinutes, loadDailyPrefs, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
 import { StudyMode } from '@/lib/cards';
-import { persistSetting } from '@/lib/settings';
+import { getFolderScopeIds } from '@/lib/folderScope';
+import { SETTINGS_UPDATED_EVENT, persistSetting } from '@/lib/settings';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 
 const PREFS_KEY = 'vocabmaster.studyPrefs';
 const STUDY_MODES: StudyMode[] = ['mixed', 'classic', 'reverse', 'cloze', 'typing'];
+
+/** What the learner picked last time, so one tap from the dashboard can repeat it. */
+interface StudyPrefs {
+  mode: StudyMode;
+  folderIds: string[];
+  minutes: TimeBudget | null;
+}
+
+const DEFAULT_STUDY_PREFS: StudyPrefs = { mode: 'mixed', folderIds: [], minutes: null };
+
+function readStudyPrefs(): StudyPrefs {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PREFS_KEY) || 'null');
+    if (!saved || typeof saved !== 'object') return DEFAULT_STUDY_PREFS;
+    return {
+      mode: STUDY_MODES.includes(saved.mode) ? saved.mode : DEFAULT_STUDY_PREFS.mode,
+      folderIds: Array.isArray(saved.folderIds) ? saved.folderIds.filter((id: unknown): id is string => typeof id === 'string') : [],
+      minutes: parseTimeBudget(saved.minutes),
+    };
+  } catch {
+    // Ignore unreadable preferences and keep the defaults.
+    return DEFAULT_STUDY_PREFS;
+  }
+}
+
+/** Reads ?start=1 (the dashboard's one-tap CTA) and reports it to the page. */
+function StartParamBridge({ onChange }: { onChange: (wanted: boolean) => void }) {
+  const params = useSearchParams();
+  const wanted = params.get('start') === '1';
+  useEffect(() => onChange(wanted), [wanted, onChange]);
+  return null;
+}
 
 export default function StudyPage() {
   const router = useRouter();
@@ -29,27 +62,41 @@ export default function StudyPage() {
   const [isStarting, setIsStarting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [lapseCounts, setLapseCounts] = useState<Map<string, number>>(new Map());
-  const [prefs, setPrefs] = useState<{ mode: StudyMode }>({ mode: 'mixed' });
+  const [prefs, setPrefs] = useState<StudyPrefs>(DEFAULT_STUDY_PREFS);
   const [dailyPrefs, setDailyPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
   const [activity, setActivity] = useState<TodayActivity>({ reviewsToday: 0, newToday: 0 });
   const [prefsReady, setPrefsReady] = useState(false);
   const [practiceAhead, setPracticeAhead] = useState(false);
   const [showSpreadConfirm, setShowSpreadConfirm] = useState(false);
   const [spreadCount, setSpreadCount] = useState(0);
+  const [autoStart, setAutoStart] = useState(false);
+  const autoStartHandledRef = useRef(false);
+  // Each lookup is numbered so a slow reply for an earlier session never overwrites the current one.
+  const lapseRequestRef = useRef(0);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(PREFS_KEY) || 'null');
-      if (saved && STUDY_MODES.includes(saved.mode)) setPrefs({ mode: saved.mode });
-    } catch {
-      // Ignore unreadable preferences and keep the defaults.
-    }
-    setDailyPrefs(loadDailyPrefs());
+    const readPrefs = () => {
+      // Keep the same object when nothing changed so the form does not reset a selection in progress.
+      setPrefs((current) => {
+        const next = readStudyPrefs();
+        return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+      });
+      setDailyPrefs(loadDailyPrefs());
+    };
+    readPrefs();
     setPrefsReady(true);
+    // The account sync finishes after this screen mounts and may replace the local copy.
+    window.addEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
+    return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
   }, []);
 
-  const loadLapseCounts = (ids: string[]) =>
-    StorageService.getLapseCounts(ids).then(setLapseCounts).catch(() => setLapseCounts(new Map()));
+  const loadLapseCounts = (ids: string[]) => {
+    const request = ++lapseRequestRef.current;
+    setLapseCounts(new Map());
+    return StorageService.getLapseCounts(ids)
+      .then((counts) => { if (request === lapseRequestRef.current) setLapseCounts(counts); })
+      .catch(() => undefined);
+  };
 
   useEffect(() => {
     void Promise.all([
@@ -82,9 +129,10 @@ export default function StudyPage() {
           : savedSession;
 
         const resumedQueue = hasRemovedWords ? remainingWords : sessionWords as Vocabulary[];
-        await loadLapseCounts(resumedQueue.map((word) => word.id));
         setStudySession(resumedSession);
         setSessionQueue(resumedQueue);
+        // The first card shows right away; lapse badges fill in when the log lookup returns.
+        void loadLapseCounts(resumedQueue.map((word) => word.id));
       })
       .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load study data.'))
       .finally(() => setIsLoading(false));
@@ -92,13 +140,12 @@ export default function StudyPage() {
 
   const saveAndStart = (queue: Vocabulary[], practiceOnly: boolean) => {
     setIsStarting(true);
-    void Promise.all([
-      StorageService.startStudySession(queue.map((word) => word.id), practiceOnly),
-      loadLapseCounts(queue.map((word) => word.id)),
-    ])
-      .then(([session]) => {
+    const ids = queue.map((word) => word.id);
+    StorageService.startStudySession(ids, practiceOnly)
+      .then((session) => {
         setStudySession(session);
         setSessionQueue(queue);
+        void loadLapseCounts(ids);
       })
       .catch((error) => setMessage(error instanceof Error ? error.message : 'Unable to save study session.'))
       .finally(() => setIsStarting(false));
@@ -106,8 +153,9 @@ export default function StudyPage() {
 
   const handleStartStudy = (options: StudyOptions) => {
     setMessage(null);
-    persistSetting('vocabmaster.studyPrefs', JSON.stringify({ mode: options.mode }));
-    setPrefs({ mode: options.mode });
+    const nextPrefs: StudyPrefs = { mode: options.mode, folderIds: options.selectedFolderIds, minutes: options.minutes };
+    persistSetting(PREFS_KEY, JSON.stringify(nextPrefs));
+    setPrefs(nextPrefs);
 
     const folderSet = options.folderIds ? new Set(options.folderIds) : null;
     let pool = vocabularies.filter((word) => !folderSet || (word.folderId && folderSet.has(word.folderId)));
@@ -132,8 +180,34 @@ export default function StudyPage() {
       setMessage("You have reached today's new-word limit and nothing else is due. Raise the limit or turn on practice ahead.");
       return;
     }
-    saveAndStart(queue, options.includeNotDue);
+    // The queue is already ordered by risk, so trimming it to the time budget keeps the cards that matter most.
+    const budgeted = options.minutes === null ? queue : queue.slice(0, cardsForMinutes(options.minutes));
+    saveAndStart(budgeted, options.includeNotDue);
   };
+  const startRef = useRef(handleStartStudy);
+  startRef.current = handleStartStudy;
+
+  const handleAutoStartParam = useCallback((wanted: boolean) => setAutoStart(wanted), []);
+
+  // One tap from the dashboard: once the library is in, repeat the last scope without showing the form.
+  useEffect(() => {
+    if (!autoStart || isLoading || !prefsReady || autoStartHandledRef.current) return;
+    autoStartHandledRef.current = true;
+    // Drop the flag from the address so a refresh or "back" shows the form instead of starting again.
+    router.replace('/study');
+    if (sessionQueue || studySession || loadError) return;
+    const known = new Set(folders.map((folder) => folder.id));
+    const selected = prefs.folderIds.filter((id) => known.has(id));
+    const scope = new Set<string>();
+    for (const id of selected) getFolderScopeIds(folders, id).forEach((scopeId) => scope.add(scopeId));
+    startRef.current({
+      folderIds: scope.size > 0 ? [...scope] : null,
+      selectedFolderIds: selected,
+      includeNotDue: false,
+      mode: prefs.mode,
+      minutes: prefs.minutes,
+    });
+  }, [autoStart, isLoading, prefsReady, sessionQueue, studySession, loadError, folders, prefs, router]);
 
   const handleChangePrefs = (next: DailyPrefs) => {
     setDailyPrefs(next);
@@ -203,8 +277,13 @@ export default function StudyPage() {
 
   const handlePauseSession = () => router.push('/');
 
+  const inSession = Boolean(sessionQueue && studySession);
+
   return (
-    <Shell>
+    <Shell hideMobileNav={inSession}>
+      <Suspense fallback={null}>
+        <StartParamBridge onChange={handleAutoStartParam} />
+      </Suspense>
       <div className="space-y-6">
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
         <div>
@@ -218,12 +297,13 @@ export default function StudyPage() {
 
         {!sessionQueue || !studySession ? (
           <ScopeSelector
-            key={`${prefsReady}-${practiceAhead}`}
             folders={folders}
             vocabularies={vocabularies}
             isLoading={isLoading || isStarting}
             message={message}
             initialMode={prefs.mode}
+            initialFolderIds={prefs.folderIds}
+            initialMinutes={prefs.minutes}
             dailyPrefs={dailyPrefs}
             activity={activity}
             onChangePrefs={handleChangePrefs}

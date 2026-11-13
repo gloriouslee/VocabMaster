@@ -96,7 +96,8 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
               ? `About ${plannedCards} ${plannedCards === 1 ? 'card' : 'cards'} (~${estimateMinutes(plannedCards)} min) left to reach today’s goal.`
               : 'Nothing is due right now. Check back tomorrow or add new words.'}
         </p>
-        <Link href="/study" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700">
+        {/* ?start=1 starts right away with the last session's scope. */}
+        <Link href="/study?start=1" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700">
           <Play className="h-3.5 w-3.5 fill-white" /> {reviewsToday > 0 ? 'Continue studying' : 'Start today’s session'}
         </Link>
       </div>

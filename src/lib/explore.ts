@@ -127,6 +127,13 @@ function client() {
   return supabase;
 }
 
+/** The signed-in user from the cached session (no network round trip); RLS still checks the token server-side. */
+async function currentUser() {
+  const { data, error } = await client().auth.getSession();
+  if (error || !data.session) throw error || new Error('Please sign in again.');
+  return data.session.user;
+}
+
 type CardRow = Database['public']['Functions']['list_collections']['Returns'][number];
 type DetailRow = Database['public']['Functions']['get_collection']['Returns'][number];
 
@@ -204,9 +211,8 @@ export const ExploreService = {
 
   /** Stops following; the words already in the library stay there. */
   async unsubscribe(id: string): Promise<void> {
-    const { data: userData, error: userError } = await client().auth.getUser();
-    if (userError || !userData.user) throw userError || new Error('Please sign in again.');
-    const { error } = await client().from('collection_subscriptions').delete().eq('collection_id', id).eq('subscriber_id', userData.user.id);
+    const user = await currentUser();
+    const { error } = await client().from('collection_subscriptions').delete().eq('collection_id', id).eq('subscriber_id', user.id);
     if (error) throw error;
   },
 
@@ -229,12 +235,11 @@ export const ExploreService = {
   },
 
   async myCollections(): Promise<MyCollection[]> {
-    const { data: userData, error: userError } = await client().auth.getUser();
-    if (userError || !userData.user) throw userError || new Error('Please sign in again.');
+    const user = await currentUser();
     const { data, error } = await client()
       .from('collections')
       .select('*')
-      .eq('owner_id', userData.user.id)
+      .eq('owner_id', user.id)
       .order('updated_at', { ascending: false });
     if (error) throw error;
     return data.map((row) => ({
@@ -253,9 +258,7 @@ export const ExploreService = {
 
   /** Creates the collection for a folder, or refreshes it with the folder's current words. */
   async publish(input: PublishInput): Promise<MyCollection> {
-    const { data: userData, error: userError } = await client().auth.getUser();
-    if (userError || !userData.user) throw userError || new Error('Please sign in again.');
-    const profile = profileFromUser(userData.user);
+    const profile = profileFromUser(await currentUser());
     const { data, error } = await client().rpc('publish_collection', {
       p_folder_id: input.folderId,
       p_title: input.title.trim(),

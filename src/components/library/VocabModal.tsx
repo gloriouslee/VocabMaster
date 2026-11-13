@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Save } from 'lucide-react';
 import { Vocabulary, Folder, WordType, VocabStatus } from '@/types';
 import { useModalBehavior } from '@/components/common/useModalBehavior';
+import { DEFAULT_LEVEL, normalizeLevel } from '@/lib/vocabDefaults';
 
 interface VocabModalProps {
   isOpen: boolean;
@@ -13,9 +14,6 @@ interface VocabModalProps {
   initialData?: Vocabulary | null;
   defaultFolderId?: string | null;
 }
-
-/** Matches the default the database applies when no level is given. */
-const DEFAULT_LEVEL = 'Band 6.5';
 
 const WORD_TYPES: Array<{ value: WordType; label: string }> = [
   { value: 'noun', label: 'Noun' },
@@ -58,7 +56,8 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
         meaning: meaning.trim(),
         wordType,
         phonetic: phonetic.trim(),
-        level: level.trim(),
+        // "7", "band7" and "B2" all become "Band 7.0"-style labels so levels stay comparable.
+        level: normalizeLevel(level) || DEFAULT_LEVEL,
         example: example.trim(),
         folderId: folderId || null,
         status,

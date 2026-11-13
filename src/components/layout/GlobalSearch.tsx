@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { StorageService } from '@/lib/storage';
+import { looseKey, matchesLoose } from '@/lib/normalizeWord';
 import { Vocabulary } from '@/types';
 
 const MAX_RESULTS = 6;
@@ -41,13 +42,14 @@ export function GlobalSearch() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const query = term.trim().toLocaleLowerCase();
+  // Accent-insensitive so "giam nhe" finds "giảm nhẹ" on keyboards without Vietnamese input.
+  const query = looseKey(term);
   const results = useMemo(() => {
     if (!query || !words) return [];
     return words
       .filter((word) => [word.word, word.meaning, word.phonetic, word.example, word.wordType, word.level]
-        .some((field) => field?.toLocaleLowerCase().includes(query)))
-      .sort((a, b) => Number(b.word.toLocaleLowerCase().startsWith(query)) - Number(a.word.toLocaleLowerCase().startsWith(query)))
+        .some((field) => matchesLoose(field, query)))
+      .sort((a, b) => Number(looseKey(b.word).startsWith(query)) - Number(looseKey(a.word).startsWith(query)))
       .slice(0, MAX_RESULTS);
   }, [query, words]);
 

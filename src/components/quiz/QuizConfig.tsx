@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { HelpCircle, Play, History, RotateCcw } from 'lucide-react';
 import { Folder, QuizResult, Vocabulary } from '@/types';
 import { getFolderScopeIds } from '@/lib/folderScope';
@@ -71,6 +71,15 @@ export function QuizConfig({
   const [source, setSource] = useState<QuizSource>(initialPrefs.source);
   const [format, setFormat] = useState<QuizFormat>(initialPrefs.format);
   const [applyToSchedule, setApplyToSchedule] = useState(initialPrefs.applyToSchedule);
+
+  // The account sync can replace the saved preferences after this form mounted; the page only
+  // hands over a new object when the values actually changed, so a selection in progress survives.
+  useEffect(() => {
+    setCount(initialPrefs.count);
+    setSource(initialPrefs.source);
+    setFormat(initialPrefs.format);
+    setApplyToSchedule(initialPrefs.applyToSchedule);
+  }, [initialPrefs]);
 
   const scopeIds = useMemo(() => {
     if (selectedFolderIds.length === 0) return null;
@@ -220,6 +229,12 @@ export function QuizConfig({
                 </select>
               </label>
             </div>
+
+            {format === 'mixed' && (
+              <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                Mixed picks the format by how well you know each word: new words get multiple choice or listening, words in progress get reverse or fill-in-the-blank, and words you review at a week or more must be typed.
+              </p>
+            )}
 
             {source === 'weak' && (
               <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">

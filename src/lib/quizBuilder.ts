@@ -1,7 +1,7 @@
 import { Vocabulary } from '@/types';
 import { shuffle } from './shuffle';
 import { maskExample } from './cards';
-import { normalizeWord } from './normalizeWord';
+import { looseKey, normalizeWord } from './normalizeWord';
 
 export type QuizQuestionType = 'mcq' | 'reverse' | 'cloze' | 'typing' | 'listening';
 export type QuizFormat = 'mixed' | QuizQuestionType;
@@ -27,7 +27,7 @@ export interface QuizAnswer {
 }
 
 export const FORMAT_LABELS: Record<QuizFormat, string> = {
-  mixed: 'Mixed (all formats)',
+  mixed: 'Mixed (matched to how well you know each word)',
   mcq: 'Multiple choice (English → Vietnamese)',
   reverse: 'Reverse (Vietnamese → English)',
   cloze: 'Fill in the blank',
@@ -65,19 +65,34 @@ export interface WeaknessInfo {
   mistakes: Map<string, number>;
 }
 
-const MIXED_TYPES: QuizQuestionType[] = ['mcq', 'reverse', 'cloze', 'typing', 'listening'];
+// Mixed mode climbs this ladder as a word matures: recognise it, then produce it with help, then recall it unaided.
+const RECOGNITION_TYPES: QuizQuestionType[] = ['mcq', 'listening'];
+const PRODUCTION_TYPES: QuizQuestionType[] = ['reverse', 'cloze'];
 
+export type RecallStage = 'recognise' | 'produce' | 'recall';
+
+/** How far along the learner is with a word, which decides how demanding its question may be. */
+export function recallStage(vocab: Vocabulary): RecallStage {
+  if (vocab.status === 'mastered' || vocab.intervalDays >= 7) return 'recall';
+  if (vocab.status === 'new' || vocab.repetitions < 2) return 'recognise';
+  return 'produce';
+}
+
+/**
+ * Typed answers are compared case-, spacing- and accent-insensitively ("cafe" counts for
+ * "café", "giam nhe" for "giảm nhẹ"); choice questions must match the option exactly.
+ */
 export function isAnswerCorrect(question: QuizQuestion, selected: string): boolean {
   return question.type === 'typing'
-    ? normalizeWord(selected) === normalizeWord(question.correctAnswer)
+    ? looseKey(selected) === looseKey(question.correctAnswer)
     : selected === question.correctAnswer;
 }
 
-/** One insertion, deletion, or substitution away after normalization. */
+/** One insertion, deletion, or substitution away after loose normalization. */
 export function isNearSpelling(question: QuizQuestion, selected: string): boolean {
   if (question.type !== 'typing') return false;
-  const first = normalizeWord(selected);
-  const second = normalizeWord(question.correctAnswer);
+  const first = looseKey(selected);
+  const second = looseKey(question.correctAnswer);
   if (first === second || first.length < 4 || second.length < 4 || /\s/.test(first) || /\s/.test(second) || Math.abs(first.length - second.length) > 1) return false;
   let left = 0;
   let right = 0;
@@ -139,15 +154,14 @@ export function selectTargets(pool: Vocabulary[], source: QuizSource, count: num
   return count > 0 ? ordered.slice(0, count) : ordered;
 }
 
-function bigrams(value: string): Set<string> {
-  const text = normalizeWord(value).replace(/\s/g, '');
+function bigrams(text: string): Set<string> {
   const result = new Set<string>();
   for (let index = 0; index < text.length - 1; index += 1) result.add(text.slice(index, index + 2));
   return result;
 }
 
-/** Dice coefficient on character pairs: 1 means identical spelling. */
-function spellingSimilarity(a: string, b: string): number {
+/** Dice coefficient on character pairs: 1 means identical, 0 means nothing in common. */
+function diceSimilarity(a: string, b: string): number {
   const first = bigrams(a);
   const second = bigrams(b);
   if (first.size === 0 || second.size === 0) return 0;
@@ -156,39 +170,111 @@ function spellingSimilarity(a: string, b: string): number {
   return (2 * shared) / (first.size + second.size);
 }
 
+function spellingSimilarity(a: string, b: string): number {
+  return diceSimilarity(normalizeWord(a).replace(/\s/g, ''), normalizeWord(b).replace(/\s/g, ''));
+}
+
+/** Only the sound sequence: slashes, brackets, syllable dots and stress marks are not sounds. */
+function phoneticKey(phonetic: string): string {
+  return normalizeWord(phonetic).replace(/[/[\]().ˈˌ\s]/g, '');
+}
+
+/** How alike two words sound, judged by their phonetics when both have one, else by spelling. */
+function soundSimilarity(a: Vocabulary, b: Vocabulary): number {
+  const first = a.phonetic ? phoneticKey(a.phonetic) : '';
+  const second = b.phonetic ? phoneticKey(b.phonetic) : '';
+  return first && second ? diceSimilarity(first, second) : spellingSimilarity(a.word, b.word);
+}
+
+// CEFR levels mapped onto the IELTS scale, so a "B2" word can be compared with a "Band 6.5" one.
+const CEFR_BANDS: Record<string, number> = { A1: 3, A2: 4, B1: 5, B2: 6, C1: 7, C2: 8 };
+
+/** Numeric IELTS band for a level label such as "Band 7.0", "7.5", "band7" or "B2"; null when unknown. */
+export function levelBand(level?: string | null): number | null {
+  if (!level) return null;
+  const text = level.trim().toUpperCase();
+  const cefr = text.match(/\b([ABC][12])\b/);
+  if (cefr) return CEFR_BANDS[cefr[1]];
+  const numeric = text.match(/(\d+(?:\.\d+)?)/);
+  if (!numeric) return null;
+  const band = Number(numeric[1]);
+  return band >= 1 && band <= 9 ? band : null;
+}
+
+/** Reward distractors at the same level and discourage ones more than a band away. */
+function bandAffinity(a: number | null, b: number | null): number {
+  if (a === null || b === null) return 0;
+  const gap = Math.abs(a - b);
+  if (gap === 0) return 1;
+  return gap > 1 + 1e-9 ? -0.5 : 0;
+}
+
 /**
- * Picks wrong options that look plausible: same word type and topic, similar
- * length, and (for word options) similar spelling, so they cannot be ruled out at a glance.
+ * Picks wrong options that look plausible: same word type, topic and level, similar
+ * length, and (for word options) similar spelling or sound, so they cannot be ruled out at a glance.
+ * A candidate that shares the prompt (a synonym with the same meaning, or the same word in
+ * another sense) would be a second correct answer, so it is never offered.
  */
 export function pickDistractors(
   vocab: Vocabulary,
   pool: Vocabulary[],
   field: 'meaning' | 'word',
   count = 3,
+  options: { /** Rank word options by how they sound (listening) instead of how they are spelt. */ bySound?: boolean } = {},
 ): string[] {
-  const correctKey = vocab[field].trim().toLocaleLowerCase();
-  const bySpelling = field === 'word';
+  const correctKey = normalizeWord(vocab[field]);
+  const promptField = field === 'word' ? 'meaning' : 'word';
+  const promptKey = normalizeWord(vocab[promptField]);
+  const band = levelBand(vocab.level);
   const candidates = new Map<string, { text: string; score: number }>();
   for (const other of pool) {
     if (other.id === vocab.id) continue;
     const text = other[field].trim();
-    const key = text.toLocaleLowerCase();
+    const key = normalizeWord(text);
     if (!key || key === correctKey || candidates.has(key)) continue;
+    if (normalizeWord(other[promptField]) === promptKey) continue;
     const lengthGap = Math.abs(text.length - vocab[field].length) / Math.max(text.length, vocab[field].length, 1);
+    let similarity = 0;
+    if (field === 'word') similarity = options.bySound ? soundSimilarity(other, vocab) : spellingSimilarity(text, vocab.word);
     const score =
       (other.wordType === vocab.wordType ? 2 : 0) +
-      (other.folderId && other.folderId === vocab.folderId ? 1 : 0) -
+      (other.folderId && other.folderId === vocab.folderId ? 1 : 0) +
+      bandAffinity(levelBand(other.level), band) -
       lengthGap * 1.5 +
-      (bySpelling ? spellingSimilarity(text, vocab[field]) * 3 : 0) +
+      similarity * 3 +
       Math.random() * 0.8;
     candidates.set(key, { text, score });
   }
   return [...candidates.values()].sort((a, b) => b.score - a.score).slice(0, count).map((item) => item.text);
 }
 
-function typeFor(index: number, format: QuizFormat, vocab: Vocabulary, offset: number): QuizQuestionType {
-  const type: QuizQuestionType = format === 'mixed' ? MIXED_TYPES[(index + offset) % MIXED_TYPES.length] : format;
+/**
+ * Question type for a word. Mixed mode follows the word's recall stage; `slot` alternates
+ * between the two types of a stage so a quiz does not repeat one format back to back.
+ */
+export function typeFor(vocab: Vocabulary, format: QuizFormat, slot = 0): QuizQuestionType {
+  const type = format === 'mixed' ? mixedTypeFor(vocab, slot) : format;
   return type === 'cloze' && !maskExample(vocab) ? 'reverse' : type;
+}
+
+function mixedTypeFor(vocab: Vocabulary, slot: number): QuizQuestionType {
+  const stage = recallStage(vocab);
+  if (stage === 'recall') return 'typing';
+  const ladder = stage === 'produce' ? PRODUCTION_TYPES : RECOGNITION_TYPES;
+  return ladder[slot % ladder.length];
+}
+
+/** The next rung up the recognise → produce → recall ladder, for retrying a word just missed. */
+export function harderType(type: QuizQuestionType, vocab: Vocabulary): QuizQuestionType {
+  switch (type) {
+    case 'mcq':
+    case 'listening':
+      return 'reverse';
+    case 'reverse':
+      return maskExample(vocab) ? 'cloze' : 'typing';
+    default:
+      return 'typing';
+  }
 }
 
 export function buildQuestion(vocab: Vocabulary, type: QuizQuestionType, pool: Vocabulary[], id: string): QuizQuestion {
@@ -213,7 +299,7 @@ export function buildQuestion(vocab: Vocabulary, type: QuizQuestionType, pool: V
     case 'listening':
       return {
         id, type, prompt: 'Listen and choose the word you hear', audioText: vocab.word, correctAnswer: vocab.word, vocab,
-        options: shuffle([vocab.word, ...pickDistractors(vocab, pool, 'word')]),
+        options: shuffle([vocab.word, ...pickDistractors(vocab, pool, 'word', 3, { bySound: true })]),
       };
   }
 }
@@ -225,8 +311,15 @@ export function buildQuiz(
 ): QuizQuestion[] {
   const pool = dedupeWords(scope);
   const targets = selectTargets(pool, options.source, options.count, info);
-  const offset = Math.floor(Math.random() * MIXED_TYPES.length);
-  return targets.map((vocab, index) => buildQuestion(vocab, typeFor(index, options.format, vocab, offset), pool, `q-${index}`));
+  const offset = Math.floor(Math.random() * 2);
+  return targets.map((vocab, index) => buildQuestion(vocab, typeFor(vocab, options.format, index + offset), pool, `q-${index}`));
+}
+
+/** Rebuilds every missed question one rung harder, with distractors drawn afresh from `pool`. */
+export function buildRetryQuestions(answers: QuizAnswer[], pool: Vocabulary[]): QuizQuestion[] {
+  return answers
+    .filter((answer) => !answer.isCorrect)
+    .map((answer, index) => buildQuestion(answer.question.vocab, harderType(answer.question.type, answer.question.vocab), pool, `retry-${index}`));
 }
 
 /** Minimum scope size: choice questions need three wrong options, typing does not. */

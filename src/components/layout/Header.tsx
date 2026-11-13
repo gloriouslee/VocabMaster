@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { Flame, User, LogOut, Menu } from 'lucide-react';
 import { GlobalSearch } from './GlobalSearch';
@@ -24,7 +24,7 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
       {/* Menu (small screens) and search */}
       <div className="flex w-full max-w-md items-center gap-2">
         {onMenuClick && (
-          <button type="button" onClick={onMenuClick} aria-label="Open menu" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden">
+          <button type="button" onClick={onMenuClick} aria-label="Open menu" className="tap-target inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 md:hidden">
             <Menu className="h-5 w-5" />
           </button>
         )}
@@ -41,8 +41,8 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
 
         {/* User Auth */}
         {userEmail ? (
-          <div className="flex items-center space-x-1 bg-slate-50 border border-slate-200 rounded-xl pl-1.5 pr-2 py-1">
-            <Link href="/settings" title={`${profile?.name || userEmail}\n${userEmail}\nEdit profile`} className="flex items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-slate-100">
+          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl pl-1 pr-0.5">
+            <Link href="/settings" title={`${profile?.name || userEmail}\n${userEmail}\nEdit profile`} className="tap-target flex items-center gap-2 rounded-lg px-1 hover:bg-slate-100">
               <Avatar profile={profile || { name: userEmail, avatarUrl: null }} size={28} />
               <span className="hidden max-w-[140px] truncate text-xs font-semibold text-slate-800 lg:inline">
                 {profile?.name || userEmail}
@@ -52,7 +52,7 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
               type="button"
               onClick={onSignOut}
               aria-label="Sign out"
-              className="p-1 hover:bg-slate-200 rounded-lg text-slate-500 transition-colors"
+              className="tap-target inline-flex items-center justify-center hover:bg-slate-200 rounded-lg text-slate-500 transition-colors"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />

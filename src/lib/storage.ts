@@ -1,9 +1,10 @@
 import { supabase } from '@/lib/supabase';
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/types/database';
-import { Folder, Vocabulary, QuizResult, MistakeLog, UserStats, WordType, VocabularyImportBatch } from '@/types';
+import { Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch } from '@/types';
 import { Rating } from './spacedRepetition';
 import type { TodayActivity } from './dailyPlan';
 import { normalizeWord } from './normalizeWord';
+import { DEFAULT_LEVEL } from './vocabDefaults';
 import { Backup, orderFoldersParentFirst } from './backup';
 import { STARTER_PACK } from './starterPack';
 
@@ -85,10 +86,12 @@ function client() {
 }
 
 async function currentUserId(): Promise<string> {
-  const { data, error } = await client().auth.getUser();
+  // The cached session answers without a network round trip; row-level security still
+  // validates the token on every query, so a stale id can only ever return nothing.
+  const { data, error } = await client().auth.getSession();
   if (error) throw error;
-  if (!data.user) throw new Error('Please sign in to access your study data.');
-  return data.user.id;
+  if (!data.session) throw new Error('Please sign in to access your study data.');
+  return data.session.user.id;
 }
 
 function mapFolder(row: FolderRow): Folder {
@@ -201,7 +204,7 @@ function mapVocabularyInput(
     meaning: vocab.meaning.trim(),
     word_type: (vocab.wordType || 'noun') as Database['public']['Enums']['word_type'],
     phonetic: vocab.phonetic?.trim() || '',
-    level: vocab.level?.trim() || 'Band 6.5',
+    level: vocab.level?.trim() || DEFAULT_LEVEL,
     example: vocab.example?.trim() || '',
     folder_id: vocab.folderId || null,
     status: vocab.status || 'new',
@@ -278,17 +281,19 @@ export const StorageService = {
   async createVocabularyImportBatch(
     fileName: string,
     items: Array<Omit<Vocabulary, 'id' | 'createdAt' | 'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor'> & Partial<Vocabulary>>,
-    createdFolders: Array<{ id: string; name: string }> = [],
+    createdFolders: PlannedImportFolder[] = [],
   ): Promise<VocabularyImportBatch> {
     const userId = await currentUserId();
     const rows = items.map((item) => {
       const { user_id: _userId, ...row } = mapVocabularyInput(item, userId);
       return row;
     });
+    // The RPC reads snake_case keys and inserts folders in array order, so parents must come before children.
+    const folderRows = createdFolders.map(({ id, name, parentId }) => ({ id, name, parent_id: parentId }));
     const { data, error } = await client().rpc('create_vocabulary_import_batch', {
       p_file_name: fileName,
       p_vocabulary_rows: rows as unknown as Database['public']['Functions']['create_vocabulary_import_batch']['Args']['p_vocabulary_rows'],
-      p_created_folders: createdFolders as unknown as Json,
+      p_created_folders: folderRows as unknown as Json,
     });
     if (error) throw error;
     return mapImportBatch(data);
@@ -346,13 +351,16 @@ export const StorageService = {
     const counts = new Map<string, number>();
     if (vocabularyIds && vocabularyIds.length === 0) return counts;
     const userId = await currentUserId();
-    const wanted = vocabularyIds ? new Set(vocabularyIds) : null;
-    const rows = await fetchAll((from, to) =>
-      client().from('review_logs').select('vocabulary_id').eq('user_id', userId).eq('rating', 'forgot').eq('source', 'study').order('id').range(from, to));
-    for (const row of rows) {
-      if (wanted && !wanted.has(row.vocabulary_id)) continue;
-      counts.set(row.vocabulary_id, (counts.get(row.vocabulary_id) || 0) + 1);
-    }
+    const lapses = (ids?: string[]) => fetchAll((from, to) => {
+      const query = client().from('review_logs').select('vocabulary_id').eq('user_id', userId).eq('rating', 'forgot').eq('source', 'study');
+      return (ids ? query.in('vocabulary_id', ids) : query).order('id').range(from, to);
+    });
+    // Filtering server-side keeps a session's lookup proportional to its size, not to the whole log;
+    // chunked so the id list never makes the request URL too long.
+    const groups = vocabularyIds
+      ? await Promise.all(chunk([...new Set(vocabularyIds)], 50).map((ids) => lapses(ids)))
+      : [await lapses()];
+    for (const row of groups.flat()) counts.set(row.vocabulary_id, (counts.get(row.vocabulary_id) || 0) + 1);
     return counts;
   },
 

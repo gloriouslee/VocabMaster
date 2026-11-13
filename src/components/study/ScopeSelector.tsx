@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight, Layers, Play } from 'lucide-react';
 import { Folder, Vocabulary } from '@/types';
@@ -11,7 +11,10 @@ import {
   DailyPrefs,
   MAX_REVIEW_OPTIONS,
   NEW_PER_DAY_OPTIONS,
+  TIME_BUDGET_OPTIONS,
+  TimeBudget,
   TodayActivity,
+  cardsForMinutes,
   estimateMinutes,
   remainingNewToday,
 } from '@/lib/dailyPlan';
@@ -20,8 +23,12 @@ import { STUDY_MODE_LABELS, StudyMode } from '@/lib/cards';
 export interface StudyOptions {
   /** Folder ids (already expanded to include subfolders), or null for the whole library. */
   folderIds: string[] | null;
+  /** The folders the learner ticked, before expansion, so the choice can be remembered. */
+  selectedFolderIds: string[];
   includeNotDue: boolean;
   mode: StudyMode;
+  /** Session length in minutes, or null to study everything that is planned. */
+  minutes: TimeBudget | null;
 }
 
 interface ScopeSelectorProps {
@@ -30,6 +37,9 @@ interface ScopeSelectorProps {
   isLoading?: boolean;
   message?: string | null;
   initialMode: StudyMode;
+  /** Folders ticked last time; ids that no longer exist are ignored. */
+  initialFolderIds?: string[];
+  initialMinutes?: TimeBudget | null;
   dailyPrefs: DailyPrefs;
   activity: TodayActivity;
   onChangePrefs: (prefs: DailyPrefs) => void;
@@ -38,12 +48,16 @@ interface ScopeSelectorProps {
   onStartStudy: (options: StudyOptions) => void;
 }
 
+const EMPTY: string[] = [];
+
 export function ScopeSelector({
   folders,
   vocabularies,
   isLoading = false,
   message,
   initialMode,
+  initialFolderIds = EMPTY,
+  initialMinutes = null,
   dailyPrefs,
   activity,
   onChangePrefs,
@@ -52,16 +66,34 @@ export function ScopeSelector({
   onStartStudy,
 }: ScopeSelectorProps) {
   const [showOptions, setShowOptions] = useState(initialPracticeAhead);
-  const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
+  const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>(initialFolderIds);
   const [includeNotDue, setIncludeNotDue] = useState(initialPracticeAhead);
   const [mode, setMode] = useState<StudyMode>(initialMode);
+  const [minutes, setMinutes] = useState<TimeBudget | null>(initialMinutes);
+
+  // Saved preferences arrive after the first render (local storage, then the account sync),
+  // so the form follows the props instead of being remounted with a key.
+  useEffect(() => setMode(initialMode), [initialMode]);
+  useEffect(() => setSelectedFolderIds(initialFolderIds), [initialFolderIds]);
+  useEffect(() => setMinutes(initialMinutes), [initialMinutes]);
+  useEffect(() => {
+    setIncludeNotDue(initialPracticeAhead);
+    if (initialPracticeAhead) setShowOptions(true);
+  }, [initialPracticeAhead]);
+
+  // A remembered folder may have been deleted since; the raw selection is kept so it is
+  // still honoured if the folder list simply has not loaded yet.
+  const activeFolderIds = useMemo(() => {
+    const known = new Set(folders.map((folder) => folder.id));
+    return selectedFolderIds.filter((id) => known.has(id));
+  }, [folders, selectedFolderIds]);
 
   const scopeIds = useMemo(() => {
-    if (selectedFolderIds.length === 0) return null;
+    if (activeFolderIds.length === 0) return null;
     const ids = new Set<string>();
-    for (const id of selectedFolderIds) getFolderScopeIds(folders, id).forEach((scopeId) => ids.add(scopeId));
+    for (const id of activeFolderIds) getFolderScopeIds(folders, id).forEach((scopeId) => ids.add(scopeId));
     return ids;
-  }, [folders, selectedFolderIds]);
+  }, [folders, activeFolderIds]);
 
   const now = Date.now();
   const inScope = (word: Vocabulary) => !scopeIds || (word.folderId !== null && scopeIds.has(word.folderId));
@@ -74,7 +106,8 @@ export function ScopeSelector({
   const newCount = newAllowance === null ? newWords : Math.min(newAllowance, newWords);
   const sessionReviews = !includeNotDue && dailyPrefs.maxReviews > 0 ? Math.min(dailyPrefs.maxReviews, dueReviews) : dueReviews;
   const aheadReviews = scoped.filter((word) => word.status !== 'new').length;
-  const availableCount = includeNotDue ? aheadReviews + newCount : sessionReviews + newCount;
+  const plannedCount = includeNotDue ? aheadReviews + newCount : sessionReviews + newCount;
+  const availableCount = minutes === null ? plannedCount : Math.min(plannedCount, cardsForMinutes(minutes));
   const deferred = includeNotDue ? 0 : dueReviews - sessionReviews;
   const overdueTotal = vocabularies.filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now).length;
 
@@ -89,15 +122,20 @@ export function ScopeSelector({
   const handleStart = () =>
     onStartStudy({
       folderIds: scopeIds ? [...scopeIds] : null,
+      selectedFolderIds: activeFolderIds,
       includeNotDue,
       mode,
+      minutes,
     });
 
+  const cardsLabel = `${availableCount} ${availableCount === 1 ? 'card' : 'cards'}`;
   const startLabel = isLoading
     ? 'Loading library…'
-    : includeNotDue
-      ? `Practice ${availableCount} cards`
-      : `Start today's session · ${availableCount} ${availableCount === 1 ? 'card' : 'cards'} (~${estimateMinutes(availableCount)} min)`;
+    : minutes !== null
+      ? `Start ${minutes}-minute session · ${cardsLabel}`
+      : includeNotDue
+        ? `Practice ${availableCount} cards`
+        : `Start today's session · ${cardsLabel} (~${estimateMinutes(availableCount)} min)`;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
@@ -138,6 +176,29 @@ export function ScopeSelector({
       )}
 
       {message && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{message}</p>}
+
+      <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Session length">
+        <span className="text-xs font-semibold text-slate-500">How long?</span>
+        {([null, ...TIME_BUDGET_OPTIONS] as Array<TimeBudget | null>).map((option) => {
+          const selected = option === minutes;
+          return (
+            <button
+              key={option ?? 'all'}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => setMinutes(option)}
+              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700'}`}
+            >
+              {option === null ? 'All planned' : `${option} min`}
+            </button>
+          );
+        })}
+      </div>
+      {minutes !== null && plannedCount > availableCount && (
+        <p className="text-center text-xs text-slate-500">
+          The {plannedCount - availableCount} cards that do not fit stay planned for your next session.
+        </p>
+      )}
 
       <button
         type="button"
@@ -209,10 +270,10 @@ export function ScopeSelector({
             {folders.length > 0 && (
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Topics {selectedFolderIds.length > 0 ? `(${selectedFolderIds.length} selected, subfolders included)` : '(all)'}
+                  Topics {activeFolderIds.length > 0 ? `(${activeFolderIds.length} selected, subfolders included)` : '(all)'}
                 </p>
-                <FolderPicker folders={folders} selectedIds={selectedFolderIds} onToggle={toggleFolder} countFor={countFor} />
-                {selectedFolderIds.length > 0 && (
+                <FolderPicker folders={folders} selectedIds={activeFolderIds} onToggle={toggleFolder} countFor={countFor} />
+                {activeFolderIds.length > 0 && (
                   <button type="button" onClick={() => setSelectedFolderIds([])} className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-800">Clear selection</button>
                 )}
               </div>

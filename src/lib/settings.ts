@@ -12,6 +12,7 @@ export const SETTING_KEYS = [
   'vocabmaster.chineseVariant',
   'vocabmaster.chineseWritingEnabled',
   'vocabmaster.examGoal',
+  'vocabmaster.autoSpeak',
 ] as const;
 
 const UPDATED_AT_KEY = 'vocabmaster.settingsUpdatedAt';
@@ -45,8 +46,9 @@ export function clearLocalSettings(): void {
 async function currentClient() {
   const { supabase } = await import('@/lib/supabase');
   if (!supabase) return null;
-  const { data } = await supabase.auth.getUser();
-  return data.user ? { supabase, userId: data.user.id } : null;
+  // getSession reads the cached token (no network round trip); RLS still checks it server-side.
+  const { data } = await supabase.auth.getSession();
+  return data.session ? { supabase, userId: data.session.user.id } : null;
 }
 
 async function pushNow(): Promise<void> {

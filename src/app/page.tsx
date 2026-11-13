@@ -25,6 +25,7 @@ import { WordOfTheDay } from '@/components/dashboard/WordOfTheDay';
 import { StorageService } from '@/lib/storage';
 import { Vocabulary, UserStats } from '@/types';
 import { DEFAULT_DAILY_PREFS, DailyPrefs, TodayActivity, countDueReviews, dueForecast, loadDailyPrefs, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
+import { SETTINGS_UPDATED_EVENT } from '@/lib/settings';
 
 export default function DashboardPage() {
   const [mounted, setMounted] = useState(false);
@@ -42,8 +43,17 @@ export default function DashboardPage() {
   });
 
   useEffect(() => {
-    setDailyPrefs(loadDailyPrefs());
-    setExamGoal(loadExamGoal());
+    const readPrefs = () => {
+      setDailyPrefs(loadDailyPrefs());
+      setExamGoal(loadExamGoal());
+    };
+    readPrefs();
+    // The account sync runs after this screen mounts and may replace the local copy.
+    window.addEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
+    return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
+  }, []);
+
+  useEffect(() => {
     void Promise.all([
       StorageService.getVocabularies(),
       StorageService.getUserStats(),
@@ -119,8 +129,9 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center space-x-3">
+            {/* ?start=1 skips the scope form and repeats the last session's scope. */}
             <Link
-              href="/study"
+              href="/study?start=1"
               className="inline-flex items-center space-x-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl text-xs shadow-md shadow-blue-500/20 transition-colors"
             >
               <Play className="w-4 h-4 fill-white" />

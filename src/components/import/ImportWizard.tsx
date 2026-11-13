@@ -14,11 +14,19 @@ import {
   RefreshCw,
   FolderPlus,
   Plus,
-  Download
+  Download,
+  ClipboardPaste,
+  Info
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
-import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, parseImportFile } from '@/lib/excelCsvParser';
-import { RawImportRecord, Vocabulary, Folder, WordType } from '@/types';
+import {
+  MAX_IMPORT_FILE_BYTES,
+  MAX_IMPORT_ROWS,
+  TEXT_IMPORT_EXTENSIONS,
+  describePastedList,
+  parseImportFile,
+  parsePastedText,
+} from '@/lib/excelCsvParser';
+import { ImportParseResult, RawImportRecord, Vocabulary, Folder, WordType } from '@/types';
 import { normalizeWord } from '@/lib/normalizeWord';
 
 export interface ConfirmImportPayload {
@@ -43,6 +51,23 @@ const TEMPLATE_ROWS = [
 ];
 /** Preview rows rendered at once; more appear on request so huge files stay responsive. */
 const PREVIEW_PAGE = 200;
+/** Batch name recorded in the import history for pasted lists, which have no file. */
+const PASTED_SOURCE_NAME = 'Pasted list';
+const ACCEPTED_EXTENSIONS = ['.csv', '.xlsx', '.xls', ...TEXT_IMPORT_EXTENSIONS];
+
+/** Quotes a CSV cell the same way Excel expects, so Vietnamese meanings with commas survive. */
+const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+
+function downloadBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 export function ImportWizard({
   existingVocabularies,
@@ -62,30 +87,26 @@ export function ImportWizard({
   const [validationNotice, setValidationNotice] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [visibleRows, setVisibleRows] = useState(PREVIEW_PAGE);
+  const [pastedText, setPastedText] = useState('');
+  const [sourceHint, setSourceHint] = useState<string | null>(null);
 
   const chooseFolderMode = (mode: 'existing' | 'new' | 'file') => {
     setFolderSelectionMode(mode);
     setValidationNotice(null);
   };
 
-  const handleDownloadTemplate = (type: 'xlsx' | 'csv') => {
-    const worksheet = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADERS, ...TEMPLATE_ROWS]);
-
+  const handleDownloadTemplate = async (type: 'xlsx' | 'csv') => {
+    const rows = [TEMPLATE_HEADERS, ...TEMPLATE_ROWS];
     if (type === 'xlsx') {
+      // xlsx is a large dependency; load it only when a workbook is actually requested.
+      const XLSX = await import('xlsx');
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'IELTS Vocab Template');
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'IELTS Vocab Template');
       XLSX.writeFile(workbook, 'IELTS_Vocabulary_Import_Template.xlsx');
     } else {
-      const csvOutput = XLSX.utils.sheet_to_csv(worksheet);
+      const csvOutput = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
       // Include UTF-8 BOM so Excel opens Vietnamese characters correctly
-      const blob = new Blob(['\uFEFF' + csvOutput], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'IELTS_Vocabulary_Import_Template.csv');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      downloadBlob(new Blob(['\uFEFF' + csvOutput], { type: 'text/csv;charset=utf-8;' }), 'IELTS_Vocabulary_Import_Template.csv');
     }
   };
 
@@ -103,30 +124,41 @@ export function ImportWizard({
     if (file) await parseFile(file);
   };
 
-  const parseFile = async (file: File) => {
+  /** Shows the preview step for records from either a file or the paste box. */
+  const showPreview = (parsed: ImportParseResult, sourceName: string) => {
+    setSourceFileName(sourceName);
+    setRecords(parsed.records);
+    setSourceHint(parsed.summary ? describePastedList(parsed.summary) : null);
+    setVisibleRows(PREVIEW_PAGE);
+
+    const hasFileFolders = parsed.records.some((r) => Boolean(r.folderName));
+    if (hasFileFolders) {
+      setFolderSelectionMode('file');
+    } else {
+      setFolderSelectionMode('existing');
+    }
+
+    setStep('preview');
+  };
+
+  const runParse = async (parse: () => Promise<ImportParseResult> | ImportParseResult, sourceName: string) => {
     setLoading(true);
     setErrorMsg(null);
     setValidationNotice(null);
-
     try {
-      const parsed = await parseImportFile(file, existingVocabularies);
-      setSourceFileName(file.name);
-      setRecords(parsed);
-      setVisibleRows(PREVIEW_PAGE);
-
-      const hasFileFolders = parsed.some((r) => Boolean(r.folderName));
-      if (hasFileFolders) {
-        setFolderSelectionMode('file');
-      } else {
-        setFolderSelectionMode('existing');
-      }
-
-      setStep('preview');
+      showPreview(await parse(), sourceName);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to parse file.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const parseFile = (file: File) => runParse(() => parseImportFile(file, existingVocabularies), file.name);
+
+  const handlePasteImport = () => {
+    if (!pastedText.trim()) return;
+    void runParse(() => parsePastedText(pastedText, existingVocabularies), PASTED_SOURCE_NAME);
   };
 
   const validCount = records.filter((r) => r.status === 'valid').length;
@@ -201,6 +233,8 @@ export function ImportWizard({
       });
       setRecords([]);
       setSourceFileName('');
+      setSourceHint(null);
+      setPastedText('');
       setStep('upload');
       setNewFolderName('');
     } catch (error) {
@@ -217,7 +251,7 @@ export function ImportWizard({
         <div>
           <h2 className="text-xl font-bold text-slate-900">Import Vocabulary List</h2>
           <p className="text-xs text-slate-500 mt-1">
-            Upload Excel (.xlsx) or CSV (.csv) files. Each file can be up to {(MAX_IMPORT_FILE_BYTES / (1024 * 1024)).toLocaleString()} MB and {MAX_IMPORT_ROWS.toLocaleString()} rows.
+            Upload Excel (.xlsx), CSV or text files, or paste a list. Each import can be up to {(MAX_IMPORT_FILE_BYTES / (1024 * 1024)).toLocaleString()} MB and {MAX_IMPORT_ROWS.toLocaleString()} rows.
           </p>
         </div>
 
@@ -254,49 +288,82 @@ export function ImportWizard({
       {step === 'upload' ? (
         /* Step 1: Upload Container */
         <div className="space-y-6">
-          <div
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => void handleDrop(e)}
-            className={`bg-white p-8 rounded-2xl border-2 border-dashed transition-colors text-center space-y-4 shadow-sm ${isDragging ? 'border-blue-500 bg-blue-50/50' : 'border-slate-300 hover:border-blue-500'}`}
-          >
-            <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
-              <UploadCloud className="w-8 h-8" />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div
+              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => void handleDrop(e)}
+              className={`bg-white p-8 rounded-2xl border-2 border-dashed transition-colors text-center space-y-4 shadow-sm ${isDragging ? 'border-blue-500 bg-blue-50/50' : 'border-slate-300 hover:border-blue-500'}`}
+            >
+              <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
+                <UploadCloud className="w-8 h-8" />
+              </div>
+
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Drag & Drop your vocabulary file here
+                </h3>
+                <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                  Supports Excel (.xlsx), CSV (.csv) and text (.txt, .tsv) files. Required columns: <strong>Word</strong> and <strong>Vietnamese Meaning</strong>. Word type, phonetic, level, example and folder are optional.
+                </p>
+              </div>
+
+              <label className="inline-flex items-center space-x-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs cursor-pointer transition-colors shadow-sm">
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Choose File to Import</span>
+                <input
+                  type="file"
+                  accept={ACCEPTED_EXTENSIONS.join(',')}
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
             </div>
 
-            <div>
-              <h3 className="text-base font-bold text-slate-900">
-                Drag & Drop your vocabulary file here
-              </h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                Supports Excel (.xlsx) and CSV (.csv) files. Required columns: <strong>Word</strong> and <strong>Vietnamese Meaning</strong>. Word type, phonetic, level, example and folder are optional.
-              </p>
-            </div>
-
-            <label className="inline-flex items-center space-x-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs cursor-pointer transition-colors shadow-sm">
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Choose File to Import</span>
-              <input
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                onChange={handleFileUpload}
-                className="hidden"
+            {/* Paste box for Quizlet/Anki exports, spreadsheet cells and hand-written lists. */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <ClipboardPaste className="w-5 h-5 text-blue-600" />
+                  Or paste a list
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  One word per line with its meaning after a tab, &quot;-&quot;, &quot;:&quot;, &quot;;&quot; or &quot;,&quot;. Quizlet and Anki exports and cells copied from Google Sheets or Excel work as they are.
+                </p>
+              </div>
+              <textarea
+                aria-label="Paste a vocabulary list"
+                value={pastedText}
+                onChange={(e) => setPastedText(e.target.value)}
+                rows={8}
+                spellCheck={false}
+                placeholder={'mitigate\tgiảm nhẹ, làm dịu bớt\nresilient - kiên cường\nemission: khí thải'}
+                className="w-full flex-1 resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500"
               />
-            </label>
-
-            {loading && (
-              <div className="flex items-center justify-center space-x-2 text-xs text-blue-600 font-semibold pt-2">
-                <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Parsing and validating vocabulary records...</span>
-              </div>
-            )}
-
-            {errorMsg && (
-              <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium max-w-md mx-auto">
-                {errorMsg}
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={handlePasteImport}
+                disabled={!pastedText.trim() || loading}
+                className="inline-flex items-center justify-center gap-2 self-start px-5 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
+              >
+                <ArrowRight className="w-4 h-4" />
+                Preview pasted list
+              </button>
+            </div>
           </div>
+
+          {loading && (
+            <div className="flex items-center justify-center space-x-2 text-xs text-blue-600 font-semibold">
+              <RefreshCw className="w-4 h-4 animate-spin" />
+              <span>Parsing and validating vocabulary records...</span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium max-w-md mx-auto">
+              {errorMsg}
+            </div>
+          )}
 
           {/* Template Download Section */}
           <div className="bg-gradient-to-r from-blue-50 via-slate-50 to-indigo-50 p-6 rounded-2xl border border-blue-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -313,7 +380,7 @@ export function ImportWizard({
             <div className="flex items-center space-x-3">
               <button
                 type="button"
-                onClick={() => handleDownloadTemplate('xlsx')}
+                onClick={() => void handleDownloadTemplate('xlsx')}
                 className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -322,7 +389,7 @@ export function ImportWizard({
 
               <button
                 type="button"
-                onClick={() => handleDownloadTemplate('csv')}
+                onClick={() => void handleDownloadTemplate('csv')}
                 className="inline-flex items-center space-x-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-xs transition-colors shadow-xs"
               >
                 <Download className="w-3.5 h-3.5 text-slate-500" />
@@ -334,6 +401,11 @@ export function ImportWizard({
       ) : (
         /* Step 2: Preview & Validation Table */
         <div className="space-y-6">
+          {sourceHint && (
+            <p role="status" className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs font-medium text-blue-800">
+              <Info className="w-4 h-4 shrink-0" />{sourceHint}
+            </p>
+          )}
           {/* Summary Banner */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
@@ -456,7 +528,7 @@ export function ImportWizard({
 
             {folderSelectionMode === 'file' && (
               <p className="text-xs text-indigo-700 font-medium">
-                ✨ The system will automatically create folders specified in the Excel/CSV file columns (e.g. &quot;Climate Change&quot;, &quot;Banking&quot;) and assign words accordingly.
+                ✨ Folders named in the file&apos;s folder column (e.g. &quot;Banking&quot;) are created automatically; &quot;Environment / Climate&quot; creates Climate inside Environment.
               </p>
             )}
           </div>
@@ -490,7 +562,7 @@ export function ImportWizard({
                 onClick={() => { setStep('upload'); setErrorMsg(null); setValidationNotice(null); }}
                 className="px-3.5 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-xs transition-colors"
               >
-                Re-upload File
+                {sourceFileName === PASTED_SOURCE_NAME ? 'Back to paste' : 'Re-upload File'}
               </button>
               <button
                 type="button"

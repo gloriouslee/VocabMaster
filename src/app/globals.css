@@ -23,6 +23,22 @@
   animation: fadeIn 0.25s ease-out forwards;
 }
 
+@layer utilities {
+  /* Icon-only controls stay small visually but accept a 44px thumb; "manipulation" removes the 300 ms double-tap zoom delay. */
+  .tap-target {
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  /* Keyboard-shortcut hints mean nothing on a phone: hide them wherever the primary pointer cannot hover. */
+  @media (hover: none) {
+    .hide-on-touch {
+      display: none;
+    }
+  }
+}
+
 /* Learners who asked their system for less motion get static UI instead of pulses, spins and slides. */
 @media (prefers-reduced-motion: reduce) {
   *,

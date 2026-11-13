@@ -12,7 +12,33 @@ export type TextLanguage = 'en' | 'zh' | 'ja' | 'ko';
 
 export const ACCENT_KEY = 'vocabmaster.accent' as const;
 export const CHINESE_VARIANT_KEY = 'vocabmaster.chineseVariant' as const;
+/** Synced preference: read each flashcard aloud without a tap. Anything but 'false' means on. */
+export const AUTO_SPEAK_KEY = 'vocabmaster.autoSpeak' as const;
 export const SPEECH_NOTICE_EVENT = 'vocabmaster:speech-notice';
+/** Rate used when the learner asks to hear a word again slowly. */
+export const SLOW_RATE = 0.7;
+/** A second tap on the same text inside this window means "slower, please". */
+export const REPEAT_TAP_MS = 2000;
+
+export function autoSpeakEnabled(stored: string | null): boolean {
+  return stored !== 'false';
+}
+
+/** Normal speaking rate for a language; Chinese is read a little slower so tones stay clear. */
+export function speechRate(lang: SpeechLang, rate?: number): number {
+  if (rate !== undefined) return Math.min(2, Math.max(0.1, rate));
+  return lang.startsWith('zh') ? 0.9 : 1;
+}
+
+export interface SpokenText {
+  text: string;
+  at: number;
+}
+
+/** True when the same text was spoken less than REPEAT_TAP_MS ago, so the repeat should be slow. */
+export function isRepeatTap(previous: SpokenText | null, text: string, now: number): boolean {
+  return previous !== null && previous.text === text && now - previous.at >= 0 && now - previous.at < REPEAT_TAP_MS;
+}
 
 const VARIANT_TEST_TEXT: Record<ChineseVariant, string> = {
   'zh-CN': '你好，欢迎使用单词大师。',
@@ -37,7 +63,12 @@ export interface VoiceLike {
   default?: boolean;
 }
 
-const HAN = /[㐀-䶿一-鿿豈-﫿]|[\ud840-\ud87f][\udc00-\udfff]/;
+/**
+ * Matches one Han (CJK) character: the BMP blocks and the supplementary extensions (B-H).
+ * The single source for "is this Chinese?" checks. Characters outside the BMP need the u flag
+ * with code-point ranges, since a surrogate-pair pattern does not match them in Unicode mode.
+ */
+export const HAN_SCRIPT = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{323af}]/u;
 const KANA = /[぀-ヿㇰ-ㇿ]/;
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 
@@ -45,7 +76,7 @@ const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 export function detectLanguage(text: string): TextLanguage {
   if (KANA.test(text)) return 'ja';
   if (HANGUL.test(text)) return 'ko';
-  if (HAN.test(text)) return 'zh';
+  if (HAN_SCRIPT.test(text)) return 'zh';
   return 'en';
 }
 
@@ -146,6 +177,13 @@ export function readSpeechPreferences(): { english: EnglishAccent; chinese: Chin
 
 export type SpeakResult = { status: 'spoken'; lang: SpeechLang } | { status: 'unsupported' } | { status: 'no-voice'; lang: SpeechLang };
 
+export interface SpeakOptions {
+  /** Force a language instead of detecting it from the text. */
+  lang?: SpeechLang;
+  /** Speaking rate (1 is normal); see SLOW_RATE. */
+  rate?: number;
+}
+
 let lastNoticeAt = 0;
 
 function notify(message: string) {
@@ -159,7 +197,7 @@ function notify(message: string) {
  * Reads text aloud in the language it is written in. When the device has no voice for that
  * language a notice is shown (see SpeechNotice) instead of staying silent.
  */
-export async function speak(text: string, override?: SpeechLang): Promise<SpeakResult> {
+export async function speak(text: string, { lang: override, rate }: SpeakOptions = {}): Promise<SpeakResult> {
   const value = text.trim();
   if (!value) return { status: 'spoken', lang: 'en-US' };
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -185,7 +223,7 @@ export async function speak(text: string, override?: SpeechLang): Promise<SpeakR
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = voice?.lang ?? lang;
   if (voice) utterance.voice = voice;
-  utterance.rate = lang.startsWith('zh') ? 0.9 : 1;
+  utterance.rate = speechRate(lang, rate);
   synth.speak(utterance);
   return { status: 'spoken', lang };
 }

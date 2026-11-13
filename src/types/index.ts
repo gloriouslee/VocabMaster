@@ -83,7 +83,32 @@ export interface RawImportRecord {
   phonetic?: string;
   level?: string;
   example?: string;
+  /** Folder column as written in the source; "Parent / Child" paths create nested folders. */
   folderName?: string;
   status: 'valid' | 'duplicate' | 'invalid';
   validationErrors: string[];
+}
+
+/** Where a pasted or text-file list most likely came from, used only for the hint shown to the learner. */
+export type PastedListFormat = 'quizlet' | 'anki' | 'sheets' | 'text';
+
+export interface PastedListSummary {
+  format: PastedListFormat;
+  /** Human-readable name of the separator found between word and meaning, e.g. "tab" or " - ". */
+  delimiter: string;
+  /** Data lines after dropping blanks, comments and a header row. */
+  lineCount: number;
+}
+
+export interface ImportParseResult {
+  records: RawImportRecord[];
+  /** Present when the input was pasted text or a .txt/.tsv file. */
+  summary: PastedListSummary | null;
+}
+
+/** A folder the import will create; parentId points at an existing folder or an earlier planned one. */
+export interface PlannedImportFolder {
+  id: string;
+  name: string;
+  parentId: string | null;
 }

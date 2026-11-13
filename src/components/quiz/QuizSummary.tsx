@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo } from 'react';
 import { CheckCircle2, XCircle, AlertCircle, RotateCcw, Layers, TrendingUp, TrendingDown } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import Link from 'next/link';
 import { Folder } from '@/types';
 import { QuizAnswer, TYPE_LABELS } from '@/lib/quizBuilder';
@@ -29,9 +28,15 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
   const delta = previousScore === null ? null : scorePercent - previousScore;
 
   useEffect(() => {
-    if (scorePercent >= 70 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
-    }
+    if (scorePercent < 70 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // The confetti library is only downloaded for a good score, keeping it out of the quiz bundle.
+    let cancelled = false;
+    void import('canvas-confetti')
+      .then(({ default: confetti }) => {
+        if (!cancelled) confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
   }, [scorePercent]);
 
   const byTopic = useMemo(() => {
@@ -91,7 +96,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
           </button>
           {wrongCount > 0 && (
             <>
-              <button type="button" onClick={onRetryWrong} className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-indigo-700">
+              <button type="button" onClick={onRetryWrong} title="Missed words come back in a harder format with new options" className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-indigo-700">
                 <RotateCcw className="h-4 w-4" /> Retry {wrongCount} missed
               </button>
               <Link href="/study" className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700">

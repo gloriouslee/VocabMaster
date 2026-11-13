@@ -2,16 +2,15 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, LoaderCircle, RotateCcw } from 'lucide-react';
+import { HAN_SCRIPT } from '@/lib/speech';
 
 interface ChineseWritingPracticeProps {
   word: string;
   onRevealAnswer: () => void;
 }
 
-const HAN_CHARACTER = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]|[\ud840-\ud87f][\udc00-\udfff]/u;
-
 export function ChineseWritingPractice({ word, onRevealAnswer }: ChineseWritingPracticeProps) {
-  const characters = useMemo(() => Array.from(word).filter((character) => HAN_CHARACTER.test(character)), [word]);
+  const characters = useMemo(() => Array.from(word).filter((character) => HAN_SCRIPT.test(character)), [word]);
   const targetRef = useRef<HTMLDivElement>(null);
   const writerRef = useRef<{ cancelQuiz: () => void } | null>(null);
   const [characterIndex, setCharacterIndex] = useState(0);
