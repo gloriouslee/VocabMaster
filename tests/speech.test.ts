@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   HAN_SCRIPT,
   REPEAT_TAP_MS,
@@ -133,5 +133,67 @@ describe('auto speak preference', () => {
     expect(autoSpeakEnabled(null)).toBe(true);
     expect(autoSpeakEnabled('true')).toBe(true);
     expect(autoSpeakEnabled('false')).toBe(false);
+  });
+});
+
+describe('canSpeak', () => {
+  // Each case gets a fresh module, since "voices have settled" is remembered per page load.
+  const freshModule = async () => {
+    vi.resetModules();
+    return import('@/lib/speech');
+  };
+
+  /** A stand-in for window.speechSynthesis whose voice list can change after a voiceschanged event. */
+  const fakeSynth = (voices: VoiceLike[]) => {
+    const listeners = new Set<() => void>();
+    return {
+      synth: {
+        getVoices: () => voices,
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+      },
+      setVoices(next: VoiceLike[]) {
+        voices = next;
+        listeners.forEach((listener) => listener());
+      },
+    };
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('is false without a window or without speech synthesis', async () => {
+    const { canSpeak } = await freshModule();
+    expect(canSpeak()).toBe(false);
+    vi.stubGlobal('window', {});
+    expect(canSpeak()).toBe(false);
+  });
+
+  it('is true as soon as the device reports a voice', async () => {
+    vi.stubGlobal('window', { speechSynthesis: fakeSynth([voice('en-US')]).synth });
+    const { canSpeak } = await freshModule();
+    expect(canSpeak()).toBe(true);
+  });
+
+  it('stays optimistic while voices load and turns false once the list settles empty', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', { speechSynthesis: fakeSynth([]).synth });
+    const { canSpeak } = await freshModule();
+    expect(canSpeak()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(canSpeak()).toBe(false);
+  });
+
+  it('turns true when voices arrive after the first check', async () => {
+    const fake = fakeSynth([]);
+    vi.stubGlobal('window', { speechSynthesis: fake.synth });
+    const { canSpeak, loadVoices } = await freshModule();
+    expect(canSpeak()).toBe(true);
+    const loading = loadVoices();
+    fake.setVoices([voice('en-GB')]);
+    expect(await loading).toHaveLength(1);
+    expect(canSpeak()).toBe(true);
   });
 });

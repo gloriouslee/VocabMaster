@@ -98,8 +98,12 @@ export function ScopeSelector({
   const now = Date.now();
   const inScope = (word: Vocabulary) => !scopeIds || (word.folderId !== null && scopeIds.has(word.folderId));
   const isDue = (word: Vocabulary) => word.status === 'new' || new Date(word.nextReviewAt).getTime() <= now;
+  // Paused (leech) cards are left out of every count here, as they are out of the queue.
+  const isActive = (word: Vocabulary) => !word.suspendedAt;
 
-  const scoped = vocabularies.filter(inScope);
+  const active = vocabularies.filter(isActive);
+  const pausedCount = vocabularies.length - active.length;
+  const scoped = active.filter(inScope);
   const dueReviews = scoped.filter((word) => word.status !== 'new' && isDue(word)).length;
   const newWords = scoped.filter((word) => word.status === 'new').length;
   const newAllowance = remainingNewToday(dailyPrefs, activity);
@@ -109,11 +113,11 @@ export function ScopeSelector({
   const plannedCount = includeNotDue ? aheadReviews + newCount : sessionReviews + newCount;
   const availableCount = minutes === null ? plannedCount : Math.min(plannedCount, cardsForMinutes(minutes));
   const deferred = includeNotDue ? 0 : dueReviews - sessionReviews;
-  const overdueTotal = vocabularies.filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now).length;
+  const overdueTotal = active.filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now).length;
 
   const countFor = (folderId: string) => {
     const ids = getFolderScopeIds(folders, folderId);
-    return vocabularies.filter((word) => word.folderId && ids.has(word.folderId) && (includeNotDue || isDue(word))).length;
+    return active.filter((word) => word.folderId && ids.has(word.folderId) && (includeNotDue || isDue(word))).length;
   };
 
   const toggleFolder = (id: string) =>
@@ -154,7 +158,7 @@ export function ScopeSelector({
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-amber-50 p-3"><p className="text-lg font-extrabold text-amber-900">{dueReviews}</p><p className="text-[11px] font-semibold uppercase text-amber-700">Due</p></div>
         <div className="rounded-xl bg-blue-50 p-3"><p className="text-lg font-extrabold text-blue-900">{newCount}</p><p className="text-[11px] font-semibold uppercase text-blue-700">New to learn</p></div>
-        <div className="rounded-xl bg-emerald-50 p-3"><p className="text-lg font-extrabold text-emerald-900">{scoped.filter((word) => word.status === 'mastered').length}</p><p className="text-[11px] font-semibold uppercase text-emerald-700" title="Review interval of at least 21 days; other skills are not assessed">Long-term review</p></div>
+        <div className="rounded-xl bg-emerald-50 p-3"><p className="text-lg font-extrabold text-emerald-900">{scoped.filter((word) => word.status === 'mastered').length}</p><p className="text-[11px] font-semibold uppercase text-emerald-700" title="Scheduled 21+ days ahead and produced from memory at least twice">Mastered</p></div>
       </div>
 
       {activity.reviewsToday > 0 && (
@@ -165,6 +169,11 @@ export function ScopeSelector({
       {deferred > 0 && (
         <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
           Sessions are capped at {dailyPrefs.maxReviews} reviews, so {deferred} more stay due for your next session. You can change the cap under Customize.
+        </p>
+      )}
+      {pausedCount > 0 && (
+        <p className="text-center text-xs text-slate-500">
+          {pausedCount} paused {pausedCount === 1 ? 'word is' : 'words are'} left out. <Link href="/weak-words" className="font-semibold text-blue-600 hover:underline">Resume them</Link> under Weak words.
         </p>
       )}
       {overdueTotal >= BACKLOG_RESTART_THRESHOLD && (
@@ -263,7 +272,7 @@ export function ScopeSelector({
               <input type="checkbox" checked={includeNotDue} onChange={(event) => setIncludeNotDue(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
               <span>
                 <span className="block text-sm font-bold text-slate-900">Practice ahead</span>
-                <span className="block text-xs text-slate-500">Include cards that are not due yet ({vocabularies.length} total). Ignores the review cap. This entire session leaves review schedules unchanged.</span>
+                <span className="block text-xs text-slate-500">Include cards that are not due yet ({active.length} total). Ignores the review cap. This entire session leaves review schedules unchanged.</span>
               </span>
             </label>
 

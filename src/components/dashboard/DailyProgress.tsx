@@ -1,7 +1,6 @@
 import React from 'react';
-import Link from 'next/link';
-import { Target, CheckCircle2, Sparkles, Clock, Play } from 'lucide-react';
-import { GOAL_OPTIONS, estimateMinutes } from '@/lib/dailyPlan';
+import { Target, CheckCircle2, Sparkles, Clock } from 'lucide-react';
+import { GOAL_OPTIONS } from '@/lib/dailyPlan';
 
 interface DailyProgressProps {
   dailyGoal: number;
@@ -10,15 +9,12 @@ interface DailyProgressProps {
   newToday: number;
   /** Reviews due right now. */
   dueNow: number;
-  /** New words still available to learn today under the daily limit. */
-  newAvailable: number;
 }
 
-export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday, dueNow, newAvailable }: DailyProgressProps) {
+/** Today's goal and the three counters behind it; the call to action lives in NextStepCard. */
+export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday, dueNow }: DailyProgressProps) {
   const progressPercent = Math.min(100, Math.round((reviewsToday / dailyGoal) * 100));
   const goalMet = reviewsToday >= dailyGoal;
-  const remainingToGoal = Math.max(0, dailyGoal - reviewsToday);
-  const plannedCards = Math.min(dueNow + newAvailable, remainingToGoal);
 
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
@@ -86,20 +82,6 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
             <p className="text-lg font-bold text-slate-900">{dueNow}</p>
           </div>
         </div>
-      </div>
-
-      <div className="mt-4 flex flex-col gap-3 rounded-xl bg-blue-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-slate-700">
-          {goalMet
-            ? 'Great work, you hit today’s goal. Extra practice is optional.'
-            : plannedCards > 0
-              ? `About ${plannedCards} ${plannedCards === 1 ? 'card' : 'cards'} (~${estimateMinutes(plannedCards)} min) left to reach today’s goal.`
-              : 'Nothing is due right now. Check back tomorrow or add new words.'}
-        </p>
-        {/* ?start=1 starts right away with the last session's scope. */}
-        <Link href="/study?start=1" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700">
-          <Play className="h-3.5 w-3.5 fill-white" /> {reviewsToday > 0 ? 'Continue studying' : 'Start today’s session'}
-        </Link>
       </div>
     </div>
   );

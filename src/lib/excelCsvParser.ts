@@ -26,11 +26,36 @@ const COLUMN_KEYS = {
   level: ['level', 'band', 'trinh do', 'trình độ', 'cefr'],
   example: ['example sentence', 'example', 'vi du', 'ví dụ', 'sentence'],
   folder: ['folder', 'category', 'topic', 'danh muc', 'danh mục'],
+  collocations: ['collocations', 'collocation', 'ket hop tu', 'kết hợp từ'],
+  wordFamily: ['word family', 'family', 'ho tu', 'họ từ'],
+  synonyms: ['synonyms', 'synonym', 'tu dong nghia', 'từ đồng nghĩa'],
+  notes: ['notes', 'note', 'ghi chu', 'ghi chú'],
 };
 /** Column order assumed for lists without a header row; it mirrors the download template. */
-const POSITIONAL_KEYS = ['word', 'vietnamese meaning', 'word type', 'phonetic', 'level', 'example sentence', 'folder'];
+const POSITIONAL_KEYS = ['word', 'vietnamese meaning', 'word type', 'phonetic', 'level', 'example sentence', 'folder', 'collocations', 'word family', 'synonyms', 'notes'];
+/** Entries inside a list cell ("heavy rain; light rain") are separated by semicolons. */
+export const LIST_CELL_SEPARATOR = '; ';
 
 type ImportRow = Record<string, unknown>;
+
+/** The optional content columns a row may carry besides the core fields. */
+export interface ImportRecordContent {
+  collocations: string[];
+  wordFamily: string[];
+  synonyms: string[];
+  notes: string;
+}
+
+export type ParsedImportRecord = RawImportRecord & ImportRecordContent;
+
+export interface ParsedImportResult extends ImportParseResult {
+  records: ParsedImportRecord[];
+}
+
+/** Splits a "; "-separated cell into trimmed, non-empty entries. */
+export function splitListCell(raw: string | undefined): string[] {
+  return (raw || '').split(';').map((entry) => entry.trim()).filter(Boolean);
+}
 
 /** Maps English and Vietnamese part-of-speech names (and common abbreviations) to the app's word types. */
 export function normalizeWordType(raw: string): WordType {
@@ -54,7 +79,7 @@ export function normalizeWordType(raw: string): WordType {
 export async function parseImportFile(
   file: File,
   existingVocabularies: Vocabulary[]
-): Promise<ImportParseResult> {
+): Promise<ParsedImportResult> {
   if (file.size > MAX_IMPORT_FILE_BYTES) {
     throw new Error('This file is larger than 20 MB. Split it into smaller files and try again.');
   }
@@ -92,7 +117,7 @@ const ANKI_SEPARATORS: Record<string, string> = { tab: 'tab', comma: ',', semico
  * for the separator and tags column, then dropped. A recognised header row switches
  * to named columns; otherwise columns follow the template order.
  */
-export function parsePastedText(text: string, existingVocabularies: Vocabulary[]): ImportParseResult {
+export function parsePastedText(text: string, existingVocabularies: Vocabulary[]): ParsedImportResult {
   let forcedDelimiter: string | null = null;
   let tagsColumn: number | null = null;
   let sawDirective = false;
@@ -198,7 +223,7 @@ function assertRowLimit(count: number): void {
   }
 }
 
-function buildRecords(rows: ImportRow[], existingVocabularies: Vocabulary[]): RawImportRecord[] {
+function buildRecords(rows: ImportRow[], existingVocabularies: Vocabulary[]): ParsedImportRecord[] {
   const existingWordSet = new Set(
     existingVocabularies.map((v) => normalizeWord(v.word))
   );
@@ -213,6 +238,10 @@ function buildRecords(rows: ImportRow[], existingVocabularies: Vocabulary[]): Ra
     const level = normalizeLevel(getRowValue(row, COLUMN_KEYS.level));
     const example = getRowValue(row, COLUMN_KEYS.example)?.trim() || '';
     const folderName = getRowValue(row, COLUMN_KEYS.folder)?.trim() || '';
+    const collocations = splitListCell(getRowValue(row, COLUMN_KEYS.collocations));
+    const wordFamily = splitListCell(getRowValue(row, COLUMN_KEYS.wordFamily));
+    const synonyms = splitListCell(getRowValue(row, COLUMN_KEYS.synonyms));
+    const notes = getRowValue(row, COLUMN_KEYS.notes)?.trim() || '';
 
     const errors: string[] = [];
 
@@ -247,6 +276,10 @@ function buildRecords(rows: ImportRow[], existingVocabularies: Vocabulary[]): Ra
       level,
       example,
       folderName,
+      collocations,
+      wordFamily,
+      synonyms,
+      notes,
       status,
       validationErrors: errors,
     };

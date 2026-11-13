@@ -29,6 +29,15 @@ describe('buildStudyQueue', () => {
     expect(buildStudyQueue(fresh, null).queue).toHaveLength(6);
   });
 
+  it('leaves paused (leech) cards out, whether due or new', () => {
+    const paused = makeWord({ id: 'paused', nextReviewAt: new Date(now - 9 * DAY_MS).toISOString(), suspendedAt: new Date(now).toISOString() });
+    const pausedNew = makeWord({ id: 'paused-new', status: 'new', suspendedAt: new Date(now).toISOString() });
+    const { queue, deferredReviews } = buildStudyQueue([paused, pausedNew, ...reviews, ...fresh], null, 4);
+    expect(queue.map((word) => word.id)).not.toContain('paused');
+    expect(queue.map((word) => word.id)).not.toContain('paused-new');
+    expect(deferredReviews).toBe(6);
+  });
+
   it('ranks by forgetting risk, not by absolute lateness', () => {
     const shortLate = makeWord({ id: 'short', intervalDays: 1, nextReviewAt: new Date(now - 2 * DAY_MS).toISOString() });
     const longLate = makeWord({ id: 'long', intervalDays: 120, nextReviewAt: new Date(now - 10 * DAY_MS).toISOString() });

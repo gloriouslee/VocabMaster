@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { CalendarCheck, CheckCircle2, Play } from 'lucide-react';
+import { examPhaseForDays } from '@/lib/examGoal';
 
 export interface TodaySummary {
   reviewsToday: number;
@@ -29,6 +30,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
   const goalMet = today.reviewsToday >= today.dailyGoal;
   const allDone = goalMet && today.dueNow === 0;
   const exam = today.examDaysLeft;
+  const phase = examPhaseForDays(exam);
 
   return (
     <section aria-label="Today" className="m-3 space-y-3 rounded-xl border border-slate-700/60 bg-slate-800/60 p-4">
@@ -77,8 +79,12 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
           <span>Exam date passed. Set a new one</span>
         ) : exam === 0 ? (
           <span className="font-semibold text-amber-300">Your exam is today. Good luck!</span>
+        ) : phase === 'day-before' ? (
+          <span className="font-semibold text-amber-300">Exam tomorrow: light review only</span>
+        ) : phase === 'final-week' ? (
+          <span><strong className="text-slate-200">{exam}</strong> days to go: final week, no new words</span>
         ) : (
-          <span><strong className="text-slate-200">{exam}</strong> {exam === 1 ? 'day' : 'days'} until your exam</span>
+          <span><strong className="text-slate-200">{exam}</strong> days until your exam</span>
         )}
       </Link>
     </section>

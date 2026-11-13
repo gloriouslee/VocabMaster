@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
 import { QuizConfig, QuizOptions, QuizPrefs } from '@/components/quiz/QuizConfig';
 import { QuizSession } from '@/components/quiz/QuizSession';
 import { QuizSummary } from '@/components/quiz/QuizSummary';
 import { StorageService } from '@/lib/storage';
-import { Folder, MistakeLog, QuizResult, Vocabulary } from '@/types';
+import { Folder, MistakeLog, QuizResult, Vocabulary, WeakWordStats } from '@/types';
 import {
+  NO_WEAKNESS_INFO,
   QuizAnswer,
   QuizFormat,
   QuizQuestion,
@@ -25,9 +27,10 @@ import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 
 const SESSION_KEY = 'vocabmaster.quizSession';
 const PREFS_KEY = 'vocabmaster.quizPrefs';
-const DEFAULT_PREFS: QuizPrefs = { count: 10, source: 'random', format: 'mixed', applyToSchedule: false };
+// Quizzes update the schedule unless the learner turned that off: a quiz is a review too.
+const DEFAULT_PREFS: QuizPrefs = { count: 10, source: 'random', format: 'mixed', applyToSchedule: true };
 const SOURCES: QuizSource[] = ['random', 'weak', 'due', 'mastered'];
-const FORMATS: QuizFormat[] = ['mixed', 'mcq', 'reverse', 'cloze', 'typing', 'listening'];
+const FORMATS: QuizFormat[] = ['mixed', 'mcq', 'reverse', 'cloze', 'typing', 'listening', 'dictation', 'clozeTyping'];
 
 type QuizSettings = Pick<QuizPrefs, 'source' | 'format' | 'applyToSchedule'>;
 
@@ -43,12 +46,20 @@ interface QuizSnapshot {
   applyToSchedule?: boolean;
 }
 
+/** Deep-link parameters: `?ids=` quizzes exactly those words; `?folder=` and `?source=` prefill the form. */
+interface QuizParams {
+  ids: string[];
+  folder: string | null;
+  source: QuizSource | null;
+}
+
 /** Saved quiz preferences, or the defaults when nothing valid is stored. */
 function readQuizPrefs(): QuizPrefs {
   try {
     const saved = JSON.parse(window.localStorage.getItem(PREFS_KEY) || 'null');
     if (saved && SOURCES.includes(saved.source) && FORMATS.includes(saved.format) && typeof saved.count === 'number') {
-      return { count: saved.count, source: saved.source, format: saved.format, applyToSchedule: typeof saved.applyToSchedule === 'boolean' ? saved.applyToSchedule : false };
+      // A saved "off" is kept; only learners who never chose get the new default.
+      return { count: saved.count, source: saved.source, format: saved.format, applyToSchedule: typeof saved.applyToSchedule === 'boolean' ? saved.applyToSchedule : DEFAULT_PREFS.applyToSchedule };
     }
   } catch {
     // Keep defaults when saved preferences cannot be read.
@@ -76,26 +87,36 @@ function readSnapshot(words: Vocabulary[]): QuizSnapshot | null {
   }
 }
 
-/** Unresolved quiz mistakes per word, which feed the weak-word ranking. */
-function countMistakes(logs: MistakeLog[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const log of logs) {
-    if (!log.resolved && log.vocabularyId) counts.set(log.vocabularyId, (counts.get(log.vocabularyId) || 0) + 1);
-  }
-  return counts;
+/** Reads the deep-link parameters (from the study summary, the dashboard topics and the Weak Words page). */
+function QuizParamBridge({ onChange }: { onChange: (params: QuizParams) => void }) {
+  const params = useSearchParams();
+  const ids = params.get('ids') || '';
+  const folder = params.get('folder') || '';
+  const source = params.get('source') || '';
+  useEffect(() => {
+    onChange({
+      ids: ids.split(',').map((id) => id.trim()).filter(Boolean),
+      folder: folder || null,
+      source: SOURCES.includes(source as QuizSource) ? (source as QuizSource) : null,
+    });
+  }, [ids, folder, source, onChange]);
+  return null;
 }
 
 export default function QuizPage() {
+  const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
   const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
   const [history, setHistory] = useState<QuizResult[]>([]);
   const [mistakes, setMistakes] = useState<MistakeLog[]>([]);
-  const [lapses, setLapses] = useState<Map<string, number>>(new Map());
+  const [weakStats, setWeakStats] = useState<Map<string, WeakWordStats>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [prefs, setPrefs] = useState<QuizPrefs>(DEFAULT_PREFS);
   const [prefsReady, setPrefsReady] = useState(false);
+  const [params, setParams] = useState<QuizParams | null>(null);
+  const paramsHandledRef = useRef(false);
 
   const [step, setStep] = useState<'config' | 'session' | 'summary'>('config');
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -116,7 +137,7 @@ export default function QuizPage() {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [scheduleNote, setScheduleNote] = useState<string | null>(null);
 
-  const weaknessInfo = useMemo<WeaknessInfo>(() => ({ lapses, mistakes: countMistakes(mistakes) }), [lapses, mistakes]);
+  const weaknessInfo: WeaknessInfo = weakStats;
 
   useEffect(() => {
     const readPrefs = () => {
@@ -136,14 +157,14 @@ export default function QuizPage() {
       StorageService.getVocabularies(),
       StorageService.getQuizResults().catch(() => [] as QuizResult[]),
       StorageService.getMistakeLogs().catch(() => [] as MistakeLog[]),
-      StorageService.getLapseCounts().catch(() => new Map<string, number>()),
+      StorageService.getWeakWordStats().catch(() => new Map<string, WeakWordStats>()),
     ])
-      .then(([nextFolders, words, results, mistakeLogs, lapseCounts]) => {
+      .then(([nextFolders, words, results, mistakeLogs, stats]) => {
         setFolders(nextFolders);
         setVocabularies(words);
         setHistory(results);
         setMistakes(mistakeLogs);
-        setLapses(lapseCounts);
+        setWeakStats(stats);
         setSnapshot(readSnapshot(words));
       })
       .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load quiz data.'))
@@ -180,8 +201,11 @@ export default function QuizPage() {
 
   const handleStartQuiz = async (options: QuizOptions) => {
     setMessage(null);
-    persistSetting('vocabmaster.quizPrefs', JSON.stringify({ count: options.count, source: options.source, format: options.format, applyToSchedule: options.applyToSchedule }));
-    setPrefs({ count: options.count, source: options.source, format: options.format, applyToSchedule: options.applyToSchedule });
+    // A deep-linked quiz on fixed words is a one-off; it does not become the learner's saved setup.
+    if (!options.onlyIds) {
+      persistSetting('vocabmaster.quizPrefs', JSON.stringify({ count: options.count, source: options.source, format: options.format, applyToSchedule: options.applyToSchedule }));
+      setPrefs({ count: options.count, source: options.source, format: options.format, applyToSchedule: options.applyToSchedule });
+    }
     const settings = { source: options.source, format: options.format, applyToSchedule: options.applyToSchedule };
 
     const scopeSet = options.scopeFolderIds ? new Set(options.scopeFolderIds) : null;
@@ -191,16 +215,16 @@ export default function QuizPage() {
       return;
     }
 
-    const info = options.source === 'weak'
-      ? weaknessInfo
-      : { lapses: new Map<string, number>(), mistakes: new Map<string, number>() };
+    const info = options.source === 'weak' ? weaknessInfo : NO_WEAKNESS_INFO;
 
-    const generated = buildQuiz(scope, { count: options.count, source: options.source, format: options.format }, info);
+    const generated = buildQuiz(scope, { count: options.count, source: options.source, format: options.format, onlyIds: options.onlyIds }, info);
     if (generated.length === 0) {
       setMessage(
-        options.source === 'weak'
-          ? 'No weak words found in this scope. Great job! Try random words or check mastered words.'
-          : 'No words match this quiz setup. Try another word source.',
+        options.onlyIds
+          ? 'Those words are no longer in your library.'
+          : options.source === 'weak'
+            ? 'No weak words found in this scope. Great job! Try random words or check mastered words.'
+            : 'No words match this quiz setup. Try another word source.',
       );
       return;
     }
@@ -210,6 +234,40 @@ export default function QuizPage() {
     setScopePool(scope);
     beginSession(generated, [], false, options.folderIds, started, settings);
   };
+  const startRef = useRef(handleStartQuiz);
+  startRef.current = handleStartQuiz;
+
+  const handleParams = useCallback((next: QuizParams) => {
+    if (next.ids.length === 0 && !next.folder && !next.source) return;
+    paramsHandledRef.current = false;
+    setParams(next);
+  }, []);
+
+  // A link such as /quiz?ids=a,b (the study summary's "Words to revisit") starts a quiz on
+  // exactly those words as soon as the library is in; the rest of the library supplies the options.
+  useEffect(() => {
+    if (!params || isLoading || !prefsReady || paramsHandledRef.current) return;
+    paramsHandledRef.current = true;
+    // Drop the parameters from the address so a refresh or "back" shows the form instead of starting again.
+    router.replace('/quiz');
+    if (params.ids.length === 0 || loadError) return;
+    void startRef.current({
+      folderIds: [],
+      scopeFolderIds: null,
+      count: 0,
+      source: 'random',
+      format: prefs.format,
+      applyToSchedule: prefs.applyToSchedule,
+      onlyIds: new Set(params.ids),
+    });
+  }, [params, isLoading, prefsReady, loadError, prefs, router]);
+
+  // ?folder= and ?source= (dashboard topic links, the Weak Words page) prefill the form.
+  const configPrefs = useMemo<QuizPrefs>(() => (params?.source ? { ...prefs, source: params.source } : prefs), [prefs, params]);
+  const configFolderIds = useMemo(() => {
+    if (folderIds.length > 0) return folderIds;
+    return params?.folder && folders.some((folder) => folder.id === params.folder) ? [params.folder] : folderIds;
+  }, [folderIds, params, folders]);
 
   const handleResume = () => {
     if (!snapshot) return;
@@ -234,6 +292,19 @@ export default function QuizPage() {
 
   const handleExit = () => {
     setStep('config');
+  };
+
+  /** Plain-language account of what the outcomes did to the schedule. */
+  const describeOutcomes = (outcomes: ReturnType<typeof quizReviewOutcomes>): string => {
+    const count = (rating: string) => outcomes.filter((outcome) => outcome.rating === rating).length;
+    const parts = [
+      count('good') > 0 && `${count('good')} typed correctly: moved ahead when due`,
+      count('hard') > 0 && `${count('hard')} counted as Hard (a correct choice on a due word, or a near-miss spelling)`,
+      count('forgot') > 0 && `${count('forgot')} missed: back to the start`,
+      count('recheck') > 0 && `${count('recheck')} missed before they were due: back tomorrow`,
+    ].filter(Boolean);
+    if (parts.length === 0) return 'Your schedule did not change: correct choices on words that are not due, and listening or dictation misses, only count towards your score and mistakes.';
+    return `Schedule updated. ${parts.join('; ')}. Listening and dictation misses are logged as mistakes only.`;
   };
 
   const handleCompleteQuiz = async (answers: QuizAnswer[]): Promise<void> => {
@@ -275,16 +346,16 @@ export default function QuizPage() {
         .catch(() => undefined)
         // This quiz also logged new mistakes, so the weak-word pool is reloaded for the next quiz.
         .then(async () => {
-          const [logs, lapseCounts] = await Promise.all([StorageService.getMistakeLogs(), StorageService.getLapseCounts()]);
+          const [logs, stats] = await Promise.all([StorageService.getMistakeLogs(), StorageService.getWeakWordStats()]);
           setMistakes(logs);
-          setLapses(lapseCounts);
+          setWeakStats(stats);
         })
         .catch(() => undefined);
 
       if (quizSettings.applyToSchedule) {
         try {
           setVocabularies(await StorageService.getVocabularies());
-          setScheduleNote(`Schedule updates applied: missed answers return for review; correct typed answers advance only when due. Correct choice answers do not extend intervals.`);
+          setScheduleNote(describeOutcomes(reviewOutcomes));
         } catch {
           setScheduleNote('Your quiz result and review schedule were saved. Reload the quiz to refresh the updated word list.');
         }
@@ -309,6 +380,9 @@ export default function QuizPage() {
 
   return (
     <Shell>
+      <Suspense fallback={null}>
+        <QuizParamBridge onChange={handleParams} />
+      </Suspense>
       <div className="space-y-6">
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
         <div>
@@ -328,8 +402,9 @@ export default function QuizPage() {
             history={history}
             weaknessInfo={weaknessInfo}
             resume={snapshot ? { answered: snapshot.answers.length, total: snapshot.questions.length } : null}
-            initialPrefs={prefs}
-            initialFolderIds={folderIds}
+            initialPrefs={configPrefs}
+            initialFolderIds={configFolderIds}
+            initialShowOptions={Boolean(params?.folder || params?.source)}
             onResume={handleResume}
             onDiscardResume={() => persistSnapshot(null)}
             onStartQuiz={(options) => void handleStartQuiz(options)}

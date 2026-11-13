@@ -54,6 +54,10 @@ export interface CollectionWord {
   phonetic: string;
   level: string;
   example: string;
+  notes: string;
+  collocations: string[];
+  wordFamily: string[];
+  synonyms: string[];
 }
 
 export interface MySubscription {
@@ -190,6 +194,10 @@ export const ExploreService = {
       phonetic: row.phonetic,
       level: row.level,
       example: row.example,
+      notes: row.notes,
+      collocations: row.collocations,
+      wordFamily: row.word_family,
+      synonyms: row.synonyms,
     }));
   },
 

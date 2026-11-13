@@ -26,6 +26,16 @@ export interface BackupWord {
   repetitions: number;
   easeFactor: number;
   lastReviewedAt?: string;
+  /** Added in phase 2; absent in older backups. */
+  lapses?: number;
+  /** Interval a lapsed card returns to once relearned (0 when no lapse is pending). */
+  lapseIntervalDays?: number;
+  productiveSuccesses?: number;
+  suspendedAt?: string | null;
+  notes?: string;
+  collocations?: string[];
+  wordFamily?: string[];
+  synonyms?: string[];
 }
 
 export interface Backup {
@@ -59,12 +69,25 @@ export function createBackup(folders: Folder[], vocabularies: Vocabulary[], now 
       repetitions: word.repetitions,
       easeFactor: word.easeFactor,
       lastReviewedAt: word.lastReviewedAt,
+      lapses: word.lapses || 0,
+      lapseIntervalDays: word.lapseIntervalDays || 0,
+      productiveSuccesses: word.productiveSuccesses || 0,
+      suspendedAt: word.suspendedAt || null,
+      notes: word.notes || '',
+      collocations: word.collocations || [],
+      wordFamily: word.wordFamily || [],
+      synonyms: word.synonyms || [],
     })),
   };
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const isDate = (value: unknown): value is string => isText(value) && !Number.isNaN(Date.parse(value));
+const count = (value: unknown) => (isNumber(value) ? Math.max(0, Math.round(value)) : 0);
+/** Keeps the text entries of a list; anything else in an old or hand-edited file is dropped. */
+const textList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter(isText).map((item) => item.trim()).filter(Boolean).slice(0, 50) : [];
 
 export function previewBackupRestore(backup: Backup, currentFolders: Folder[], currentWords: Vocabulary[]) {
   const idMap = new Map<string, string>();
@@ -135,11 +158,19 @@ export function parseBackup(text: string): Backup {
       example: isText(word.example) ? word.example : '',
       folderId: isText(word.folderId) && folderIds.has(word.folderId) ? word.folderId : null,
       status: STATUSES.includes(word.status) ? word.status : 'new',
-      nextReviewAt: isText(word.nextReviewAt) && !Number.isNaN(Date.parse(word.nextReviewAt)) ? word.nextReviewAt : new Date().toISOString(),
-      intervalDays: isNumber(word.intervalDays) ? Math.max(0, Math.round(word.intervalDays)) : 0,
-      repetitions: isNumber(word.repetitions) ? Math.max(0, Math.round(word.repetitions)) : 0,
+      nextReviewAt: isDate(word.nextReviewAt) ? word.nextReviewAt : new Date().toISOString(),
+      intervalDays: count(word.intervalDays),
+      repetitions: count(word.repetitions),
       easeFactor: isNumber(word.easeFactor) ? Math.min(5, Math.max(1, word.easeFactor)) : 2.5,
-      lastReviewedAt: isText(word.lastReviewedAt) && !Number.isNaN(Date.parse(word.lastReviewedAt)) ? word.lastReviewedAt : undefined,
+      lastReviewedAt: isDate(word.lastReviewedAt) ? word.lastReviewedAt : undefined,
+      lapses: count(word.lapses),
+      lapseIntervalDays: count(word.lapseIntervalDays),
+      productiveSuccesses: count(word.productiveSuccesses),
+      suspendedAt: isDate(word.suspendedAt) ? word.suspendedAt : null,
+      notes: isText(word.notes) ? word.notes.trim().slice(0, 2000) : '',
+      collocations: textList(word.collocations),
+      wordFamily: textList(word.wordFamily),
+      synonyms: textList(word.synonyms),
     }];
   });
 

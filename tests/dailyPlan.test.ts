@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { SECONDS_PER_CARD, cardsForMinutes, countDueReviews, dueForecast, estimateMinutes, parseTimeBudget, remainingNewToday } from '@/lib/dailyPlan';
+import { BACKLOG_RESTART_THRESHOLD, DEFAULT_LEECH_THRESHOLD, LEECH_THRESHOLD_KEY, LIGHT_REVIEW_CARDS, SECONDS_PER_CARD, cardsForMinutes, countDueReviews, dueForecast, estimateMinutes, nextStep, parseLeechThreshold, parseTimeBudget, remainingNewToday } from '@/lib/dailyPlan';
+import { SETTING_KEYS } from '@/lib/settings';
 import { DAY_MS, makeWord } from './fixtures';
+
+describe('leech threshold setting', () => {
+  it('reads 4, 6, 8 or off and falls back to the default otherwise', () => {
+    expect(parseLeechThreshold('6')).toBe(6);
+    expect(parseLeechThreshold('8')).toBe(8);
+    expect(parseLeechThreshold('off')).toBeNull();
+    expect(parseLeechThreshold(null)).toBe(DEFAULT_LEECH_THRESHOLD);
+    expect(parseLeechThreshold('3')).toBe(DEFAULT_LEECH_THRESHOLD);
+    expect(parseLeechThreshold('nonsense')).toBe(DEFAULT_LEECH_THRESHOLD);
+    expect(DEFAULT_LEECH_THRESHOLD).toBe(4);
+  });
+
+  it('is synced with the account like the other preferences', () => {
+    expect(SETTING_KEYS).toContain(LEECH_THRESHOLD_KEY);
+  });
+});
 
 describe('remainingNewToday', () => {
   const prefs = { dailyGoal: 20, newPerDay: 10, maxReviews: 50 };
@@ -25,6 +42,7 @@ describe('dueForecast and counts', () => {
     makeWord({ id: 'later', nextReviewAt: at(3) }),
     makeWord({ id: 'beyond', nextReviewAt: at(30) }),
     makeWord({ id: 'new', status: 'new', nextReviewAt: at(-1) }),
+    makeWord({ id: 'paused', nextReviewAt: at(-2), suspendedAt: at(-1) }),
   ];
 
   it('buckets reviews by local day and ignores new and far-off cards', () => {
@@ -36,7 +54,7 @@ describe('dueForecast and counts', () => {
     expect(forecast.reduce((sum, day) => sum + day.count, 0)).toBe(4);
   });
 
-  it('counts due reviews without new words', () => {
+  it('counts due reviews without new or paused words', () => {
     expect(countDueReviews(words, now.getTime())).toBe(2);
   });
 
@@ -67,5 +85,44 @@ describe('time budget', () => {
     expect(parseTimeBudget(7)).toBeNull();
     expect(parseTimeBudget('10')).toBeNull();
     expect(parseTimeBudget(undefined)).toBeNull();
+  });
+});
+
+describe('nextStep', () => {
+  const prefs = { dailyGoal: 20, newPerDay: 10, maxReviews: 50 };
+  const fresh = { reviewsToday: 0, newToday: 0 };
+
+  it('leads with due reviews and adds the new words still allowed today', () => {
+    const step = nextStep({ prefs, activity: { reviewsToday: 3, newToday: 4 }, dueNow: 12, newWords: 30 });
+    expect(step).toEqual({ kind: 'review-due', cards: 18, reviews: 12, newCards: 6, deferredReviews: 0, minutes: estimateMinutes(18) });
+  });
+
+  it('caps reviews at the session limit and reports the rest as deferred', () => {
+    const step = nextStep({ prefs: { ...prefs, maxReviews: 25 }, activity: fresh, dueNow: 60, newWords: 0 });
+    expect(step).toMatchObject({ kind: 'review-due', reviews: 25, deferredReviews: 35 });
+    expect(nextStep({ prefs: { ...prefs, maxReviews: 0 }, activity: fresh, dueNow: 60, newWords: 0 }).reviews).toBe(60);
+  });
+
+  it('suggests new words when nothing is due', () => {
+    expect(nextStep({ prefs, activity: fresh, dueNow: 0, newWords: 4 })).toMatchObject({ kind: 'learn-new', cards: 4, newCards: 4 });
+    expect(nextStep({ prefs: { ...prefs, newPerDay: 0 }, activity: fresh, dueNow: 0, newWords: 40 }).newCards).toBe(40);
+  });
+
+  it('offers to spread a backlog before anything else', () => {
+    const step = nextStep({ prefs, activity: { reviewsToday: 30, newToday: 0 }, dueNow: BACKLOG_RESTART_THRESHOLD, newWords: 5 });
+    expect(step).toMatchObject({ kind: 'spread-backlog', reviews: 50, deferredReviews: 50 });
+  });
+
+  it('marks the goal as met while cards remain, and all done once nothing is left', () => {
+    expect(nextStep({ prefs, activity: { reviewsToday: 20, newToday: 10 }, dueNow: 3, newWords: 9 })).toMatchObject({ kind: 'goal-met-practice', cards: 3 });
+    expect(nextStep({ prefs, activity: { reviewsToday: 20, newToday: 10 }, dueNow: 0, newWords: 9 })).toMatchObject({ kind: 'all-done', cards: 0, minutes: 0 });
+    expect(nextStep({ prefs, activity: fresh, dueNow: 0, newWords: 0 }).kind).toBe('all-done');
+  });
+
+  it('locks new words in the final week and keeps the day before light', () => {
+    expect(nextStep({ prefs, activity: fresh, dueNow: 0, newWords: 9, examPhase: 'final-week' })).toMatchObject({ kind: 'all-done', newCards: 0 });
+    const light = nextStep({ prefs, activity: fresh, dueNow: 45, newWords: 9, examPhase: 'day-before' });
+    expect(light).toMatchObject({ kind: 'review-due', reviews: LIGHT_REVIEW_CARDS, newCards: 0, deferredReviews: 45 - LIGHT_REVIEW_CARDS });
+    expect(nextStep({ prefs, activity: fresh, dueNow: 5, newWords: 9, examPhase: 'past' }).newCards).toBe(9);
   });
 });

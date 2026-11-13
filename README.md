@@ -54,6 +54,29 @@ Reports are stored in `collection_reports`; review them in the Supabase dashboar
 `npm test` runs the unit tests and the database test; `npm run typecheck` runs TypeScript and
 `npm run lint` runs ESLint with the Next.js rules (`.eslintrc.json`). CI runs all three plus the build.
 
+## Phase 2 migration (2026-11-15)
+
+Apply `20261115090000_phase2_learning_engine.sql` to the hosted project (`supabase db push`)
+before deploying the phase 2 client; the client calls RPC signatures and columns that only
+exist after it. The migration:
+
+- adds `lapses`, `lapse_interval_days`, `suspended_at`, `productive_successes`, `notes`,
+  `collocations`, `word_family` and `synonyms` to `vocabularies` (and the content columns to
+  `collection_words`), backfilling `lapses` from the flashcard review log and marking words
+  already mastered with two productive successes;
+- adds the review context columns (`interval_before`, `ease_before`, `elapsed_days`,
+  `scheduled_interval`, `card_mode`, `relearn`) to `review_logs`;
+- replaces `record_vocabulary_review` and `record_study_session_review` with versions that
+  take `p_card_mode`, implement learning steps (a new card rated Good returns 10 cards later and
+  earns its first day on that pass), lapses that keep 30% of the interval, ease recovery, interval
+  fuzz and the "mastered needs two productive successes" rule, and resolve open quiz mistakes on a
+  flashcard success;
+- lets `record_quiz_attempt` accept `hard` and `recheck` outcomes and the `dictation` and
+  `clozeTyping` formats;
+- adds `set_vocabulary_suspended`, `weak_word_stats` and `review_retention_summary`.
+
+The tests in `tests/*.db.test.ts` run every migration on an in-process Postgres (PGlite).
+
 ## Study scheduling update (2026-11-02)
 
 Apply migration `20261103143035_persist_relearning.sql` before deploying the updated

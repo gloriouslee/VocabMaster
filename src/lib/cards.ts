@@ -1,8 +1,9 @@
 import { Vocabulary } from '@/types';
 import { looseKey } from './normalizeWord';
-import type { Rating } from './spacedRepetition';
+import { calculateNextReview, type Rating } from './spacedRepetition';
 
-export type CardMode = 'classic' | 'reverse' | 'cloze' | 'typing';
+/** `collocationCloze` is also the `card_mode` sent to the server, so the name must stay stable. */
+export type CardMode = 'classic' | 'reverse' | 'cloze' | 'collocationCloze' | 'typing';
 export type StudyMode = CardMode | 'mixed';
 
 export const STUDY_MODE_LABELS: Record<StudyMode, string> = {
@@ -10,6 +11,7 @@ export const STUDY_MODE_LABELS: Record<StudyMode, string> = {
   classic: 'Word → meaning',
   reverse: 'Meaning → word',
   cloze: 'Fill in the blank',
+  collocationCloze: 'Complete the collocation',
   typing: 'Type the word',
 };
 
@@ -18,10 +20,12 @@ export const CARD_MODE_DIRECTION: Record<CardMode, string> = {
   classic: 'Recall: word → meaning',
   reverse: 'Recall: meaning → word',
   cloze: 'Recall: sentence → word',
+  collocationCloze: 'Recall: collocation → word',
   typing: 'Recall: meaning → word, typed',
 };
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const BLANK = '_____';
 
 /** Matches the word (and simple inflections for single words) inside its example. */
 function wordPattern(word: string): RegExp {
@@ -34,7 +38,35 @@ function wordPattern(word: string): RegExp {
 export function maskExample(vocab: Vocabulary): string | null {
   if (!vocab.example) return null;
   const pattern = wordPattern(vocab.word);
-  return pattern.test(vocab.example) ? vocab.example.replace(pattern, '_____') : null;
+  return pattern.test(vocab.example) ? vocab.example.replace(pattern, BLANK) : null;
+}
+
+/** Collocation cues shown on one card; more would give the word away without adding recall. */
+export const MAX_COLLOCATION_CUES = 3;
+
+export interface CollocationCue {
+  /** The collocation as stored, e.g. "heavy rain". */
+  full: string;
+  /** The same with the word blanked out, e.g. "heavy _____". */
+  masked: string;
+}
+
+/**
+ * The word's collocations that contain the word itself, in stored order, each with a
+ * blanked-out form for the prompt side. Empty when none can be masked, which is when
+ * the collocation cloze card falls back to a plain reverse card.
+ */
+export function collocationCues(vocab: Vocabulary): CollocationCue[] {
+  const pattern = wordPattern(vocab.word);
+  return (vocab.collocations || [])
+    .filter((collocation) => pattern.test(collocation))
+    .slice(0, MAX_COLLOCATION_CUES)
+    .map((full) => ({ full, masked: full.replace(pattern, BLANK) }));
+}
+
+/** Just the blanked-out cues, e.g. ["heavy _____", "_____ forecast"]. */
+export function maskCollocations(vocab: Vocabulary): string[] {
+  return collocationCues(vocab).map((cue) => cue.masked);
 }
 
 export interface ExamplePart {
@@ -44,24 +76,28 @@ export interface ExamplePart {
 }
 
 /**
- * Splits the example into plain text and occurrences of the word, so screens can
- * highlight the word in place (and show a cloze sentence filled in after the reveal).
- * Without an example this is empty; without a match it is the whole sentence, unmarked.
+ * Splits a text into plain pieces and occurrences of the word, so screens can highlight
+ * the word in place. Empty for blank text; the whole text, unmarked, when the word is absent.
  */
-export function splitExample(vocab: Vocabulary): ExamplePart[] {
-  const example = vocab.example?.trim();
-  if (!example) return [];
-  const pattern = new RegExp(wordPattern(vocab.word).source, 'gi');
+export function splitByWord(text: string | undefined, word: string): ExamplePart[] {
+  const trimmed = text?.trim();
+  if (!trimmed) return [];
+  const pattern = new RegExp(wordPattern(word).source, 'gi');
   const parts: ExamplePart[] = [];
   let cursor = 0;
-  for (const match of example.matchAll(pattern)) {
+  for (const match of trimmed.matchAll(pattern)) {
     const start = match.index ?? 0;
-    if (start > cursor) parts.push({ text: example.slice(cursor, start), isWord: false });
+    if (start > cursor) parts.push({ text: trimmed.slice(cursor, start), isWord: false });
     parts.push({ text: match[0], isWord: true });
     cursor = start + match[0].length;
   }
-  if (cursor < example.length) parts.push({ text: example.slice(cursor), isWord: false });
+  if (cursor < trimmed.length) parts.push({ text: trimmed.slice(cursor), isWord: false });
   return parts;
+}
+
+/** The example sentence split around the word (and shown filled in after a cloze reveal). */
+export function splitExample(vocab: Vocabulary): ExamplePart[] {
+  return splitByWord(vocab.example, vocab.word);
 }
 
 /** Case-, spacing- and accent-insensitive, so a phone keyboard without diacritics is not marked wrong. */
@@ -106,14 +142,18 @@ export interface PickCardModeOptions {
 
 /**
  * Picks how a card is presented. Mixed mode climbs a ladder with the card's maturity:
- * repetitions 0-1 are recognition (classic), 2-3 are production (reverse or cloze),
- * and from 4 on about 60% are typed. The choice is a stable hash of the card and its
- * repetition count so the same card does not flip formats between renders.
+ * repetitions 0-1 are recognition (classic), 2-3 are production (reverse, cloze, or a
+ * collocation cloze when the word has collocations), and from 4 on about 60% are typed.
+ * The choice is a stable hash of the card and its repetition count so the same card
+ * does not flip formats between renders.
  */
 export function pickCardMode(vocab: Vocabulary, mode: StudyMode, options: PickCardModeOptions = {}): CardMode {
   const repetitions = vocab.repetitions || 0;
   const roll = hash(`${vocab.id}:${repetitions}`);
-  const production: CardMode = roll % 2 === 0 ? 'cloze' : 'reverse';
+  const hasCollocationCue = maskCollocations(vocab).length > 0;
+  const production: CardMode = hasCollocationCue
+    ? (['cloze', 'reverse', 'collocationCloze'] as const)[roll % 3]
+    : roll % 2 === 0 ? 'cloze' : 'reverse';
   let resolved: CardMode;
   if (mode !== 'mixed') resolved = mode;
   else if (repetitions < 2) resolved = 'classic';
@@ -121,5 +161,147 @@ export function pickCardMode(vocab: Vocabulary, mode: StudyMode, options: PickCa
   else resolved = roll % 100 < TYPING_SHARE * 100 ? 'typing' : production;
   if (mode === 'mixed' && options.relearn && resolved === 'classic') resolved = 'reverse';
   if (resolved === 'cloze' && !maskExample(vocab)) return 'reverse';
+  if (resolved === 'collocationCloze' && !hasCollocationCue) return 'reverse';
   return resolved;
+}
+
+/** A card in the session queue; `relearn` marks a same-session repeat the server also expects. */
+export interface QueuedCard {
+  vocab: Vocabulary;
+  relearn: boolean;
+  /** The repeat is a learning step (a new card rated Good/Hard), not a Forgot; it earns the card's first day. */
+  learningStep?: boolean;
+}
+
+export interface ApplyRatingOptions {
+  relearn: boolean;
+  cardMode: CardMode;
+}
+
+/**
+ * The card as the server will store it after this rating, computed locally so the
+ * deck can show the right labels and leech badge on a same-session repeat before the
+ * round trip completes. `nextReviewAt` is approximate (the server adds fuzz).
+ */
+export function applyRatingLocally(vocab: Vocabulary, rating: Rating, options: ApplyRatingOptions): Vocabulary {
+  const next = calculateNextReview(vocab, rating, options);
+  return {
+    ...vocab,
+    status: next.status,
+    nextReviewAt: next.nextReviewAt,
+    intervalDays: next.intervalDays,
+    repetitions: next.repetitions,
+    easeFactor: next.easeFactor,
+    lapses: next.lapses,
+    lapseIntervalDays: next.lapseIntervalDays,
+    productiveSuccesses: next.productiveSuccesses,
+    lastReviewedAt: new Date().toISOString(),
+  };
+}
+
+/** A card whose lapses reached the leech threshold; `null` means pausing is turned off. */
+export function reachesLeechThreshold(before: Vocabulary, after: Vocabulary, threshold: number | null): boolean {
+  return threshold !== null && after.lapses > before.lapses && after.lapses >= threshold;
+}
+
+export interface SendQueue<T> {
+  /** Appends a job; it is sent after everything already queued, never in parallel. */
+  push(job: T): void;
+  /** Resolves true once every queued job is sent, false if a send failed (later jobs were dropped). */
+  settle(): Promise<boolean>;
+  /** Jobs waiting or in flight. */
+  size(): number;
+}
+
+/**
+ * Sends ratings one after another without making the learner wait for each round trip.
+ * The server rejects a rating whose expected index is stale, so after a failure every job
+ * behind it is dropped and `onFailure` gets the failed job to rewind the deck to.
+ */
+export function createSendQueue<T>(send: (job: T) => Promise<unknown>, onFailure: (job: T, error: unknown) => void): SendQueue<T> {
+  let jobs: T[] = [];
+  let running: Promise<boolean> | null = null;
+  let inFlight = 0;
+
+  const drain = async (): Promise<boolean> => {
+    try {
+      while (jobs.length > 0) {
+        const job = jobs.shift() as T;
+        inFlight = 1;
+        try {
+          await send(job);
+        } catch (error) {
+          jobs = [];
+          onFailure(job, error);
+          return false;
+        } finally {
+          inFlight = 0;
+        }
+      }
+      return true;
+    } finally {
+      // Runs synchronously before the promise settles, so a push right after sees the queue idle.
+      running = null;
+    }
+  };
+
+  return {
+    push(job) {
+      jobs.push(job);
+      if (!running) running = drain();
+    },
+    settle() {
+      return running ?? Promise.resolve(true);
+    },
+    size() {
+      return jobs.length + inFlight;
+    },
+  };
+}
+
+/** Time spent with the deck on screen; pauses while the tab is hidden so a break is not counted. */
+export interface ActiveClock {
+  activeMs: number;
+  /** Timestamp the current running stretch began, or null while paused. */
+  runningSince: number | null;
+}
+
+export function startClock(now: number, running = true): ActiveClock {
+  return { activeMs: 0, runningSince: running ? now : null };
+}
+
+export function pauseClock(clock: ActiveClock, now: number): ActiveClock {
+  if (clock.runningSince === null) return clock;
+  return { activeMs: clock.activeMs + Math.max(0, now - clock.runningSince), runningSince: null };
+}
+
+export function resumeClock(clock: ActiveClock, now: number): ActiveClock {
+  return clock.runningSince === null ? { ...clock, runningSince: now } : clock;
+}
+
+export function activeMs(clock: ActiveClock, now: number): number {
+  return clock.activeMs + (clock.runningSince === null ? 0 : Math.max(0, now - clock.runningSince));
+}
+
+/**
+ * Words the learner rated Forgot this session, each once in the order they were first
+ * missed. Relearn entries are the repeats the deck inserted for those ratings, so they
+ * are the record of what went wrong (and an undo removes them again). Learning steps
+ * are repeats too, but of a card that was recalled, so they are left out.
+ */
+export function wordsToRevisit(items: ReadonlyArray<QueuedCard>): Vocabulary[] {
+  const seen = new Set<string>();
+  const words: Vocabulary[] = [];
+  for (const item of items) {
+    if (!item.relearn || item.learningStep || seen.has(item.vocab.id)) continue;
+    seen.add(item.vocab.id);
+    words.push(item.vocab);
+  }
+  return words;
+}
+
+/** Link to a quiz limited to these words; the quiz page reads `ids`. */
+export function quizLink(ids: readonly string[]): string {
+  // Ids are uuids, so a plain comma list stays readable and needs no encoding.
+  return `/quiz?ids=${ids.join(',')}`;
 }

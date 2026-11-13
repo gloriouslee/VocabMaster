@@ -6,14 +6,19 @@ import { StorageService } from '@/lib/storage';
 import { SETTINGS_UPDATED_EVENT, persistSetting } from '@/lib/settings';
 import {
   DEFAULT_DAILY_PREFS,
+  DEFAULT_LEECH_THRESHOLD,
   DailyPrefs,
   GOAL_OPTIONS,
+  LEECH_THRESHOLD_OPTIONS,
   MAX_REVIEW_OPTIONS,
   NEW_PER_DAY_OPTIONS,
   loadDailyPrefs,
+  loadLeechThreshold,
   saveDailyPrefs,
+  saveLeechThreshold,
 } from '@/lib/dailyPlan';
 import { ExamGoal, loadExamGoal, planForExam, saveExamGoal } from '@/lib/examGoal';
+import type { Vocabulary } from '@/types';
 import { createBackup, parseBackup, previewBackupRestore } from '@/lib/backup';
 import { STARTER_PACK_SIZE } from '@/lib/starterPack';
 import {
@@ -57,13 +62,16 @@ function NoticeText({ notice }: { notice: Notice }) {
 
 export default function SettingsPage() {
   const [prefs, setPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
+  const [leechThreshold, setLeechThreshold] = useState<number | null>(DEFAULT_LEECH_THRESHOLD);
   const [accent, setAccent] = useState<'en-US' | 'en-GB'>('en-US');
   const [exam, setExam] = useState<ExamGoal | null>(null);
   const [chinese, setChinese] = useState<ChineseVariant>('zh-CN');
   const [chineseWritingEnabled, setChineseWritingEnabled] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [voices, setVoices] = useState<ReturnType<typeof summariseVoices> | null>(null);
-  const [newWords, setNewWords] = useState(0);
+  // The exam plan simulates every word's reviews, so the whole library is kept, not just a count.
+  const [libraryWords, setLibraryWords] = useState<Vocabulary[]>([]);
+  const newWords = libraryWords.filter((word) => word.status === 'new').length;
   const [notice, setNotice] = useState<{ section: string; value: Notice }>({ section: '', value: null });
   const [isBusy, setIsBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -84,7 +92,7 @@ export default function SettingsPage() {
   /** Reloads words and folders so the exam plan and restore preview reflect the library right now. */
   const refreshLibrary = async () => {
     const [words, folders] = await Promise.all([StorageService.getVocabularies(), StorageService.getFolders()]);
-    setNewWords(words.filter((word) => word.status === 'new').length);
+    setLibraryWords(words);
     return { words, folders };
   };
 
@@ -94,6 +102,7 @@ export default function SettingsPage() {
       setChineseWritingEnabled(window.localStorage.getItem('vocabmaster.chineseWritingEnabled') === 'true');
       setAutoSpeak(autoSpeakEnabled(window.localStorage.getItem(AUTO_SPEAK_KEY)));
       setPrefs(loadDailyPrefs());
+      setLeechThreshold(loadLeechThreshold());
       setExam(loadExamGoal());
       setAccent(window.localStorage.getItem('vocabmaster.accent') === 'en-GB' ? 'en-GB' : 'en-US');
     };
@@ -128,6 +137,12 @@ export default function SettingsPage() {
     saveDailyPrefs(next);
   };
 
+  const updateLeechThreshold = (value: string) => {
+    const next = value === 'off' ? null : Number(value);
+    setLeechThreshold(next);
+    saveLeechThreshold(next);
+  };
+
   const updateAccent = (next: 'en-US' | 'en-GB') => {
     setAccent(next);
     persistSetting('vocabmaster.accent', next);
@@ -154,9 +169,13 @@ export default function SettingsPage() {
     saveExamGoal(next);
   };
 
-  const plan = exam ? planForExam(exam.date, newWords) : null;
+  const plan = exam ? planForExam(exam.date, libraryWords, prefs) : null;
   const suggestedLimit = plan && !plan.isPast
     ? NEW_PER_DAY_OPTIONS.filter((option) => option > 0 && option >= plan.newPerDayNeeded).sort((a, b) => a - b)[0] ?? 0
+    : null;
+  // The smallest offered goal that covers the plan, or the largest when none does.
+  const suggestedGoal = plan && !plan.isPast && plan.cardsPerDayNeeded > prefs.dailyGoal
+    ? GOAL_OPTIONS.find((option) => option >= plan.cardsPerDayNeeded) ?? GOAL_OPTIONS[GOAL_OPTIONS.length - 1]
     : null;
 
   const handleExport = async () => {
@@ -308,6 +327,14 @@ export default function SettingsPage() {
             </label>
           </div>
           <label className="block text-xs font-semibold text-slate-600 sm:max-w-xs">
+            Pause tricky words after
+            <select value={leechThreshold === null ? 'off' : String(leechThreshold)} onChange={(event) => updateLeechThreshold(event.target.value)} className={selectClass}>
+              {LEECH_THRESHOLD_OPTIONS.map((value) => <option key={value} value={value}>{value} lapses</option>)}
+              <option value="off">Never</option>
+            </select>
+            <span className="mt-1 block font-normal text-slate-500">A word you keep forgetting is paused and leaves your queue instead of piling up. Write your own sentence for it and resume it from Weak words.</span>
+          </label>
+          <label className="block text-xs font-semibold text-slate-600 sm:max-w-xs">
             Pronunciation accent
             <select value={accent} onChange={(event) => updateAccent(event.target.value as 'en-US' | 'en-GB')} className={selectClass}>
               <option value="en-US">American (US)</option>
@@ -350,7 +377,7 @@ export default function SettingsPage() {
           </label>
         </Section>
 
-        <Section title="Exam goal" description="Set your exam date and the app tells you how many new words to learn each day.">
+        <Section title="Exam goal" description="Set your exam date and the app plans new words and reviews around it. The last week is for consolidating, with no new words.">
           <label className="block text-xs font-semibold text-slate-600 sm:max-w-xs">
             Exam date
             <input type="date" value={exam?.date ?? ''} onChange={(event) => updateExam(event.target.value)} className={selectClass} />
@@ -358,14 +385,34 @@ export default function SettingsPage() {
           {plan && !plan.isPast && (
             <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
               <p>
-                <strong>{plan.daysLeft}</strong> {plan.daysLeft === 1 ? 'day' : 'days'} left and <strong>{newWords}</strong> new {newWords === 1 ? 'word' : 'words'} still to start
-                {newWords > 0 ? <>: about <strong>{plan.newPerDayNeeded}</strong> new words a day (the last two days are kept for revision).</> : '.'}
+                <strong>{plan.daysLeft}</strong> {plan.daysLeft === 1 ? 'day' : 'days'} left and <strong>{newWords}</strong> new {newWords === 1 ? 'word' : 'words'} still to start.
               </p>
-              {newWords > 0 && suggestedLimit !== null && suggestedLimit !== prefs.newPerDay && (
-                <button type="button" onClick={() => updatePrefs({ ...prefs, newPerDay: suggestedLimit })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
-                  Set my daily limit to {suggestedLimit === 0 ? 'no limit' : `${suggestedLimit} new words`}
-                </button>
+              {plan.phase === 'normal' ? (
+                <p>
+                  {newWords > 0 && plan.lastNewWordDate
+                    ? <>Start about <strong>{plan.newPerDayNeeded}</strong> new words a day until {plan.lastNewWordDate}, plus </>
+                    : <>Expect </>}
+                  about <strong>{plan.reviewsPerDayNeeded}</strong> {plan.reviewsPerDayNeeded === 1 ? 'review' : 'reviews'} a day
+                  {newWords > 0 && plan.lastNewWordDate ? <>: <strong>{plan.cardsPerDayNeeded}</strong> cards a day in all against a goal of {prefs.dailyGoal}.</> : '.'}
+                </p>
+              ) : (
+                <p>{plan.phase === 'day-before' ? 'Light review only: your weakest cards, then rest.' : `Final week: new words are paused. Expect about ${plan.reviewsPerDayNeeded} reviews a day.`}</p>
               )}
+              <p className={`text-xs font-semibold ${plan.status === 'behind' ? 'text-amber-700' : plan.status === 'tight' ? 'text-blue-700' : 'text-emerald-700'}`}>
+                {plan.status === 'behind' ? 'Behind: raise your goal or limit below.' : plan.status === 'tight' ? 'Tight: most of your daily goal is spoken for.' : 'On track.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {newWords > 0 && suggestedLimit !== null && suggestedLimit !== prefs.newPerDay && (
+                  <button type="button" onClick={() => updatePrefs({ ...prefs, newPerDay: suggestedLimit })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
+                    Set my daily limit to {suggestedLimit === 0 ? 'no limit' : `${suggestedLimit} new words`}
+                  </button>
+                )}
+                {suggestedGoal !== null && suggestedGoal > prefs.dailyGoal && (
+                  <button type="button" onClick={() => updatePrefs({ ...prefs, dailyGoal: suggestedGoal })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
+                    Raise my goal to {suggestedGoal} cards
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {plan?.isPast && <p className="text-sm text-slate-500">That date has passed. Pick a new exam date.</p>}

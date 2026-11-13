@@ -1,17 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import {
   BookOpen,
   Sparkles,
   Clock,
   CheckCircle,
-  Play,
-  FileSpreadsheet,
-  HelpCircle,
-  AlertCircle,
-  ArrowRight
+  Eye,
 } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -20,16 +15,20 @@ import { StreakBadge } from '@/components/dashboard/StreakBadge';
 import { DueForecast } from '@/components/dashboard/DueForecast';
 import { OnboardingCard } from '@/components/dashboard/OnboardingCard';
 import { ExamBanner } from '@/components/dashboard/ExamBanner';
-import { ExamGoal, loadExamGoal, planForExam } from '@/lib/examGoal';
+import { NextStepCard } from '@/components/dashboard/NextStepCard';
+import { TopicMastery } from '@/components/dashboard/TopicMastery';
+import { ExamGoal, examPhase, loadExamGoal, planForExam } from '@/lib/examGoal';
 import { WordOfTheDay } from '@/components/dashboard/WordOfTheDay';
 import { StorageService } from '@/lib/storage';
-import { Vocabulary, UserStats } from '@/types';
-import { DEFAULT_DAILY_PREFS, DailyPrefs, TodayActivity, countDueReviews, dueForecast, loadDailyPrefs, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
+import { Folder, Vocabulary, UserStats } from '@/types';
+import { DEFAULT_DAILY_PREFS, DailyPrefs, TodayActivity, countDueReviews, dueForecast, loadDailyPrefs, nextStep, saveDailyPrefs } from '@/lib/dailyPlan';
+import { masteryCounts, topicProgress } from '@/lib/progress';
 import { SETTINGS_UPDATED_EVENT } from '@/lib/settings';
 
 export default function DashboardPage() {
   const [mounted, setMounted] = useState(false);
   const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [examGoal, setExamGoal] = useState<ExamGoal | null>(null);
   const [dailyPrefs, setDailyPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
@@ -56,11 +55,13 @@ export default function DashboardPage() {
   useEffect(() => {
     void Promise.all([
       StorageService.getVocabularies(),
+      StorageService.getFolders(),
       StorageService.getUserStats(),
       StorageService.getTodayActivity().catch(() => ({ reviewsToday: 0, newToday: 0 })),
     ])
-      .then(([words, userStats, todayActivity]) => {
+      .then(([words, nextFolders, userStats, todayActivity]) => {
         setVocabularies(words);
+        setFolders(nextFolders);
         setStats(userStats);
         setActivity(todayActivity);
       })
@@ -70,19 +71,23 @@ export default function DashboardPage() {
 
   const totalWords = vocabularies.length;
   const newWords = vocabularies.filter((v) => v.status === 'new').length;
-  const learningWords = vocabularies.filter((v) => v.status === 'learning').length;
-  const masteredWords = vocabularies.filter((v) => v.status === 'mastered').length;
+  // Paused (leech) words are out of the queue until the learner resumes them from Weak words.
+  const learningWords = vocabularies.filter((v) => v.status === 'learning' && !v.suspendedAt).length;
+  const mastery = masteryCounts(vocabularies);
   const dueWords = countDueReviews(vocabularies);
-  const newAllowance = remainingNewToday(dailyPrefs, activity);
-  const newAvailable = newAllowance === null ? newWords : Math.min(newAllowance, newWords);
   const forecast = dueForecast(vocabularies);
+  const phase = examPhase(examGoal);
+  const step = nextStep({ prefs: dailyPrefs, activity, dueNow: dueWords, newWords, examPhase: phase });
+  const topics = topicProgress(folders, vocabularies);
 
   const refreshAfterStarter = async () => {
-    const [words, todayActivity] = await Promise.all([
+    const [words, nextFolders, todayActivity] = await Promise.all([
       StorageService.getVocabularies(),
+      StorageService.getFolders(),
       StorageService.getTodayActivity().catch(() => ({ reviewsToday: 0, newToday: 0 })),
     ]);
     setVocabularies(words);
+    setFolders(nextFolders);
     setActivity(todayActivity);
   };
 
@@ -102,9 +107,9 @@ export default function DashboardPage() {
     return (
       <Shell>
         <div className="space-y-8 animate-pulse">
-          <div className="h-8 bg-slate-200 rounded-xl w-64" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[1, 2, 3, 4].map((i) => (
+          <div className="h-24 bg-slate-200 rounded-2xl" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+            {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="h-32 bg-slate-200 rounded-2xl" />
             ))}
           </div>
@@ -117,43 +122,25 @@ export default function DashboardPage() {
     <Shell>
       <div className="space-y-8">
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
-        {/* Page Banner Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-              VocabMaster Dashboard
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Build a daily IELTS vocabulary habit & retention through spaced repetition.
-            </p>
-          </div>
 
-          <div className="flex items-center space-x-3">
-            {/* ?start=1 skips the scope form and repeats the last session's scope. */}
-            <Link
-              href="/study?start=1"
-              className="inline-flex items-center space-x-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl text-xs shadow-md shadow-blue-500/20 transition-colors"
-            >
-              <Play className="w-4 h-4 fill-white" />
-              <span>Start Today&apos;s Session</span>
-            </Link>
-            <Link
-              href="/import"
-              className="inline-flex items-center space-x-2 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-2xl text-xs transition-colors shadow-2xs"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              <span>Import Words</span>
-            </Link>
-          </div>
-        </div>
-
-        {totalWords === 0 && <OnboardingCard onAddStarterPack={handleAddStarterPack} />}
-
-        {examGoal && totalWords > 0 && (
-          <ExamBanner plan={planForExam(examGoal.date, newWords)} newWordsLeft={newWords} currentNewPerDay={dailyPrefs.newPerDay} />
+        {totalWords === 0 ? (
+          <OnboardingCard onAddStarterPack={handleAddStarterPack} />
+        ) : (
+          <NextStepCard step={step} reviewsToday={activity.reviewsToday} dailyGoal={dailyPrefs.dailyGoal} examPhase={phase} />
         )}
 
-        {/* Epic 4.1: Overview Stats Grid */}
+        {examGoal && totalWords > 0 && (
+          <ExamBanner
+            plan={planForExam(examGoal.date, vocabularies, dailyPrefs)}
+            newWordsLeft={newWords}
+            dailyGoal={dailyPrefs.dailyGoal}
+            currentNewPerDay={dailyPrefs.newPerDay}
+            onRaiseGoal={handleChangeGoal}
+          />
+        )}
+
+        {/* Overview stats; "due now" lives in the next-step card and daily progress instead of a card of its own.
+            "Mastered" is split in two: recognising a word on sight and being able to produce it. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
           <StatCard
             title="Total Vocabulary"
@@ -177,16 +164,16 @@ export default function DashboardPage() {
             color="purple"
           />
           <StatCard
-            title="Due for Review"
-            value={dueWords}
-            subtitle="Ready to practice now"
-            icon={Clock}
-            color="rose"
+            title="Recognise"
+            value={mastery.recognise}
+            subtitle="Scheduled 21+ days ahead"
+            icon={Eye}
+            color="emerald"
           />
           <StatCard
-            title="Long-term Review"
-            value={masteredWords}
-            subtitle="Scheduled at longer intervals"
+            title="Can use"
+            value={mastery.canUse}
+            subtitle="Mastered: produced from memory too"
             icon={CheckCircle}
             color="emerald"
           />
@@ -201,7 +188,6 @@ export default function DashboardPage() {
               reviewsToday={activity.reviewsToday}
               newToday={activity.newToday}
               dueNow={dueWords}
-              newAvailable={newAvailable}
             />
           </div>
           <div>
@@ -211,52 +197,12 @@ export default function DashboardPage() {
 
         <DueForecast days={forecast} />
 
-        {/* Bottom Grid: Word of the Day & Quick Actions */}
+        {/* Bottom Grid: Word of the Day & Mastery by topic */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
             <WordOfTheDay vocabularies={vocabularies} />
           </div>
-
-          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm mb-1">Quick Practice Shortcuts</h3>
-              <p className="text-xs text-slate-500">Accelerate your IELTS preparation</p>
-            </div>
-
-            <div className="space-y-3">
-              <Link
-                href="/quiz"
-                className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/50 transition-colors group"
-              >
-                <div className="flex items-center space-x-3">
-                  <div className="p-2 bg-indigo-100 text-indigo-600 rounded-lg">
-                    <HelpCircle className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Take Vocabulary Quiz</p>
-                    <p className="text-[10px] text-slate-500">Multiple choice & translation</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 transition-colors" />
-              </Link>
-
-              <Link
-                href="/weak-words"
-                className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 hover:border-rose-500 hover:bg-rose-50/50 transition-colors group"
-              >
-                <div className="flex items-center space-x-3">
-                  <div className="p-2 bg-rose-100 text-rose-600 rounded-lg">
-                    <AlertCircle className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Practice Weak Words</p>
-                    <p className="text-[10px] text-slate-500">Words you keep forgetting or missing</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-rose-600 transition-colors" />
-              </Link>
-            </div>
-          </div>
+          <TopicMastery topics={topics} />
         </div>
       </div>
     </Shell>

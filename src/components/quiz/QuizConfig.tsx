@@ -13,9 +13,12 @@ import {
   SOURCE_LABELS,
   WeaknessInfo,
   dedupeWords,
+  isDueForQuiz,
+  isWeakForQuiz,
   minimumWords,
-  weaknessScore,
+  needsSpeech,
 } from '@/lib/quizBuilder';
+import { canSpeak, loadVoices } from '@/lib/speech';
 
 export interface QuizOptions {
   /** Folders the learner ticked (used for the saved result). Empty means the whole library. */
@@ -26,6 +29,8 @@ export interface QuizOptions {
   source: QuizSource;
   format: QuizFormat;
   applyToSchedule: boolean;
+  /** Quiz exactly these words (a deep link such as the study summary's "Words to revisit"). */
+  onlyIds?: ReadonlySet<string>;
 }
 
 export interface QuizPrefs {
@@ -46,6 +51,8 @@ interface QuizConfigProps {
   initialPrefs: QuizPrefs;
   /** Topics ticked last time, so a new quiz keeps the same scope. */
   initialFolderIds?: string[];
+  /** Open the "Customize quiz" section at once, e.g. when a link preselected a topic or source. */
+  initialShowOptions?: boolean;
   onResume: () => void;
   onDiscardResume: () => void;
   onStartQuiz: (options: QuizOptions) => void;
@@ -61,16 +68,26 @@ export function QuizConfig({
   resume,
   initialPrefs,
   initialFolderIds = [],
+  initialShowOptions = false,
   onResume,
   onDiscardResume,
   onStartQuiz,
 }: QuizConfigProps) {
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>(initialFolderIds);
-  const [showOptions, setShowOptions] = useState(false);
+  const [showOptions, setShowOptions] = useState(initialShowOptions);
   const [count, setCount] = useState(initialPrefs.count);
   const [source, setSource] = useState<QuizSource>(initialPrefs.source);
   const [format, setFormat] = useState<QuizFormat>(initialPrefs.format);
   const [applyToSchedule, setApplyToSchedule] = useState(initialPrefs.applyToSchedule);
+  // Optimistic until the voice list has loaded, so the audio formats do not flicker off and on.
+  const [speechAvailable, setSpeechAvailable] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setSpeechAvailable(canSpeak());
+    void loadVoices().then(() => { if (active) setSpeechAvailable(canSpeak()); });
+    return () => { active = false; };
+  }, []);
 
   // The account sync can replace the saved preferences after this form mounted; the page only
   // hands over a new object when the values actually changed, so a selection in progress survives.
@@ -80,6 +97,11 @@ export function QuizConfig({
     setFormat(initialPrefs.format);
     setApplyToSchedule(initialPrefs.applyToSchedule);
   }, [initialPrefs]);
+  // A deep link (?folder=) can arrive after the form mounted; compared by value so a stable list never resets ticks.
+  const initialFolderKey = initialFolderIds.join(',');
+  useEffect(() => {
+    setSelectedFolderIds(initialFolderKey ? initialFolderKey.split(',') : []);
+  }, [initialFolderKey]);
 
   const scopeIds = useMemo(() => {
     if (selectedFolderIds.length === 0) return null;
@@ -96,14 +118,16 @@ export function QuizConfig({
   const now = Date.now();
   const availableBySource: Record<QuizSource, number | null> = {
     random: scoped.length,
-    weak: scoped.filter((word) => weaknessScore(word, weaknessInfo) > 0.5).length,
-    due: scoped.filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now).length,
+    weak: scoped.filter((word) => isWeakForQuiz(word, weaknessInfo, now)).length,
+    due: scoped.filter((word) => isDueForQuiz(word, now)).length,
     mastered: scoped.filter((word) => word.status === 'mastered').length,
   };
   const available = availableBySource[source];
   const minimum = minimumWords(format);
   const tooFewWords = !isLoading && scoped.length < minimum;
   const noSourceWords = available === 0;
+  // A saved preference may name an audio format this device cannot play.
+  const noVoice = !speechAvailable && needsSpeech(format);
 
   const countFor = (folderId: string) => {
     const ids = getFolderScopeIds(folders, folderId);
@@ -158,7 +182,7 @@ export function QuizConfig({
       <button
         type="button"
         onClick={handleStart}
-        disabled={isLoading || tooFewWords || noSourceWords}
+        disabled={isLoading || tooFewWords || noSourceWords || noVoice}
         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 text-sm font-bold text-white shadow-md transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Play className="h-4 w-4 fill-white" />
@@ -166,7 +190,7 @@ export function QuizConfig({
       </button>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
         <input type="checkbox" checked={applyToSchedule} onChange={(event) => setApplyToSchedule(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-        <span><span className="font-semibold">Update my review schedule</span><span className="mt-0.5 block text-xs text-slate-500">Correct typed answers count as Good when due; missed answers count as Forgot. Correct choice answers do not extend intervals. Turn this off for a knowledge check.</span></span>
+        <span><span className="font-semibold">Update my review schedule</span><span className="mt-0.5 block text-xs text-slate-500">Typed answers count as Good; a correct choice on a due word counts as Hard; a near-miss spelling is Hard; a miss is Forgot, or just a recheck tomorrow if the word was not due yet. Listening misses only log a mistake. Turn this off for a knowledge check.</span></span>
       </label>
       <p className="text-center text-xs text-slate-500">{summaryLine}{selectedFolderIds.length > 0 ? ` · ${selectedFolderIds.length} topic${selectedFolderIds.length === 1 ? '' : 's'}` : ' · whole library'}</p>
 
@@ -174,7 +198,12 @@ export function QuizConfig({
         <p className="text-center text-sm text-slate-500">
           {scoped.length === 0
             ? 'Add vocabulary to this scope to begin a quiz.'
-            : `Add ${minimum - scoped.length} more unique ${minimum - scoped.length === 1 ? 'word' : 'words'} to create this quiz, or choose the "Type the word" format.`}
+            : `Add ${minimum - scoped.length} more unique ${minimum - scoped.length === 1 ? 'word' : 'words'} to create this quiz, or choose a typed format such as "Type the word".`}
+        </p>
+      )}
+      {noVoice && (
+        <p className="text-center text-sm text-slate-500">
+          This device cannot read words aloud, so listening and dictation quizzes are unavailable here. Pick another question format.
         </p>
       )}
       {!tooFewWords && noSourceWords && (
@@ -182,7 +211,7 @@ export function QuizConfig({
           {source === 'due'
             ? 'Nothing is due in this scope right now.'
             : source === 'mastered'
-              ? 'No words have reached a review interval of 21 days yet in this scope.'
+              ? 'No words are mastered yet in this scope: a word needs a 21-day interval and two correct answers from memory.'
               : source === 'weak'
                 ? 'No words meet the weak-word criteria in this scope yet.'
                 : 'No words are available in this scope.'} Pick another word source.
@@ -223,22 +252,25 @@ export function QuizConfig({
               <label className="space-y-1 text-xs font-semibold text-slate-600 sm:col-span-2">
                 Question format
                 <select value={format} onChange={(event) => setFormat(event.target.value as QuizFormat)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
-                  {(Object.keys(FORMAT_LABELS) as QuizFormat[]).map((value) => (
-                    <option key={value} value={value}>{FORMAT_LABELS[value]}</option>
-                  ))}
+                  {(Object.keys(FORMAT_LABELS) as QuizFormat[]).map((value) => {
+                    const unavailable = !speechAvailable && needsSpeech(value);
+                    return (
+                      <option key={value} value={value} disabled={unavailable}>{FORMAT_LABELS[value]}{unavailable ? ' — no voice on this device' : ''}</option>
+                    );
+                  })}
                 </select>
               </label>
             </div>
 
             {format === 'mixed' && (
               <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                Mixed picks the format by how well you know each word: new words get multiple choice or listening, words in progress get reverse or fill-in-the-blank, and words you review at a week or more must be typed.
+                Mixed picks the format by how well you know each word: new words get multiple choice{speechAvailable ? ' or listening' : ''}, words in progress get reverse, fill-in-the-blank{speechAvailable ? ' or dictation' : ''}, and words you review at a week or more must be typed (from the meaning or into a blank).
               </p>
             )}
 
             {source === 'weak' && (
               <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                Weak words are ones you often forget in flashcards, got wrong in earlier quizzes, or that have a low ease score. If you have fewer than the number requested, the quiz is shorter.
+                Weak words are ones you forgot in flashcards in the last 60 days (each Good since then forgives one slip), got wrong in a quiz and have not yet recovered, or that have a low ease score. If you have fewer than the number requested, the quiz is shorter.
               </p>
             )}
 

@@ -19,19 +19,23 @@ import {
   Info
 } from 'lucide-react';
 import {
+  LIST_CELL_SEPARATOR,
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_ROWS,
+  ParsedImportRecord,
+  ParsedImportResult,
   TEXT_IMPORT_EXTENSIONS,
   describePastedList,
   parseImportFile,
   parsePastedText,
 } from '@/lib/excelCsvParser';
-import { ImportParseResult, RawImportRecord, Vocabulary, Folder, WordType } from '@/types';
+import { Vocabulary, Folder, WordType } from '@/types';
 import { normalizeWord } from '@/lib/normalizeWord';
 
 export interface ConfirmImportPayload {
   sourceFileName: string;
-  records: RawImportRecord[];
+  /** Each record also carries the optional content columns (collocations, word family, synonyms, notes). */
+  records: ParsedImportRecord[];
   targetFolderId: string | null;
   newFolderName?: string | null;
   useFileFolders?: boolean;
@@ -43,12 +47,23 @@ interface ImportWizardProps {
   onConfirmImport: (payload: ConfirmImportPayload) => Promise<void>;
 }
 
-const TEMPLATE_HEADERS = ['Word', 'Vietnamese Meaning', 'Word Type', 'Phonetic', 'Level', 'Example Sentence', 'Folder'];
-/** Two filled-in rows so the template shows what each column expects. */
+const TEMPLATE_HEADERS = ['Word', 'Vietnamese Meaning', 'Word Type', 'Phonetic', 'Level', 'Example Sentence', 'Folder', 'Collocations', 'Word family', 'Synonyms', 'Notes'];
+/** Two filled-in rows so the template shows what each column expects; list cells are "; "-separated. */
 const TEMPLATE_ROWS = [
-  ['mitigate', 'giảm thiểu, làm dịu bớt', 'verb', '/ˈmɪt.ɪ.ɡeɪt/', 'Band 7.0', 'Governments must mitigate the effects of climate change.', 'Environment'],
-  ['resilient', 'kiên cường, có khả năng phục hồi', 'adjective', '/rɪˈzɪl.i.ənt/', 'Band 7.0', 'Coastal cities need resilient infrastructure.', 'Environment'],
+  ['mitigate', 'giảm thiểu, làm dịu bớt', 'verb', '/ˈmɪt.ɪ.ɡeɪt/', 'Band 7.0', 'Governments must mitigate the effects of climate change.', 'Environment', ['mitigate the impact', 'mitigate risk'].join(LIST_CELL_SEPARATOR), ['mitigation', 'mitigating'].join(LIST_CELL_SEPARATOR), ['alleviate', 'reduce'].join(LIST_CELL_SEPARATOR), ''],
+  ['resilient', 'kiên cường, có khả năng phục hồi', 'adjective', '/rɪˈzɪl.i.ənt/', 'Band 7.0', 'Coastal cities need resilient infrastructure.', 'Environment', ['resilient economy', 'remarkably resilient'].join(LIST_CELL_SEPARATOR), ['resilience'].join(LIST_CELL_SEPARATOR), ['tough', 'robust'].join(LIST_CELL_SEPARATOR), ''],
 ];
+
+/** One-line summary of a row's optional content, e.g. "2 collocations · 1 synonym · note". */
+function describeExtras(record: ParsedImportRecord): string {
+  const parts: string[] = [];
+  const count = (items: string[], singular: string, plural: string) => { if (items.length > 0) parts.push(`${items.length} ${items.length === 1 ? singular : plural}`); };
+  count(record.collocations, 'collocation', 'collocations');
+  count(record.wordFamily, 'family word', 'family words');
+  count(record.synonyms, 'synonym', 'synonyms');
+  if (record.notes) parts.push('note');
+  return parts.join(' · ');
+}
 /** Preview rows rendered at once; more appear on request so huge files stay responsive. */
 const PREVIEW_PAGE = 200;
 /** Batch name recorded in the import history for pasted lists, which have no file. */
@@ -75,7 +90,7 @@ export function ImportWizard({
   onConfirmImport,
 }: ImportWizardProps) {
   const [step, setStep] = useState<'upload' | 'preview'>('upload');
-  const [records, setRecords] = useState<RawImportRecord[]>([]);
+  const [records, setRecords] = useState<ParsedImportRecord[]>([]);
   const [folderSelectionMode, setFolderSelectionMode] = useState<'existing' | 'new' | 'file'>('existing');
   const [targetFolderId, setTargetFolderId] = useState<string | null>(folders[0]?.id || null);
   const [newFolderName, setNewFolderName] = useState('');
@@ -125,7 +140,7 @@ export function ImportWizard({
   };
 
   /** Shows the preview step for records from either a file or the paste box. */
-  const showPreview = (parsed: ImportParseResult, sourceName: string) => {
+  const showPreview = (parsed: ParsedImportResult, sourceName: string) => {
     setSourceFileName(sourceName);
     setRecords(parsed.records);
     setSourceHint(parsed.summary ? describePastedList(parsed.summary) : null);
@@ -141,7 +156,7 @@ export function ImportWizard({
     setStep('preview');
   };
 
-  const runParse = async (parse: () => Promise<ImportParseResult> | ImportParseResult, sourceName: string) => {
+  const runParse = async (parse: () => Promise<ParsedImportResult> | ParsedImportResult, sourceName: string) => {
     setLoading(true);
     setErrorMsg(null);
     setValidationNotice(null);
@@ -180,7 +195,7 @@ export function ImportWizard({
 
   const handleEditRecordChange = (
     id: string,
-    field: keyof RawImportRecord,
+    field: 'word' | 'meaning' | 'wordType',
     val: string
   ) => {
     setRecords((prev) => {
@@ -195,7 +210,7 @@ export function ImportWizard({
         if (!record.meaning.trim()) errors.push('Missing Vietnamese Meaning');
         if (!record.wordType) errors.push('Missing Word Type');
 
-        let status: RawImportRecord['status'] = errors.length > 0 ? 'invalid' : 'valid';
+        let status: ParsedImportRecord['status'] = errors.length > 0 ? 'invalid' : 'valid';
         const normalizedWord = normalizeWord(record.word);
         if (status !== 'invalid' && seen.has(normalizedWord)) {
           status = 'duplicate';
@@ -304,7 +319,7 @@ export function ImportWizard({
                   Drag & Drop your vocabulary file here
                 </h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                  Supports Excel (.xlsx), CSV (.csv) and text (.txt, .tsv) files. Required columns: <strong>Word</strong> and <strong>Vietnamese Meaning</strong>. Word type, phonetic, level, example and folder are optional.
+                  Supports Excel (.xlsx), CSV (.csv) and text (.txt, .tsv) files. Required columns: <strong>Word</strong> and <strong>Vietnamese Meaning</strong>. Word type, phonetic, level, example, folder, collocations, word family, synonyms and notes are optional; separate list entries with &quot;;&quot;.
                 </p>
               </div>
 
@@ -592,6 +607,7 @@ export function ImportWizard({
                     <th className="py-3 px-4">Word Type</th>
                     <th className="py-3 px-4">Folder Column</th>
                     <th className="py-3 px-4">Example Sentence</th>
+                    <th className="py-3 px-4">More</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
@@ -690,6 +706,10 @@ export function ImportWizard({
 
                         <td className="py-3 px-4 text-slate-500 italic max-w-xs truncate">
                           {r.example || '-'}
+                        </td>
+
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap" title={[...r.collocations, ...r.wordFamily, ...r.synonyms, r.notes].filter(Boolean).join(' · ')}>
+                          {describeExtras(r) || '-'}
                         </td>
 
                         <td className="py-3 px-4 text-right">

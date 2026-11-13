@@ -148,21 +148,44 @@ export function missingVoiceMessage(lang: SpeechLang): string {
     `Android: Settings > Text-to-speech > install ${name} voice data.`;
 }
 
+// Chrome fills the voice list asynchronously, so an empty list means "no voices" only after
+// the first load has finished (a voiceschanged event or the timeout).
+let voicesSettled = false;
+let voicesProbe: Promise<SpeechSynthesisVoice[]> | null = null;
+
 /** Voices load asynchronously in Chrome, so the first call may need to wait for them. */
 export function loadVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice[]> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return Promise.resolve([]);
   const synth = window.speechSynthesis;
   const existing = synth.getVoices();
-  if (existing.length > 0) return Promise.resolve(existing);
+  if (existing.length > 0) {
+    voicesSettled = true;
+    return Promise.resolve(existing);
+  }
   return new Promise((resolve) => {
     const finish = () => {
       synth.removeEventListener('voiceschanged', finish);
       clearTimeout(timer);
+      voicesSettled = true;
       resolve(synth.getVoices());
     };
     const timer = setTimeout(finish, timeoutMs);
     synth.addEventListener('voiceschanged', finish);
   });
+}
+
+/**
+ * Whether this device can read text aloud: speech synthesis exists and has at least one
+ * voice, or its voice list is still loading. Listening and dictation questions are hidden
+ * when this is false. Call again after `loadVoices()` resolves for the settled answer.
+ */
+export function canSpeak(): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+  if (window.speechSynthesis.getVoices().length > 0) return true;
+  if (voicesSettled) return false;
+  // Kick off the load so a later call gives the settled answer.
+  if (!voicesProbe) voicesProbe = loadVoices();
+  return true;
 }
 
 export function readSpeechPreferences(): { english: EnglishAccent; chinese: ChineseVariant } {

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, Clock3, CheckCircle2, Plus, Upload } from 'lucide-react';
+import { BookOpen, Clock3, CheckCircle2, Eye, Plus, Upload } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
 import { FolderTree } from '@/components/library/FolderTree';
 import { VocabTable } from '@/components/library/VocabTable';
@@ -15,6 +15,7 @@ import { ShareDialog } from '@/components/library/ShareDialog';
 import { ExploreService, MyCollection, MySubscription } from '@/lib/explore';
 import { normalizeWord } from '@/lib/normalizeWord';
 import { countDueReviews } from '@/lib/dailyPlan';
+import { masteryCounts } from '@/lib/progress';
 import { Folder, Vocabulary } from '@/types';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 
@@ -62,7 +63,7 @@ export default function LibraryPage() {
     return counts;
   }, [vocabularies, folders]);
   const dueCount = countDueReviews(vocabularies);
-  const masteredCount = vocabularies.filter((word) => word.status === 'mastered').length;
+  const mastery = masteryCounts(vocabularies);
 
   const refreshData = async () => {
     // Sharing is optional: if it is unavailable the library keeps working without it.
@@ -275,7 +276,7 @@ export default function LibraryPage() {
           </div>
         </div>
 
-        <section aria-label="Library overview" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <section aria-label="Library overview" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><BookOpen className="h-5 w-5" /></span>
             <div><p className="text-xs font-medium text-slate-500">Total words</p><p className="text-xl font-bold text-slate-900">{vocabularies.length}</p></div>
@@ -284,9 +285,13 @@ export default function LibraryPage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><Clock3 className="h-5 w-5" /></span>
             <div><p className="text-xs font-medium text-slate-500">Due for review</p><p className="text-xl font-bold text-slate-900">{dueCount}</p></div>
           </div>
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" title="Scheduled 21 or more days ahead">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><Eye className="h-5 w-5" /></span>
+            <div><p className="text-xs font-medium text-slate-500">Recognise</p><p className="text-xl font-bold text-slate-900">{mastery.recognise}</p></div>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" title="Mastered: recognised and produced from memory at least twice">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><CheckCircle2 className="h-5 w-5" /></span>
-            <div><p className="text-xs font-medium text-slate-500">Long-term review</p><p className="text-xl font-bold text-slate-900">{masteredCount}</p></div>
+            <div><p className="text-xs font-medium text-slate-500">Can use</p><p className="text-xl font-bold text-slate-900">{mastery.canUse}</p></div>
           </div>
         </section>
 

@@ -52,8 +52,10 @@ export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
  * by `newLimit`, null = unlimited) interleaved roughly every third card so a
  * session never opens with a wall of unfamiliar words. New cards are shuffled
  * with a per-day seed so the order is stable across reloads on the same day.
+ * Paused (leech) cards are left out until the learner resumes them.
  */
-export function buildStudyQueue(words: Vocabulary[], newLimit: number | null, maxReviews = 0, now = Date.now()): StudyQueue {
+export function buildStudyQueue(allWords: Vocabulary[], newLimit: number | null, maxReviews = 0, now = Date.now()): StudyQueue {
+  const words = allWords.filter((word) => !word.suspendedAt);
   const allReviews = words
     .filter((word) => word.status !== 'new')
     .map((word) => ({ word, risk: forgettingRisk(word, now) }))

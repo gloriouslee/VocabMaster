@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2, CheckCircle2, XCircle, ArrowRight, LogOut, AlertTriangle } from 'lucide-react';
-import { QuizAnswer, QuizQuestion, TYPE_LABELS, isAnswerCorrect, isNearSpelling } from '@/lib/quizBuilder';
+import { Volume2, CheckCircle2, XCircle, ArrowRight, LogOut, AlertTriangle, Lightbulb } from 'lucide-react';
+import { QuizAnswer, QuizQuestion, TYPE_LABELS, isAnswerCorrect, isNearSpelling, isTypedType } from '@/lib/quizBuilder';
 import { speak as speakAloud } from '@/lib/speech';
 import { ExampleText } from '@/components/common/ExampleText';
 
@@ -25,7 +25,9 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
   const lastSaved = resumedComplete ? initialAnswers[questions.length - 1] : null;
   const [answers, setAnswers] = useState<QuizAnswer[]>(resumedComplete ? initialAnswers.slice(0, questions.length - 1) : initialAnswers);
   const [selected, setSelected] = useState<string | null>(lastSaved ? lastSaved.selectedAnswer : null);
-  const [typed, setTyped] = useState(lastSaved && lastSaved.question.type === 'typing' ? lastSaved.selectedAnswer : '');
+  const [typed, setTyped] = useState(lastSaved && isTypedType(lastSaved.question.type) ? lastSaved.selectedAnswer : '');
+  // Id of the question whose hint the learner opened; a new question starts hidden again.
+  const [hintFor, setHintFor] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingRef = useRef<QuizAnswer[] | null>(resumedComplete ? initialAnswers.slice(0, questions.length) : null);
@@ -34,12 +36,16 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
   const question = questions[currentIndex];
   const isAnswered = selected !== null;
   const isCorrect = isAnswered && question ? isAnswerCorrect(question, selected) : false;
+  const isTyped = question ? isTypedType(question.type) : false;
+  const isAudio = question?.type === 'listening' || question?.type === 'dictation';
+  const isSentence = question?.type === 'cloze' || question?.type === 'clozeTyping';
+  const hintShown = question ? hintFor === question.id : false;
 
   const speak = useCallback((text: string) => void speakAloud(text), []);
 
-  // Read listening questions aloud as soon as they appear.
+  // Read listening and dictation questions aloud as soon as they appear.
   useEffect(() => {
-    if (question?.type === 'listening' && question.audioText) speak(question.audioText);
+    if ((question?.type === 'listening' || question?.type === 'dictation') && question.audioText) speak(question.audioText);
   }, [question, speak]);
 
   const submitAnswer = (value: string) => {
@@ -96,7 +102,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
         : ['a', 'b', 'c', 'd'].indexOf(event.key.toLowerCase());
       if (index >= 0 && state.question.options[index]) state.submitAnswer(state.question.options[index]);
       // Only read the prompt aloud when the word is not the answer being asked for.
-      else if (event.key.toLowerCase() === 'p' && (state.question.type === 'listening' || state.question.type === 'mcq')) {
+      else if (event.key.toLowerCase() === 'p' && ['listening', 'dictation', 'mcq'].includes(state.question.type)) {
         state.speak(state.question.audioText || state.question.vocab.word);
       }
     };
@@ -114,6 +120,8 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
     cloze: 'Which word fits the blank?',
     typing: 'Type the English word for:',
     listening: 'Listening',
+    dictation: 'Dictation',
+    clozeTyping: 'Type the word that fits the blank',
   };
 
   return (
@@ -143,15 +151,15 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
       <div className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6">
         <div className="space-y-2 rounded-2xl border border-slate-100 bg-slate-50 p-5 text-center">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{promptLabel[question.type]}</p>
-          {question.type === 'listening' ? (
+          {isAudio ? (
             <button type="button" onClick={() => speak(question.audioText || '')} className="mx-auto flex min-h-[44px] touch-manipulation items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700" aria-label="Play the word again">
               <Volume2 className="h-5 w-5" /> Play again <kbd className="hide-on-touch hidden rounded bg-white/20 px-1.5 text-[10px] sm:inline">P</kbd>
             </button>
           ) : (
             <div className="flex items-center justify-center gap-2">
-              <h2 className={`font-extrabold text-slate-900 ${question.type === 'cloze' ? 'text-xl italic leading-relaxed' : 'text-3xl'}`}>
+              <h2 className={`font-extrabold text-slate-900 ${isSentence ? 'text-xl italic leading-relaxed' : 'text-3xl'}`}>
                 {/* After answering, the cloze blank is filled in and the word highlighted. */}
-                {question.type === 'cloze' ? <>“{isAnswered && question.vocab.example ? <ExampleText vocab={question.vocab} /> : question.prompt}”</> : question.prompt}
+                {isSentence ? <>“{isAnswered && question.vocab.example ? <ExampleText vocab={question.vocab} /> : question.prompt}”</> : question.prompt}
               </h2>
               {question.type === 'mcq' && (
                 <button type="button" onClick={() => speak(question.prompt)} aria-label={`Pronounce ${question.prompt}`} className="inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 hover:bg-slate-200/50 hover:text-indigo-600">
@@ -161,13 +169,23 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
             </div>
           )}
           {question.subPrompt && (
-            <p className={question.type === 'cloze' ? 'text-sm text-slate-600' : 'font-mono text-sm font-semibold text-indigo-600'}>
-              {question.type === 'cloze' ? `Hint: ${question.subPrompt}` : question.subPrompt}
+            <p className={isSentence ? 'text-sm text-slate-600' : 'font-mono text-sm font-semibold text-indigo-600'}>
+              {isSentence ? `Hint: ${question.subPrompt}` : question.subPrompt}
             </p>
+          )}
+          {/* Typed questions keep their extra clue (phonetic or meaning) behind a button, so it costs a deliberate choice. */}
+          {question.hint && !isAnswered && (
+            hintShown ? (
+              <p className={`animate-fade-in text-sm ${question.type === 'clozeTyping' ? 'font-mono font-semibold text-indigo-600' : 'text-slate-600'}`}>{question.hint}</p>
+            ) : (
+              <button type="button" onClick={() => setHintFor(question.id)} className="mx-auto inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/50 hover:text-indigo-600">
+                <Lightbulb className="h-3.5 w-3.5" /> Show hint
+              </button>
+            )
           )}
         </div>
 
-        {question.type === 'typing' ? (
+        {isTyped ? (
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -185,7 +203,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
-              aria-label="Type the English word"
+              aria-label={question.type === 'dictation' ? 'Type the word you hear' : 'Type the English word'}
               placeholder="Type your answer…"
               className={`min-h-[44px] min-w-0 flex-1 rounded-xl border-2 px-3 py-3 text-center text-base outline-none ${
                 isAnswered ? (isCorrect ? 'border-emerald-500 bg-emerald-50' : 'border-rose-500 bg-rose-50') : 'border-slate-300 focus:border-indigo-500'
@@ -233,7 +251,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
             <div className={`animate-fade-in space-y-2 rounded-2xl border p-4 text-sm ${isCorrect ? 'border-emerald-200 bg-emerald-50/60' : 'border-rose-200 bg-rose-50/60'}`}>
               <p className={`flex items-center gap-1.5 font-bold ${isCorrect ? 'text-emerald-800' : 'text-rose-800'}`}>
                 {isCorrect ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-                {isCorrect ? 'Correct!' : question.type === 'typing' && isNearSpelling(question, selected || '') ? `Almost — check the spelling: “${question.correctAnswer}”` : question.type === 'typing' ? `Not quite — the answer is “${question.correctAnswer}”` : 'Not quite'}
+                {isCorrect ? 'Correct!' : isNearSpelling(question, selected || '') ? `Almost — check the spelling: “${question.correctAnswer}”` : isTyped ? `Not quite — the answer is “${question.correctAnswer}”` : 'Not quite'}
               </p>
               <div className="flex flex-wrap items-center gap-2 text-slate-800">
                 <span className="text-base font-extrabold">{question.vocab.word}</span>
@@ -244,7 +262,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
                 <span className="text-slate-600">· {question.vocab.meaning}</span>
               </div>
               {/* A cloze question already shows the filled-in sentence above, so it is not repeated here. */}
-              {question.vocab.example && question.type !== 'cloze' && (
+              {question.vocab.example && !isSentence && (
                 <p className="flex items-start gap-1.5 text-xs italic leading-relaxed text-slate-600">
                   <span>“<ExampleText vocab={question.vocab} />”</span>
                   <button type="button" onClick={() => speak(question.vocab.example || '')} aria-label="Read the example sentence aloud" className="-my-3 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 not-italic hover:bg-white hover:text-indigo-600">
@@ -261,7 +279,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
 
         <div className="flex items-center justify-between gap-3">
           <span className="hide-on-touch hidden text-xs text-slate-500 sm:block">
-            {isAnswered ? <><kbd className="rounded bg-slate-100 px-1">Enter</kbd> next</> : question.type === 'typing' ? 'Type then press Enter' : <><kbd className="rounded bg-slate-100 px-1">1–4</kbd> or <kbd className="rounded bg-slate-100 px-1">A–D</kbd> to answer</>}
+            {isAnswered ? <><kbd className="rounded bg-slate-100 px-1">Enter</kbd> next</> : isTyped ? 'Type then press Enter' : <><kbd className="rounded bg-slate-100 px-1">1–4</kbd> or <kbd className="rounded bg-slate-100 px-1">A–D</kbd> to answer</>}
           </span>
           {isAnswered && (
             <button

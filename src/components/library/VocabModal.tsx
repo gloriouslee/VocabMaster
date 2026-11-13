@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Save } from 'lucide-react';
+import { X, Save, ChevronDown, ChevronRight } from 'lucide-react';
 import { Vocabulary, Folder, WordType, VocabStatus } from '@/types';
 import { useModalBehavior } from '@/components/common/useModalBehavior';
 import { DEFAULT_LEVEL, normalizeLevel } from '@/lib/vocabDefaults';
+import { cleanTextList } from '@/lib/storage';
 
 interface VocabModalProps {
   isOpen: boolean;
@@ -27,6 +28,72 @@ const WORD_TYPES: Array<{ value: WordType; label: string }> = [
 
 const inputClass = 'w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500';
 
+interface ChipInputProps {
+  id: string;
+  label: string;
+  placeholder: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+}
+
+/**
+ * A list of short entries shown as chips. Enter, comma or semicolon adds the typed
+ * text; Backspace on an empty box removes the last chip. Pasting "a; b, c" adds three.
+ */
+function ChipInput({ id, label, placeholder, values, onChange }: ChipInputProps) {
+  const [draft, setDraft] = useState('');
+
+  const commit = (text: string) => {
+    const added = text.split(/[,;\n]/);
+    const next = cleanTextList([...values, ...added]);
+    if (next.length !== values.length) onChange(next);
+    setDraft('');
+  };
+
+  const remove = (entry: string) => onChange(values.filter((value) => value !== entry));
+
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block font-semibold text-slate-700">{label}</label>
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-300 px-2 py-1.5 focus-within:ring-2 focus-within:ring-blue-500">
+        {values.map((entry) => (
+          <span key={entry} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-2.5 pr-1 text-xs font-medium text-slate-700">
+            {entry}
+            <button type="button" onClick={() => remove(entry)} aria-label={`Remove ${entry}`} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700">
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        ))}
+        <input
+          id={id}
+          type="text"
+          value={draft}
+          placeholder={values.length === 0 ? placeholder : ''}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => { if (draft.trim()) commit(draft); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
+              // Enter must add a chip, not submit the whole form.
+              event.preventDefault();
+              if (draft.trim()) commit(draft);
+            } else if (event.key === 'Backspace' && !draft && values.length > 0) {
+              remove(values[values.length - 1]);
+            }
+          }}
+          onPaste={(event) => {
+            const text = event.clipboardData.getData('text');
+            if (/[,;\n]/.test(text)) {
+              event.preventDefault();
+              commit(`${draft}${text}`);
+            }
+          }}
+          className="min-w-[8rem] flex-1 border-none bg-transparent px-1 py-0.5 text-sm outline-none"
+        />
+      </div>
+    </div>
+  );
+}
+
 function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: Omit<VocabModalProps, 'isOpen'>) {
   const [word, setWord] = useState(initialData?.word ?? '');
   const [meaning, setMeaning] = useState(initialData?.meaning ?? '');
@@ -36,6 +103,12 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
   const [example, setExample] = useState(initialData?.example ?? '');
   const [folderId, setFolderId] = useState<string | null>(initialData ? initialData.folderId : defaultFolderId || null);
   const [status, setStatus] = useState<VocabStatus>(initialData?.status ?? 'new');
+  const [collocations, setCollocations] = useState<string[]>(initialData?.collocations ?? []);
+  const [wordFamily, setWordFamily] = useState<string[]>(initialData?.wordFamily ?? []);
+  const [synonyms, setSynonyms] = useState<string[]>(initialData?.synonyms ?? []);
+  const [notes, setNotes] = useState(initialData?.notes ?? '');
+  // "More" starts open when the word already has something in it, so nothing is hidden while editing.
+  const [showMore, setShowMore] = useState(Boolean(initialData && (initialData.notes || initialData.collocations?.length || initialData.wordFamily?.length || initialData.synonyms?.length)));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panelRef = useModalBehavior<HTMLDivElement>(() => { if (!isSaving) onClose(); });
@@ -61,6 +134,10 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
         example: example.trim(),
         folderId: folderId || null,
         status,
+        notes: notes.trim(),
+        collocations,
+        wordFamily,
+        synonyms,
       });
       onClose();
     } catch (saveError) {
@@ -202,6 +279,42 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
               onChange={(e) => setExample(e.target.value)}
               className={inputClass}
             />
+          </div>
+
+          {/* Collocations, word family, synonyms and notes: the content that makes a word usable, not just recognised. */}
+          <div className="border-t border-slate-100 pt-3">
+            <button
+              type="button"
+              onClick={() => setShowMore((value) => !value)}
+              aria-expanded={showMore}
+              aria-controls="vocab-more"
+              className="flex w-full items-center justify-between text-sm font-semibold text-slate-700"
+            >
+              More: collocations, word family, synonyms, notes
+              {showMore ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </button>
+            {showMore && (
+              <div id="vocab-more" className="mt-3 space-y-4">
+                <ChipInput id="vocab-collocations" label="Collocations" placeholder="e.g. mitigate the impact, mitigate risk" values={collocations} onChange={setCollocations} />
+                <ChipInput id="vocab-word-family" label="Word family" placeholder="e.g. mitigation, mitigating" values={wordFamily} onChange={setWordFamily} />
+                <ChipInput id="vocab-synonyms" label="Synonyms" placeholder="e.g. alleviate, reduce" values={synonyms} onChange={setSynonyms} />
+                <p className="-mt-2 text-[11px] text-slate-500">Press Enter or type a comma after each entry. Collocations that contain the word become gap-fill cards.</p>
+                <div>
+                  <label htmlFor="vocab-notes" className="mb-1 block font-semibold text-slate-700">
+                    Notes or your own sentence
+                  </label>
+                  <textarea
+                    id="vocab-notes"
+                    rows={2}
+                    maxLength={1000}
+                    placeholder="A sentence from your own life, a memory hook, or a note to yourself"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-end space-x-3 border-t border-slate-100 pt-3">

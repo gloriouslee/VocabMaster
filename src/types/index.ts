@@ -25,8 +25,39 @@ export interface Vocabulary {
   intervalDays: number;
   repetitions: number;
   easeFactor: number;
+  /** Times a scheduled card was forgotten in flashcards (quiz misses live in mistake logs). */
+  lapses: number;
+  /** Set when the card is paused as a leech; paused cards leave every queue until resumed. */
+  suspendedAt: string | null;
+  /** Good/Easy answers given on a productive card side (reverse, cloze, typing, dictation). */
+  productiveSuccesses: number;
+  /** Interval a lapsed card returns to once relearned; 0 when no lapse is pending. */
+  lapseIntervalDays?: number;
+  notes: string;
+  collocations: string[];
+  wordFamily: string[];
+  synonyms: string[];
   createdAt: string;
   lastReviewedAt?: string;
+}
+
+/** Per-word signals behind the Weak Words list (RPC `weak_word_stats`). */
+export interface WeakWordStats {
+  /** Flashcard lapses in the last 60 days. */
+  recentLapses: number;
+  /** Good/Easy answers since the last lapse (all of them when the word never lapsed). */
+  goodStreakSinceLapse: number;
+  /** Quiz mistakes not yet resolved by a flashcard success. */
+  openMistakes: number;
+}
+
+export type RetentionBucketName = '1-3' | '4-10' | '11-30' | '31+';
+
+/** Recall rate of scheduled reviews grouped by the interval they were scheduled at. */
+export interface RetentionBucket {
+  bucket: RetentionBucketName;
+  reviews: number;
+  remembered: number;
 }
 
 export interface VocabularyImportBatch {
@@ -42,6 +73,14 @@ export interface ReviewLog {
   vocabularyId: string;
   rating: 'forgot' | 'hard' | 'good' | 'easy';
   reviewedAt: string;
+  /** Context recorded since phase 2; null on older rows. */
+  intervalBefore?: number | null;
+  easeBefore?: number | null;
+  elapsedDays?: number | null;
+  scheduledInterval?: number | null;
+  cardMode?: string | null;
+  /** True for same-session repeats of a Forgot card; these do not count as extra daily reviews. */
+  relearn?: boolean;
 }
 
 export interface QuizResult {
@@ -85,6 +124,11 @@ export interface RawImportRecord {
   example?: string;
   /** Folder column as written in the source; "Parent / Child" paths create nested folders. */
   folderName?: string;
+  /** Optional content columns; "; "-separated cells in the source. */
+  collocations?: string[];
+  wordFamily?: string[];
+  synonyms?: string[];
+  notes?: string;
   status: 'valid' | 'duplicate' | 'invalid';
   validationErrors: string[];
 }

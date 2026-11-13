@@ -1,24 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NO_WEAKNESS_INFO,
+  WEAK_THRESHOLD,
   buildQuestion,
   buildRetryQuestions,
+  effectiveLapses,
+  quizReviewOutcome,
   quizReviewOutcomes,
   buildQuiz,
   dedupeWords,
   harderType,
   isAnswerCorrect,
   isNearSpelling,
+  isTypedType,
   levelBand,
+  minimumWords,
+  needsSpeech,
   pickDistractors,
   recallStage,
   selectTargets,
+  isDueForQuiz,
+  isWeakForQuiz,
   typeFor,
   weaknessScore,
+  type QuizAnswer,
   type WeaknessInfo,
 } from '@/lib/quizBuilder';
+import type { WeakWordStats } from '@/types';
 import { DAY_MS, makeWord } from './fixtures';
 
-const noInfo: WeaknessInfo = { lapses: new Map(), mistakes: new Map() };
+const noInfo = NO_WEAKNESS_INFO;
+const stats = (recentLapses: number, goodStreakSinceLapse = 0, openMistakes = 0): WeakWordStats => ({ recentLapses, goodStreakSinceLapse, openMistakes });
 const pool = [
   makeWord({ id: '1', word: 'affect', meaning: 'tac dong', wordType: 'verb', example: 'It will affect everyone.' }),
   makeWord({ id: '2', word: 'effect', meaning: 'ket qua', wordType: 'noun', example: 'The effect was huge.' }),
@@ -34,8 +46,8 @@ describe('quiz building', () => {
   });
 
   it('builds options that contain the answer once, without duplicates', () => {
-    for (const question of buildQuiz(pool, { count: 0, source: 'random', format: 'mixed' }, noInfo)) {
-      if (question.type === 'typing') {
+    for (const question of buildQuiz(pool, { count: 0, source: 'random', format: 'mixed', speech: true }, noInfo)) {
+      if (isTypedType(question.type)) {
         expect(question.options).toEqual([]);
         continue;
       }
@@ -116,20 +128,78 @@ describe('quiz building', () => {
 
     expect([typeFor(fresh, 'mixed', 0), typeFor(fresh, 'mixed', 1)].sort()).toEqual(['listening', 'mcq']);
     expect(['mcq', 'listening']).toContain(typeFor(seenOnce, 'mixed', 3));
-    expect([typeFor(inProgress, 'mixed', 0), typeFor(inProgress, 'mixed', 1)].sort()).toEqual(['cloze', 'reverse']);
-    // A word without a usable example cannot be a cloze, so both slots give reverse.
+    expect([typeFor(inProgress, 'mixed', 0), typeFor(inProgress, 'mixed', 1), typeFor(inProgress, 'mixed', 2)].sort()).toEqual(['cloze', 'dictation', 'reverse']);
+    // A word without a usable example cannot be a cloze, so that slot gives reverse too.
     expect([typeFor(noExample, 'mixed', 0), typeFor(noExample, 'mixed', 1)]).toEqual(['reverse', 'reverse']);
     expect(typeFor(weekOut, 'mixed', 0)).toBe('typing');
     expect(typeFor(mastered, 'mixed', 1)).toBe('typing');
-    // A fixed format is kept, apart from the cloze fallback.
+    // Recall alternates between typing from the meaning and typing into the sentence.
+    const masteredWithExample = { ...mastered, example: 'The word-m is here.' };
+    expect([typeFor(masteredWithExample, 'mixed', 0), typeFor(masteredWithExample, 'mixed', 1)]).toEqual(['typing', 'clozeTyping']);
+    // A fixed format is kept, apart from the cloze fallbacks.
     expect(typeFor(mastered, 'mcq', 0)).toBe('mcq');
     expect(typeFor(noExample, 'cloze', 0)).toBe('reverse');
+    expect(typeFor(noExample, 'clozeTyping', 0)).toBe('typing');
+    expect(typeFor(inProgress, 'clozeTyping', 0)).toBe('clozeTyping');
 
-    for (const question of buildQuiz([fresh, seenOnce, inProgress, noExample, weekOut, mastered], { count: 0, source: 'random', format: 'mixed' }, noInfo)) {
+    for (const question of buildQuiz([fresh, seenOnce, inProgress, noExample, weekOut, mastered], { count: 0, source: 'random', format: 'mixed', speech: true }, noInfo)) {
       const stage = recallStage(question.vocab);
-      const allowed = stage === 'recall' ? ['typing'] : stage === 'produce' ? ['reverse', 'cloze'] : ['mcq', 'listening'];
+      const allowed = stage === 'recall' ? ['typing', 'clozeTyping'] : stage === 'produce' ? ['reverse', 'cloze', 'dictation'] : ['mcq', 'listening'];
       expect(allowed).toContain(question.type);
     }
+  });
+
+  it('swaps the audio formats for silent ones when the device cannot speak', () => {
+    const fresh = makeWord({ id: 'n', status: 'new', repetitions: 0, intervalDays: 0 });
+    const inProgress = makeWord({ id: 'p', status: 'learning', repetitions: 3, intervalDays: 4 });
+    expect(typeFor(fresh, 'mixed', 1, { speech: true })).toBe('listening');
+    expect(typeFor(fresh, 'mixed', 1, { speech: false })).toBe('mcq');
+    expect(typeFor(inProgress, 'mixed', 2, { speech: true })).toBe('dictation');
+    expect(typeFor(inProgress, 'mixed', 2, { speech: false })).toBe('typing');
+    expect(typeFor(fresh, 'listening', 0, { speech: false })).toBe('mcq');
+    expect(typeFor(fresh, 'dictation', 0, { speech: false })).toBe('typing');
+    for (const question of buildQuiz(pool, { count: 0, source: 'random', format: 'mixed', speech: false }, noInfo)) {
+      expect(['listening', 'dictation']).not.toContain(question.type);
+    }
+    expect(needsSpeech('listening')).toBe(true);
+    expect(needsSpeech('dictation')).toBe(true);
+    expect(needsSpeech('mixed')).toBe(false);
+    expect(needsSpeech('typing')).toBe(false);
+  });
+
+  it('builds dictation and typed-blank questions without options', () => {
+    const word = makeWord({ id: 'd', word: 'collapse', meaning: 'sup do', phonetic: '/kəˈlæps/', example: 'The roof may collapse.' });
+    const dictation = buildQuestion(word, 'dictation', pool, 'd');
+    expect(dictation.audioText).toBe('collapse');
+    expect(dictation.correctAnswer).toBe('collapse');
+    expect(dictation.options).toEqual([]);
+    // The meaning is only offered on request, so the learner spells what they hear first.
+    expect(dictation.hint).toBe('sup do');
+    expect(dictation.prompt).not.toContain('collapse');
+
+    const clozeTyping = buildQuestion(word, 'clozeTyping', pool, 'c');
+    expect(clozeTyping.prompt).toBe('The roof may _____.');
+    expect(clozeTyping.subPrompt).toBe('sup do');
+    expect(clozeTyping.hint).toBe('/kəˈlæps/');
+    expect(clozeTyping.options).toEqual([]);
+    expect(buildQuestion({ ...word, phonetic: undefined }, 'clozeTyping', pool, 'c2').hint).toBeUndefined();
+
+    // Both are graded like typing: loosely, and with near-miss detection.
+    expect(isAnswerCorrect(dictation, ' COLLAPSE ')).toBe(true);
+    expect(isAnswerCorrect(clozeTyping, 'collapse')).toBe(true);
+    expect(isNearSpelling(clozeTyping, 'colapse')).toBe(true);
+    expect(isNearSpelling(dictation, 'colapse')).toBe(true);
+    expect(isTypedType('typing') && isTypedType('dictation') && isTypedType('clozeTyping')).toBe(true);
+    expect(isTypedType('mcq') || isTypedType('listening') || isTypedType('cloze')).toBe(false);
+  });
+
+  it('needs only one word for typed formats and four for choice formats', () => {
+    expect(minimumWords('typing')).toBe(1);
+    expect(minimumWords('dictation')).toBe(1);
+    expect(minimumWords('clozeTyping')).toBe(1);
+    expect(minimumWords('mixed')).toBe(4);
+    expect(minimumWords('listening')).toBe(4);
+    expect(minimumWords('cloze')).toBe(4);
   });
 
   it('rebuilds missed questions one rung harder with fresh options', () => {
@@ -138,7 +208,9 @@ describe('quiz building', () => {
     expect(harderType('listening', withExample)).toBe('reverse');
     expect(harderType('reverse', withExample)).toBe('cloze');
     expect(harderType('reverse', pool[2])).toBe('typing');
-    expect(harderType('cloze', withExample)).toBe('typing');
+    expect(harderType('cloze', withExample)).toBe('clozeTyping');
+    expect(harderType('clozeTyping', withExample)).toBe('typing');
+    expect(harderType('dictation', withExample)).toBe('typing');
     expect(harderType('typing', withExample)).toBe('typing');
 
     const mcq = buildQuestion(pool[0], 'mcq', pool, 'q-0');
@@ -193,18 +265,46 @@ describe('quiz building', () => {
 });
 
 describe('weak word selection', () => {
-  it('scores lapses, mistakes and low ease, and ignores old lapses once mastered', () => {
-    const word = makeWord({ id: 'w', easeFactor: 2.5, nextReviewAt: new Date(Date.now() + DAY_MS).toISOString() });
-    const info: WeaknessInfo = { lapses: new Map([['w', 2]]), mistakes: new Map([['w', 1]]) };
-    expect(weaknessScore(word, info)).toBe(7);
-    expect(weaknessScore({ ...word, status: 'mastered' }, info)).toBe(3);
+  const now = Date.now();
+  const later = new Date(now + DAY_MS).toISOString();
+  const earlier = new Date(now - DAY_MS).toISOString();
+
+  it('scores recent lapses, open quiz mistakes and low ease', () => {
+    const word = makeWord({ id: 'w', easeFactor: 2.5, nextReviewAt: later });
+    const info: WeaknessInfo = new Map([['w', stats(2, 0, 1)]]);
+    expect(weaknessScore(word, info, now)).toBe(7);
+    expect(weaknessScore({ ...word, easeFactor: 2.0 }, info, now)).toBe(8);
+    // A word the server has no row for only scores on ease.
+    expect(weaknessScore(word, noInfo, now)).toBe(0);
+    expect(weaknessScore({ ...word, easeFactor: 1.9 }, noInfo, now)).toBeCloseTo(1.2);
+  });
+
+  it('forgives one lapse per Good answer since the last lapse', () => {
+    expect(effectiveLapses(stats(3, 1))).toBe(2);
+    expect(effectiveLapses(stats(2, 5))).toBe(0);
+    expect(effectiveLapses(undefined)).toBe(0);
+    const word = makeWord({ id: 'w', nextReviewAt: later });
+    expect(weaknessScore(word, new Map([['w', stats(3, 1)]]), now)).toBe(4);
+    // Fully made up for: no longer weak, even though the lapses are within 60 days.
+    expect(weaknessScore(word, new Map([['w', stats(2, 2)]]), now)).toBe(0);
+  });
+
+  it('only counts being overdue once the word has slipped at least once', () => {
+    const overdue = makeWord({ id: 'w', nextReviewAt: earlier });
+    expect(weaknessScore(overdue, noInfo, now)).toBe(0);
+    expect(weaknessScore(overdue, new Map([['w', stats(2, 2)]]), now)).toBe(0);
+    expect(weaknessScore(overdue, new Map([['w', stats(1)]]), now)).toBe(2.5);
+    expect(weaknessScore(overdue, new Map([['w', stats(0, 0, 1)]]), now)).toBe(3.5);
+    // A new word cannot be overdue.
+    expect(weaknessScore({ ...overdue, status: 'new' }, new Map([['w', stats(1)]]), now)).toBe(2);
   });
 
   it('selects only weak words, strongest first', () => {
-    const info: WeaknessInfo = { lapses: new Map([['3', 4]]), mistakes: new Map([['1', 1]]) };
-    const future = new Date(Date.now() + 10 * DAY_MS).toISOString();
+    const info: WeaknessInfo = new Map([['3', stats(4)], ['1', stats(0, 0, 1)], ['4', stats(1, 3)]]);
+    const future = new Date(now + 10 * DAY_MS).toISOString();
     const scope = pool.map((word) => ({ ...word, nextReviewAt: future }));
     expect(selectTargets(scope, 'weak', 10, info).map((word) => word.id)).toEqual(['3', '1']);
+    expect(WEAK_THRESHOLD).toBe(0.5);
   });
 
   it('selects due and mastered sets', () => {
@@ -213,15 +313,78 @@ describe('weak word selection', () => {
     expect(selectTargets([due, later], 'due', 0, noInfo).map((word) => word.id)).toEqual(['d']);
     expect(selectTargets([due, later], 'mastered', 0, noInfo).map((word) => word.id)).toEqual(['l']);
   });
+
+  it('leaves paused words out of the weak and due sources', () => {
+    const info: WeaknessInfo = new Map([['p', stats(4)], ['w', stats(4)]]);
+    const paused = makeWord({ id: 'p', suspendedAt: earlier, nextReviewAt: earlier });
+    const active = makeWord({ id: 'w', nextReviewAt: earlier });
+    expect(isWeakForQuiz(paused, info, now)).toBe(false);
+    expect(isWeakForQuiz(active, info, now)).toBe(true);
+    expect(isDueForQuiz(paused, now)).toBe(false);
+    expect(isDueForQuiz(active, now)).toBe(true);
+    expect(selectTargets([paused, active], 'weak', 0, info).map((word) => word.id)).toEqual(['w']);
+    expect(selectTargets([paused, active], 'due', 0, info).map((word) => word.id)).toEqual(['w']);
+    // A random quiz is not the study queue, so a paused word may still turn up there.
+    expect(selectTargets([paused, active], 'random', 0, info)).toHaveLength(2);
+  });
 });
 
-it('only promotes typed recall and conservatively retains any failure per word', () => {
-  const choice = buildQuestion(pool[0], 'mcq', pool, 'choice');
-  const typing = buildQuestion(pool[0], 'typing', pool, 'typing');
-  expect(quizReviewOutcomes([{ question: choice, selectedAnswer: choice.correctAnswer, isCorrect: true }])).toEqual([]);
-  expect(quizReviewOutcomes([{ question: typing, selectedAnswer: typing.correctAnswer, isCorrect: true }])).toEqual([{ vocabularyId: pool[0].id, rating: 'good' }]);
-  expect(quizReviewOutcomes([
-    { question: choice, selectedAnswer: 'wrong', isCorrect: false },
-    { question: typing, selectedAnswer: typing.correctAnswer, isCorrect: true },
-  ])).toEqual([{ vocabularyId: pool[0].id, rating: 'forgot' }]);
+describe('quiz review outcomes', () => {
+  const now = Date.now();
+  const due = makeWord({ id: 'due', word: 'collapse', meaning: 'sup do', status: 'learning', intervalDays: 4, nextReviewAt: new Date(now - DAY_MS).toISOString(), example: 'The roof may collapse.' });
+  const notDue = makeWord({ id: 'later', word: 'collapse', meaning: 'sup do', status: 'learning', intervalDays: 4, nextReviewAt: new Date(now + 3 * DAY_MS).toISOString() });
+  const fresh = makeWord({ id: 'fresh', word: 'collapse', meaning: 'sup do', status: 'new', intervalDays: 0, nextReviewAt: new Date(now + DAY_MS).toISOString() });
+  const ask = (vocab: typeof due, type: Parameters<typeof buildQuestion>[1], selectedAnswer: string): QuizAnswer => {
+    const question = buildQuestion(vocab, type, pool, `${vocab.id}-${type}`);
+    return { question, selectedAnswer, isCorrect: selectedAnswer === question.correctAnswer };
+  };
+  const rating = (answer: QuizAnswer) => quizReviewOutcome(answer, now)?.rating ?? null;
+
+  it('counts a correct typed answer as Good and records the format', () => {
+    expect(quizReviewOutcome(ask(due, 'typing', 'collapse'), now)).toEqual({ vocabularyId: 'due', rating: 'good', cardMode: 'typing' });
+    expect(rating(ask(notDue, 'dictation', 'collapse'))).toBe('good');
+    expect(rating(ask(due, 'clozeTyping', 'collapse'))).toBe('good');
+    expect(quizReviewOutcome(ask(fresh, 'clozeTyping', 'collapse'), now)?.cardMode).toBe('clozeTyping');
+  });
+
+  it('counts a correct choice as Hard only on a due word, so the due pile shrinks', () => {
+    expect(rating(ask(due, 'mcq', 'sup do'))).toBe('hard');
+    expect(rating(ask(due, 'reverse', 'collapse'))).toBe('hard');
+    expect(rating(ask(due, 'listening', 'collapse'))).toBe('hard');
+    expect(rating(ask(notDue, 'mcq', 'sup do'))).toBeNull();
+    expect(rating(ask(fresh, 'reverse', 'collapse'))).toBeNull();
+  });
+
+  it('treats a near-miss spelling as Hard', () => {
+    expect(rating(ask(due, 'typing', 'colapse'))).toBe('hard');
+    expect(rating(ask(fresh, 'clozeTyping', 'collapsee'))).toBe('hard');
+  });
+
+  it('only logs listening and dictation misses as mistakes', () => {
+    expect(rating(ask(due, 'listening', 'ground'))).toBeNull();
+    expect(rating(ask(due, 'dictation', 'colapse'))).toBeNull();
+    expect(rating(ask(fresh, 'dictation', 'xyz'))).toBeNull();
+  });
+
+  it('rechecks a word missed before it was due and marks a due or new word as Forgot', () => {
+    expect(rating(ask(notDue, 'mcq', 'mat dat'))).toBe('recheck');
+    expect(rating(ask(notDue, 'typing', 'ground'))).toBe('recheck');
+    expect(rating(ask(due, 'mcq', 'mat dat'))).toBe('forgot');
+    expect(rating(ask(fresh, 'typing', 'ground'))).toBe('forgot');
+  });
+
+  it('keeps the most conservative outcome when a word is asked more than once', () => {
+    expect(quizReviewOutcomes([ask(due, 'mcq', 'sup do'), ask(due, 'typing', 'collapse')], now).map((outcome) => outcome.rating)).toEqual(['hard']);
+    expect(quizReviewOutcomes([ask(due, 'typing', 'collapse'), ask(due, 'cloze', 'ground')], now).map((outcome) => outcome.rating)).toEqual(['forgot']);
+    expect(quizReviewOutcomes([ask(notDue, 'typing', 'collapse'), ask(notDue, 'mcq', 'mat dat')], now).map((outcome) => outcome.rating)).toEqual(['recheck']);
+    // Answers that change nothing never appear, and each word is listed once.
+    expect(quizReviewOutcomes([ask(notDue, 'mcq', 'sup do'), ask(fresh, 'listening', 'ground')], now)).toEqual([]);
+    expect(quizReviewOutcomes([ask(due, 'typing', 'collapse'), ask(fresh, 'typing', 'collapse')], now).map((outcome) => outcome.vocabularyId)).toEqual(['due', 'fresh']);
+  });
+
+  it('quizzes only the linked words while drawing options from the whole scope', () => {
+    const questions = buildQuiz(pool, { count: 0, source: 'random', format: 'mcq', onlyIds: new Set(['2', '4']) }, noInfo);
+    expect(questions.map((question) => question.vocab.id).sort()).toEqual(['2', '4']);
+    for (const question of questions) expect(question.options).toHaveLength(4);
+  });
 });

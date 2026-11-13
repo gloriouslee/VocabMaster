@@ -36,7 +36,7 @@ interface VocabTableProps {
 const statusLabels: Record<VocabStatus, string> = {
   new: 'New',
   learning: 'Learning',
-  mastered: 'Long-term review',
+  mastered: 'Mastered',
 };
 
 const PAGE_SIZE = 50;
@@ -44,6 +44,8 @@ const PAGE_SIZE = 50;
 function formatDue(vocab: Vocabulary): string {
   // A new word's review date is just its creation time; it is not "due" until it has been studied.
   if (vocab.status === 'new') return 'Not studied yet';
+  // A paused leech keeps its date but is never due until it is resumed from Weak Words.
+  if (vocab.suspendedAt) return 'Paused';
   const days = Math.ceil((new Date(vocab.nextReviewAt).getTime() - Date.now()) / 86_400_000);
   if (days <= 0) return 'Due now';
   return days === 1 ? 'Review in 1 day' : `Review in ${days} days`;
@@ -199,7 +201,7 @@ export function VocabTable({
                 <option value="all">All statuses</option>
                 <option value="new">New</option>
                 <option value="learning">Learning</option>
-                <option value="mastered">Long-term review</option>
+                <option value="mastered">Mastered</option>
                 <option value="due">Due now</option>
               </select>
             </label>

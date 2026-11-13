@@ -1,4 +1,5 @@
 import { Vocabulary } from '@/types';
+import type { ExamPhase } from './examGoal';
 import { persistSetting } from './settings';
 
 export interface DailyPrefs {
@@ -55,6 +56,30 @@ export function saveDailyPrefs(prefs: DailyPrefs): void {
   persistSetting('vocabmaster.dailyPrefs', JSON.stringify(prefs));
 }
 
+/** Lapses after which a card is paused as a leech; 'off' never pauses. */
+export const LEECH_THRESHOLD_KEY = 'vocabmaster.leechThreshold';
+export const LEECH_THRESHOLD_OPTIONS = [4, 6, 8] as const;
+export const DEFAULT_LEECH_THRESHOLD: (typeof LEECH_THRESHOLD_OPTIONS)[number] = 4;
+
+/** The stored threshold as a number of lapses, null for 'off'; anything unreadable is the default. */
+export function parseLeechThreshold(stored: string | null): number | null {
+  if (stored === 'off') return null;
+  const value = Number(stored);
+  return (LEECH_THRESHOLD_OPTIONS as readonly number[]).includes(value) ? value : DEFAULT_LEECH_THRESHOLD;
+}
+
+export function loadLeechThreshold(): number | null {
+  try {
+    return parseLeechThreshold(window.localStorage.getItem(LEECH_THRESHOLD_KEY));
+  } catch {
+    return DEFAULT_LEECH_THRESHOLD;
+  }
+}
+
+export function saveLeechThreshold(threshold: number | null): void {
+  persistSetting(LEECH_THRESHOLD_KEY, threshold === null ? 'off' : String(threshold));
+}
+
 /** New words still allowed today, or null when there is no daily limit. */
 export function remainingNewToday(prefs: DailyPrefs, activity: TodayActivity): number | null {
   return prefs.newPerDay === 0 ? null : Math.max(0, prefs.newPerDay - activity.newToday);
@@ -69,7 +94,8 @@ export function cardsForMinutes(minutes: number): number {
   return Math.max(1, Math.floor((minutes * 60) / SECONDS_PER_CARD));
 }
 
-const isReview = (word: Vocabulary) => word.status !== 'new';
+/** Paused (leech) cards keep their schedule but never count as due. */
+const isReview = (word: Vocabulary) => word.status !== 'new' && !word.suspendedAt;
 const isDue = (word: Vocabulary, now: number) => new Date(word.nextReviewAt).getTime() <= now;
 
 export function countDueReviews(words: Vocabulary[], now = Date.now()): number {
@@ -105,4 +131,62 @@ export function dueForecast(words: Vocabulary[], days = 7, now = new Date()): Fo
     else if (offset <= days) buckets[offset].count += 1;
   }
   return buckets;
+}
+
+export type NextStepKind = 'review-due' | 'learn-new' | 'spread-backlog' | 'goal-met-practice' | 'all-done';
+
+export interface NextStepInput {
+  prefs: DailyPrefs;
+  activity: TodayActivity;
+  /** Reviews due right now (suspended cards excluded). */
+  dueNow: number;
+  /** Words still marked new in the scope the session would use. */
+  newWords: number;
+  /** Exam phase, when an exam date is set; the final week locks new words. */
+  examPhase?: ExamPhase;
+}
+
+export interface NextStep {
+  kind: NextStepKind;
+  /** Cards the suggested session holds (0 when there is nothing to do). */
+  cards: number;
+  /** Reviews among `cards`. */
+  reviews: number;
+  /** New words among `cards`. */
+  newCards: number;
+  /** Reviews left out of the session by the per-session cap. */
+  deferredReviews: number;
+  /** Rough length of the suggested session. */
+  minutes: number;
+}
+
+/** Cards in a "light review" the day before the exam: enough to feel ready, not enough to tire. */
+export const LIGHT_REVIEW_CARDS = 20;
+
+/**
+ * The one thing the learner should do next, so the dashboard can lead with it
+ * instead of a wall of numbers. New words are capped by the daily limit and
+ * locked in the exam's final week; reviews are capped by the per-session limit.
+ */
+export function nextStep(input: NextStepInput): NextStep {
+  const { prefs, activity, dueNow, newWords, examPhase = 'normal' } = input;
+  const lockNew = examPhase === 'final-week' || examPhase === 'day-before';
+  const allowance = remainingNewToday(prefs, activity);
+  const newCards = lockNew ? 0 : Math.min(newWords, allowance === null ? newWords : allowance);
+  const cap = examPhase === 'day-before' ? LIGHT_REVIEW_CARDS : prefs.maxReviews;
+  const reviews = cap > 0 ? Math.min(dueNow, cap) : dueNow;
+  const cards = reviews + newCards;
+  const step = (kind: NextStepKind): NextStep => ({
+    kind,
+    cards,
+    reviews,
+    newCards,
+    deferredReviews: dueNow - reviews,
+    minutes: estimateMinutes(cards),
+  });
+
+  if (dueNow >= BACKLOG_RESTART_THRESHOLD) return step('spread-backlog');
+  if (cards === 0) return step('all-done');
+  if (activity.reviewsToday >= prefs.dailyGoal) return step('goal-met-practice');
+  return step(reviews > 0 ? 'review-due' : 'learn-new');
 }

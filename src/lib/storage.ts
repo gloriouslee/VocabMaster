@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/types/database';
-import { Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch } from '@/types';
+import { Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
 import { Rating } from './spacedRepetition';
 import type { TodayActivity } from './dailyPlan';
 import { normalizeWord } from './normalizeWord';
@@ -28,9 +28,39 @@ export interface StudySession {
   ratingCounts: { forgot: number; hard: number; good: number; easy: number };
 }
 
+/**
+ * What a quiz answer does to the word's schedule: 'good'/'hard' advance new or due words,
+ * 'forgot' is a lapse, 'recheck' only brings the word back tomorrow (missed before it was due).
+ */
 export interface QuizReviewOutcome {
   vocabularyId: string;
-  rating: 'forgot' | 'good';
+  rating: 'good' | 'hard' | 'forgot' | 'recheck';
+  /** Question format, e.g. 'typing'; productive formats count towards mastery. */
+  cardMode?: string | null;
+}
+
+/** Fields a caller supplies when creating a word; progress and content extras are optional. */
+export type VocabularyInput = Omit<
+  Vocabulary,
+  'id' | 'createdAt' | 'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor'
+  | 'lapses' | 'suspendedAt' | 'productiveSuccesses' | 'notes' | 'collocations' | 'wordFamily' | 'synonyms'
+> & Partial<Vocabulary>;
+
+const MAX_LIST_ITEMS = 50;
+
+/** Trimmed, non-empty, distinct entries; the database caps each list at 50. */
+export function cleanTextList(values: readonly string[] | null | undefined): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values || []) {
+    const text = typeof value === 'string' ? value.trim() : '';
+    const key = text.toLocaleLowerCase();
+    if (!text || seen.has(key)) continue;
+    seen.add(key);
+    result.push(text);
+    if (result.length === MAX_LIST_ITEMS) break;
+  }
+  return result;
 }
 
 function mapStudySession(row: StudySessionRow): StudySession {
@@ -120,6 +150,14 @@ function mapVocabulary(row: VocabularyRow): Vocabulary {
     intervalDays: row.interval_days,
     repetitions: row.repetitions,
     easeFactor: row.ease_factor,
+    lapses: row.lapses,
+    suspendedAt: row.suspended_at,
+    productiveSuccesses: row.productive_successes,
+    lapseIntervalDays: row.lapse_interval_days,
+    notes: row.notes,
+    collocations: row.collocations,
+    wordFamily: row.word_family,
+    synonyms: row.synonyms,
     createdAt: row.created_at,
     lastReviewedAt: row.last_reviewed_at || undefined,
   };
@@ -194,10 +232,7 @@ function streaks(activeDates: Set<string>, today: string) {
   return { currentStreak, bestStreak };
 }
 
-function mapVocabularyInput(
-  vocab: Omit<Vocabulary, 'id' | 'createdAt' | 'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor'> & Partial<Vocabulary>,
-  userId: string,
-): TablesInsert<'vocabularies'> {
+function mapVocabularyInput(vocab: VocabularyInput, userId: string): TablesInsert<'vocabularies'> {
   return {
     user_id: userId,
     word: vocab.word.trim(),
@@ -206,12 +241,20 @@ function mapVocabularyInput(
     phonetic: vocab.phonetic?.trim() || '',
     level: vocab.level?.trim() || DEFAULT_LEVEL,
     example: vocab.example?.trim() || '',
+    notes: vocab.notes?.trim() || '',
+    collocations: cleanTextList(vocab.collocations),
+    word_family: cleanTextList(vocab.wordFamily),
+    synonyms: cleanTextList(vocab.synonyms),
     folder_id: vocab.folderId || null,
     status: vocab.status || 'new',
     next_review_at: vocab.nextReviewAt || new Date().toISOString(),
     interval_days: vocab.intervalDays || 0,
     repetitions: vocab.repetitions || 0,
     ease_factor: vocab.easeFactor || 2.5,
+    lapses: vocab.lapses || 0,
+    lapse_interval_days: vocab.lapseIntervalDays || 0,
+    productive_successes: vocab.productiveSuccesses || 0,
+    suspended_at: vocab.suspendedAt || null,
     last_reviewed_at: vocab.lastReviewedAt || null,
   };
 }
@@ -255,14 +298,14 @@ export const StorageService = {
     return rows.map(mapVocabulary);
   },
 
-  async addVocabulary(vocab: Omit<Vocabulary, 'id' | 'createdAt' | 'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor'> & Partial<Vocabulary>): Promise<Vocabulary> {
+  async addVocabulary(vocab: VocabularyInput): Promise<Vocabulary> {
     const userId = await currentUserId();
     const { data, error } = await client().from('vocabularies').insert(mapVocabularyInput(vocab, userId)).select('*').single();
     if (error) throw error;
     return mapVocabulary(data as VocabularyRow);
   },
 
-  async bulkAddVocabularies(items: Array<Omit<Vocabulary, 'id' | 'createdAt' | 'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor'> & Partial<Vocabulary>>): Promise<Vocabulary[]> {
+  async bulkAddVocabularies(items: VocabularyInput[]): Promise<Vocabulary[]> {
     if (items.length === 0) return [];
     const userId = await currentUserId();
     const rows = items.map((item) => mapVocabularyInput(item, userId));
@@ -280,7 +323,7 @@ export const StorageService = {
 
   async createVocabularyImportBatch(
     fileName: string,
-    items: Array<Omit<Vocabulary, 'id' | 'createdAt' | 'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor'> & Partial<Vocabulary>>,
+    items: VocabularyInput[],
     createdFolders: PlannedImportFolder[] = [],
   ): Promise<VocabularyImportBatch> {
     const userId = await currentUserId();
@@ -320,6 +363,11 @@ export const StorageService = {
     if (updates.phonetic !== undefined) row.phonetic = updates.phonetic;
     if (updates.level !== undefined) row.level = updates.level;
     if (updates.example !== undefined) row.example = updates.example;
+    if (updates.notes !== undefined) row.notes = updates.notes.trim();
+    if (updates.collocations !== undefined) row.collocations = cleanTextList(updates.collocations);
+    if (updates.wordFamily !== undefined) row.word_family = cleanTextList(updates.wordFamily);
+    if (updates.synonyms !== undefined) row.synonyms = cleanTextList(updates.synonyms);
+    if (updates.suspendedAt !== undefined) row.suspended_at = updates.suspendedAt;
     if (updates.status !== undefined) row.status = updates.status;
     if (updates.nextReviewAt !== undefined) row.next_review_at = updates.nextReviewAt;
     if (updates.intervalDays !== undefined) row.interval_days = updates.intervalDays;
@@ -337,34 +385,43 @@ export const StorageService = {
     if (error) throw error;
   },
 
-  async recordReview(id: string, rating: Rating): Promise<Vocabulary> {
+  /** Rates a card outside a saved session; `cardMode` says which side was shown (e.g. 'typing'). */
+  async recordReview(id: string, rating: Rating, cardMode?: string | null): Promise<Vocabulary> {
     const { data, error } = await client().rpc('record_vocabulary_review', {
       p_vocabulary_id: id,
       p_rating: rating,
+      p_card_mode: cardMode ?? null,
     });
     if (error) throw error;
     return mapVocabulary(data as VocabularyRow);
   },
 
-  /** Flashcard-only lapses; quiz misses are tracked through mistake_logs instead. */
-  async getLapseCounts(vocabularyIds?: string[]): Promise<Map<string, number>> {
-    const counts = new Map<string, number>();
-    if (vocabularyIds && vocabularyIds.length === 0) return counts;
-    const userId = await currentUserId();
-    const lapses = (ids?: string[]) => fetchAll((from, to) => {
-      const query = client().from('review_logs').select('vocabulary_id').eq('user_id', userId).eq('rating', 'forgot').eq('source', 'study');
-      return (ids ? query.in('vocabulary_id', ids) : query).order('id').range(from, to);
-    });
-    // Filtering server-side keeps a session's lookup proportional to its size, not to the whole log;
-    // chunked so the id list never makes the request URL too long.
-    const groups = vocabularyIds
-      ? await Promise.all(chunk([...new Set(vocabularyIds)], 50).map((ids) => lapses(ids)))
-      : [await lapses()];
-    for (const row of groups.flat()) counts.set(row.vocabulary_id, (counts.get(row.vocabulary_id) || 0) + 1);
-    return counts;
+  /** Pauses a leech (or resumes it); paused cards are left out of study queues and due counts. */
+  async setVocabularySuspended(id: string, suspended: boolean): Promise<Vocabulary> {
+    const { data, error } = await client().rpc('set_vocabulary_suspended', { p_vocabulary_id: id, p_suspended: suspended });
+    if (error) throw error;
+    return mapVocabulary(data as VocabularyRow);
   },
 
-  /** Number of already-studied cards that are due for review right now. */
+  /** Recent lapses, the Good streak since the last one and open quiz mistakes, for words that have any. */
+  async getWeakWordStats(): Promise<Map<string, WeakWordStats>> {
+    const { data, error } = await client().rpc('weak_word_stats');
+    if (error) throw error;
+    return new Map((data || []).map((row) => [row.vocabulary_id, {
+      recentLapses: row.recent_lapses,
+      goodStreakSinceLapse: row.good_streak_since_lapse,
+      openMistakes: row.open_mistakes,
+    }]));
+  },
+
+  /** Recall rate of scheduled reviews by interval bucket, shortest first. */
+  async getRetentionSummary(): Promise<RetentionBucket[]> {
+    const { data, error } = await client().rpc('review_retention_summary');
+    if (error) throw error;
+    return (data || []).map((row) => ({ bucket: row.bucket as RetentionBucketName, reviews: row.reviews, remembered: row.remembered }));
+  },
+
+  /** Number of already-studied cards that are due for review right now; paused leeches are not. */
   async getDueCount(): Promise<number> {
     const userId = await currentUserId();
     const { count, error } = await client()
@@ -372,6 +429,7 @@ export const StorageService = {
       .select('id', { count: 'exact', head: true })
       .eq('user_id', userId)
       .neq('status', 'new')
+      .is('suspended_at', null)
       .lte('next_review_at', new Date().toISOString());
     if (error) throw error;
     return count || 0;
@@ -383,8 +441,9 @@ export const StorageService = {
     const midnight = new Date();
     midnight.setHours(0, 0, 0, 0);
     const since = midnight.toISOString();
+    // Same-session repeats (relearn steps) belong to the review that started them.
     const todayLogs = await fetchAll((from, to) =>
-      client().from('review_logs').select('vocabulary_id').eq('user_id', userId).gte('reviewed_at', since).order('id').range(from, to));
+      client().from('review_logs').select('vocabulary_id').eq('user_id', userId).eq('relearn', false).gte('reviewed_at', since).order('id').range(from, to));
     const todayIds = [...new Set(todayLogs.map((row) => row.vocabulary_id))];
     if (todayIds.length === 0) return { reviewsToday: 0, newToday: 0 };
 
@@ -392,7 +451,7 @@ export const StorageService = {
     const seenBefore = new Set<string>();
     await Promise.all(chunk(todayIds, 50).map(async (ids) => {
       const rows = await fetchAll((from, to) =>
-        client().from('review_logs').select('vocabulary_id').eq('user_id', userId).lt('reviewed_at', since).in('vocabulary_id', ids).order('id').range(from, to));
+        client().from('review_logs').select('vocabulary_id').eq('user_id', userId).eq('relearn', false).lt('reviewed_at', since).in('vocabulary_id', ids).order('id').range(from, to));
       for (const row of rows) seenBefore.add(row.vocabulary_id);
     }));
     return {
@@ -501,12 +560,13 @@ export const StorageService = {
     return mapStudySession(data);
   },
 
-  async recordStudySessionReview(sessionId: string, vocabularyId: string, rating: Rating, expectedIndex: number): Promise<StudySession> {
+  async recordStudySessionReview(sessionId: string, vocabularyId: string, rating: Rating, expectedIndex: number, cardMode?: string | null): Promise<StudySession> {
     const { data, error } = await client().rpc('record_study_session_review', {
       p_session_id: sessionId,
       p_expected_index: expectedIndex,
       p_vocabulary_id: vocabularyId,
       p_rating: rating,
+      p_card_mode: cardMode ?? null,
     });
     if (error) throw error;
     return mapStudySession(data);
@@ -559,7 +619,7 @@ export const StorageService = {
         user_answer: mistake.userAnswer,
         correct_answer: mistake.correctAnswer,
       })),
-      p_reviews: reviews.map((review) => ({ vocabulary_id: review.vocabularyId, rating: review.rating })),
+      p_reviews: reviews.map((review) => ({ vocabulary_id: review.vocabularyId, rating: review.rating, card_mode: review.cardMode ?? null })),
     });
     if (error) throw error;
     return mapQuizResult(data, result.folderIds || []);
@@ -596,7 +656,7 @@ export const StorageService = {
   async getUserStats(): Promise<UserStats> {
     const userId = await currentUserId();
     const [reviewRows, quizRows] = await Promise.all([
-      fetchAll((from, to) => client().from('review_logs').select('reviewed_at').eq('user_id', userId).order('id').range(from, to)),
+      fetchAll((from, to) => client().from('review_logs').select('reviewed_at').eq('user_id', userId).eq('relearn', false).order('id').range(from, to)),
       fetchAll((from, to) => client().from('quiz_results').select('created_at,total_questions').eq('user_id', userId).order('id').range(from, to)),
     ]);
     const reviews = { data: reviewRows };

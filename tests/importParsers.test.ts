@@ -5,6 +5,7 @@ import {
   parseImportFile,
   parsePastedText,
   splitFolderPath,
+  splitListCell,
 } from '@/lib/excelCsvParser';
 import { DEFAULT_LEVEL, normalizeLevel } from '@/lib/vocabDefaults';
 import type { Folder } from '@/types';
@@ -117,15 +118,46 @@ describe('parsePastedText', () => {
     expect(() => parsePastedText('\n\n', [])).toThrow(/at least one line/);
     expect(() => parsePastedText('mitigate\nemission', [])).toThrow(/separator/);
   });
+
+  it('reads the optional content columns as "; "-separated lists', () => {
+    const text = [
+      'Word\tVietnamese Meaning\tCollocations\tWord family\tSynonyms\tNotes',
+      'mitigate\tgiảm nhẹ\tmitigate the impact; mitigate risk;\tmitigation; mitigating\talleviate\tFrom my essay',
+      'emission\tkhí thải\t\t\t\t',
+    ].join('\n');
+    const { records } = parsePastedText(text, []);
+    expect(records[0]).toMatchObject({
+      word: 'mitigate',
+      collocations: ['mitigate the impact', 'mitigate risk'],
+      wordFamily: ['mitigation', 'mitigating'],
+      synonyms: ['alleviate'],
+      notes: 'From my essay',
+      status: 'valid',
+    });
+    expect(records[1]).toMatchObject({ word: 'emission', collocations: [], wordFamily: [], synonyms: [], notes: '' });
+  });
+
+  it('accepts Vietnamese headers for the content columns', () => {
+    const { records } = parsePastedText('Từ\tNghĩa\tKết hợp từ\tHọ từ\tTừ đồng nghĩa\tGhi chú\nrain\tmưa\theavy rain\trainy\tdrizzle\tnote', []);
+    expect(records[0]).toMatchObject({ collocations: ['heavy rain'], wordFamily: ['rainy'], synonyms: ['drizzle'], notes: 'note' });
+  });
+});
+
+describe('splitListCell', () => {
+  it('splits on semicolons and drops blanks', () => {
+    expect(splitListCell('a; b ;;c')).toEqual(['a', 'b', 'c']);
+    expect(splitListCell('')).toEqual([]);
+    expect(splitListCell(undefined)).toEqual([]);
+  });
 });
 
 describe('parseImportFile', () => {
   it('parses CSV without loading xlsx', async () => {
-    const csv = '﻿Word,Vietnamese Meaning,Level\nmitigate,"giảm nhẹ, làm dịu",band 7\n';
+    const csv = '﻿Word,Vietnamese Meaning,Level,Collocations,Notes\nmitigate,"giảm nhẹ, làm dịu",band 7,"mitigate the impact; mitigate risk",my note\n';
     const file = new File([csv], 'words.csv', { type: 'text/csv' });
     const { records, summary } = await parseImportFile(file, []);
     expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ word: 'mitigate', meaning: 'giảm nhẹ, làm dịu', level: 'Band 7.0', status: 'valid' });
+    expect(records[0]).toMatchObject({ word: 'mitigate', meaning: 'giảm nhẹ, làm dịu', level: 'Band 7.0', status: 'valid', collocations: ['mitigate the impact', 'mitigate risk'], notes: 'my note', synonyms: [] });
     expect(summary).toBeNull();
     expect(xlsxState.loaded).toBe(false);
   });

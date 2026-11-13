@@ -4,19 +4,21 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
 import { WeakWords } from '@/components/weak/WeakWords';
+import { VocabModal } from '@/components/library/VocabModal';
 import { StorageService } from '@/lib/storage';
 import { persistSetting } from '@/lib/settings';
 import { quizCountFor } from '@/lib/quizBuilder';
-import { Folder, MistakeLog, Vocabulary } from '@/types';
+import { Folder, MistakeLog, Vocabulary, WeakWordStats } from '@/types';
 
 export default function WeakWordsPage() {
   const router = useRouter();
   const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [mistakes, setMistakes] = useState<MistakeLog[]>([]);
-  const [lapses, setLapses] = useState<Map<string, number>>(new Map());
+  const [stats, setStats] = useState<Map<string, WeakWordStats>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [editingWord, setEditingWord] = useState<Vocabulary | null>(null);
 
   const load = useCallback(() => {
     setIsLoading(true);
@@ -25,13 +27,13 @@ export default function WeakWordsPage() {
       StorageService.getVocabularies(),
       StorageService.getFolders(),
       StorageService.getMistakeLogs(),
-      StorageService.getLapseCounts(),
+      StorageService.getWeakWordStats(),
     ])
-      .then(([words, nextFolders, logs, lapseCounts]) => {
+      .then(([words, nextFolders, logs, weakStats]) => {
         setVocabularies(words);
         setFolders(nextFolders);
         setMistakes(logs);
-        setLapses(lapseCounts);
+        setStats(weakStats);
       })
       .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load your weak words.'))
       .finally(() => setIsLoading(false));
@@ -43,15 +45,28 @@ export default function WeakWordsPage() {
 
   // Open the quiz screen with the weak-words source selected, keeping the learner's other quiz choices.
   const handlePracticeQuiz = (wordCount: number) => {
-    let applyToSchedule = false;
+    let format = 'mixed';
+    let applyToSchedule = true;
     try {
       const saved = JSON.parse(window.localStorage.getItem('vocabmaster.quizPrefs') || 'null');
       if (saved && typeof saved.applyToSchedule === 'boolean') applyToSchedule = saved.applyToSchedule;
+      if (saved && typeof saved.format === 'string') format = saved.format;
     } catch {
       // Unreadable preferences fall back to the default.
     }
-    persistSetting('vocabmaster.quizPrefs', JSON.stringify({ count: quizCountFor(wordCount), source: 'weak', format: 'mixed', applyToSchedule }));
-    router.push('/quiz');
+    persistSetting('vocabmaster.quizPrefs', JSON.stringify({ count: quizCountFor(wordCount), source: 'weak', format, applyToSchedule }));
+    router.push('/quiz?source=weak');
+  };
+
+  const handleSaveWord = async (updates: Partial<Vocabulary>) => {
+    if (!editingWord) return;
+    const saved = await StorageService.updateVocabulary(editingWord.id, updates);
+    if (saved) setVocabularies((current) => current.map((word) => (word.id === saved.id ? saved : word)));
+  };
+
+  const handleResumeWord = async (word: Vocabulary) => {
+    const resumed = await StorageService.setVocabularySuspended(word.id, false);
+    setVocabularies((current) => current.map((item) => (item.id === resumed.id ? resumed : item)));
   };
 
   return (
@@ -70,8 +85,24 @@ export default function WeakWordsPage() {
         {isLoading ? (
           <div className="mx-auto h-48 max-w-4xl animate-pulse rounded-2xl bg-slate-200" />
         ) : loadError ? null : (
-          <WeakWords vocabularies={vocabularies} folders={folders} mistakes={mistakes} lapses={lapses} onPracticeQuiz={handlePracticeQuiz} />
+          <WeakWords
+            vocabularies={vocabularies}
+            folders={folders}
+            mistakes={mistakes}
+            stats={stats}
+            onPracticeQuiz={handlePracticeQuiz}
+            onEditWord={setEditingWord}
+            onResumeWord={handleResumeWord}
+          />
         )}
+        {/* The same editor as the library, so a paused word can get a note or a sentence of the learner's own before it is resumed. */}
+        <VocabModal
+          isOpen={editingWord !== null}
+          onClose={() => setEditingWord(null)}
+          onSave={handleSaveWord}
+          folders={folders}
+          initialData={editingWord}
+        />
       </div>
     </Shell>
   );

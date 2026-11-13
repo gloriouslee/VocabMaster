@@ -167,25 +167,43 @@ export type Database = {
       }
       review_logs: {
         Row: {
+          card_mode: string | null
+          ease_before: number | null
+          elapsed_days: number | null
           id: string
+          interval_before: number | null
           rating: Database["public"]["Enums"]["review_rating"]
+          relearn: boolean
           reviewed_at: string
+          scheduled_interval: number | null
           source: string
           user_id: string
           vocabulary_id: string
         }
         Insert: {
+          card_mode?: string | null
+          ease_before?: number | null
+          elapsed_days?: number | null
           id?: string
+          interval_before?: number | null
           rating: Database["public"]["Enums"]["review_rating"]
+          relearn?: boolean
           reviewed_at?: string
+          scheduled_interval?: number | null
           source?: string
           user_id: string
           vocabulary_id: string
         }
         Update: {
+          card_mode?: string | null
+          ease_before?: number | null
+          elapsed_days?: number | null
           id?: string
+          interval_before?: number | null
           rating?: Database["public"]["Enums"]["review_rating"]
+          relearn?: boolean
           reviewed_at?: string
+          scheduled_interval?: number | null
           source?: string
           user_id?: string
           vocabulary_id?: string
@@ -314,35 +332,47 @@ export type Database = {
       collection_words: {
         Row: {
           collection_id: string
+          collocations: string[]
           example: string
           id: string
           level: string
           meaning: string
+          notes: string
           phonetic: string
           position: number
+          synonyms: string[]
           word: string
+          word_family: string[]
           word_type: Database["public"]["Enums"]["word_type"]
         }
         Insert: {
           collection_id: string
+          collocations?: string[]
           example?: string
           id?: string
           level?: string
           meaning: string
+          notes?: string
           phonetic?: string
           position: number
+          synonyms?: string[]
           word: string
+          word_family?: string[]
           word_type?: Database["public"]["Enums"]["word_type"]
         }
         Update: {
           collection_id?: string
+          collocations?: string[]
           example?: string
           id?: string
           level?: string
           meaning?: string
+          notes?: string
           phonetic?: string
           position?: number
+          synonyms?: string[]
           word?: string
+          word_family?: string[]
           word_type?: Database["public"]["Enums"]["word_type"]
         }
         Relationships: []
@@ -424,6 +454,7 @@ export type Database = {
       }
       vocabularies: {
         Row: {
+          collocations: string[]
           created_at: string
           ease_factor: number
           example: string
@@ -431,19 +462,27 @@ export type Database = {
           id: string
           import_batch_id: string | null
           interval_days: number
+          lapse_interval_days: number
+          lapses: number
           last_reviewed_at: string | null
           level: string
           meaning: string
           next_review_at: string
+          notes: string
           phonetic: string
+          productive_successes: number
           repetitions: number
           status: Database["public"]["Enums"]["vocab_status"]
+          suspended_at: string | null
+          synonyms: string[]
           updated_at: string
           user_id: string
           word: string
+          word_family: string[]
           word_type: Database["public"]["Enums"]["word_type"]
         }
         Insert: {
+          collocations?: string[]
           created_at?: string
           ease_factor?: number
           example?: string
@@ -451,19 +490,27 @@ export type Database = {
           id?: string
           import_batch_id?: string | null
           interval_days?: number
+          lapse_interval_days?: number
+          lapses?: number
           last_reviewed_at?: string | null
           level?: string
           meaning: string
           next_review_at?: string
+          notes?: string
           phonetic?: string
+          productive_successes?: number
           repetitions?: number
           status?: Database["public"]["Enums"]["vocab_status"]
+          suspended_at?: string | null
+          synonyms?: string[]
           updated_at?: string
           user_id: string
           word: string
+          word_family?: string[]
           word_type?: Database["public"]["Enums"]["word_type"]
         }
         Update: {
+          collocations?: string[]
           created_at?: string
           ease_factor?: number
           example?: string
@@ -471,16 +518,23 @@ export type Database = {
           id?: string
           import_batch_id?: string | null
           interval_days?: number
+          lapse_interval_days?: number
+          lapses?: number
           last_reviewed_at?: string | null
           level?: string
           meaning?: string
           next_review_at?: string
+          notes?: string
           phonetic?: string
+          productive_successes?: number
           repetitions?: number
           status?: Database["public"]["Enums"]["vocab_status"]
+          suspended_at?: string | null
+          synonyms?: string[]
           updated_at?: string
           user_id?: string
           word?: string
+          word_family?: string[]
           word_type?: Database["public"]["Enums"]["word_type"]
         }
         Relationships: [
@@ -613,6 +667,10 @@ export type Database = {
           phonetic: string
           level: string
           example: string
+          notes: string
+          collocations: string[]
+          word_family: string[]
+          synonyms: string[]
         }[]
       }
       list_my_subscriptions: {
@@ -667,35 +725,46 @@ export type Database = {
       }
       record_vocabulary_review: {
         Args: {
+          p_card_mode?: string | null
           p_rating: Database["public"]["Enums"]["review_rating"]
+          p_relearn?: boolean
           p_source?: string
           p_vocabulary_id: string
         }
-        Returns: {
-          created_at: string
-          ease_factor: number
-          example: string
-          folder_id: string | null
-          id: string
-          interval_days: number
-          last_reviewed_at: string | null
-          level: string
-          meaning: string
-          next_review_at: string
-          phonetic: string
-          repetitions: number
-          status: Database["public"]["Enums"]["vocab_status"]
-          updated_at: string
-          user_id: string
-          word: string
-          word_type: Database["public"]["Enums"]["word_type"]
-        }
+        Returns: Database["public"]["Tables"]["vocabularies"]["Row"]
         SetofOptions: {
           from: "*"
           to: "vocabularies"
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_vocabulary_suspended: {
+        Args: { p_suspended: boolean; p_vocabulary_id: string }
+        Returns: Database["public"]["Tables"]["vocabularies"]["Row"]
+        SetofOptions: {
+          from: "*"
+          to: "vocabularies"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      weak_word_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          vocabulary_id: string
+          recent_lapses: number
+          good_streak_since_lapse: number
+          open_mistakes: number
+        }[]
+      }
+      review_retention_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bucket: string
+          reviews: number
+          remembered: number
+        }[]
       }
       start_study_session: {
         Args: { p_vocabulary_ids: string[]; p_practice_only?: boolean }
@@ -709,6 +778,7 @@ export type Database = {
       }
       record_study_session_review: {
         Args: {
+          p_card_mode?: string | null
           p_expected_index?: number
           p_rating: Database["public"]["Enums"]["review_rating"]
           p_session_id: string

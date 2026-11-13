@@ -1,23 +1,27 @@
 'use client';
 
-import React, { useState, useEffect, useRef, Suspense, useCallback } from 'react';
+import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
 import { ScopeSelector, StudyOptions } from '@/components/study/ScopeSelector';
-import { FlashcardDeck } from '@/components/study/FlashcardDeck';
+import { FlashcardDeck, StudySummaryStats } from '@/components/study/FlashcardDeck';
 import { StorageService } from '@/lib/storage';
 import { Folder, Vocabulary } from '@/types';
 import { Rating } from '@/lib/spacedRepetition';
 import { buildStudyQueue } from '@/lib/studyQueue';
-import { DEFAULT_DAILY_PREFS, DailyPrefs, TimeBudget, TodayActivity, cardsForMinutes, loadDailyPrefs, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
-import { StudyMode } from '@/lib/cards';
+import { DEFAULT_DAILY_PREFS, DEFAULT_LEECH_THRESHOLD, DailyPrefs, TimeBudget, TodayActivity, cardsForMinutes, dueForecast, loadDailyPrefs, loadLeechThreshold, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
+import { CardMode, StudyMode } from '@/lib/cards';
+import { ExamGoal, examPhase, finalWeekPriority, finalWeekQueueOptions, loadExamGoal } from '@/lib/examGoal';
 import { getFolderScopeIds } from '@/lib/folderScope';
 import { SETTINGS_UPDATED_EVENT, persistSetting } from '@/lib/settings';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 
 const PREFS_KEY = 'vocabmaster.studyPrefs';
-const STUDY_MODES: StudyMode[] = ['mixed', 'classic', 'reverse', 'cloze', 'typing'];
+const STUDY_MODES: StudyMode[] = ['mixed', 'classic', 'reverse', 'cloze', 'collocationCloze', 'typing'];
+
+/** Paused (leech) cards stay out of every queue and count until the learner resumes them. */
+const isActive = (word: Vocabulary) => !word.suspendedAt;
 
 /** What the learner picked last time, so one tap from the dashboard can repeat it. */
 interface StudyPrefs {
@@ -43,11 +47,12 @@ function readStudyPrefs(): StudyPrefs {
   }
 }
 
-/** Reads ?start=1 (the dashboard's one-tap CTA) and reports it to the page. */
-function StartParamBridge({ onChange }: { onChange: (wanted: boolean) => void }) {
+/** Reads ?start=1 (the dashboard's one-tap CTA) and ?folder=<id> (the topic links) and reports them to the page. */
+function StartParamBridge({ onChange }: { onChange: (params: { start: boolean; folder: string | null }) => void }) {
   const params = useSearchParams();
-  const wanted = params.get('start') === '1';
-  useEffect(() => onChange(wanted), [wanted, onChange]);
+  const start = params.get('start') === '1';
+  const folder = params.get('folder');
+  useEffect(() => onChange({ start, folder }), [start, folder, onChange]);
   return null;
 }
 
@@ -61,18 +66,18 @@ export default function StudyPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isStarting, setIsStarting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [lapseCounts, setLapseCounts] = useState<Map<string, number>>(new Map());
   const [prefs, setPrefs] = useState<StudyPrefs>(DEFAULT_STUDY_PREFS);
   const [dailyPrefs, setDailyPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
+  const [leechThreshold, setLeechThreshold] = useState<number | null>(DEFAULT_LEECH_THRESHOLD);
   const [activity, setActivity] = useState<TodayActivity>({ reviewsToday: 0, newToday: 0 });
   const [prefsReady, setPrefsReady] = useState(false);
   const [practiceAhead, setPracticeAhead] = useState(false);
   const [showSpreadConfirm, setShowSpreadConfirm] = useState(false);
   const [spreadCount, setSpreadCount] = useState(0);
   const [autoStart, setAutoStart] = useState(false);
+  const [paramFolder, setParamFolder] = useState<string | null>(null);
+  const [examGoal, setExamGoal] = useState<ExamGoal | null>(null);
   const autoStartHandledRef = useRef(false);
-  // Each lookup is numbered so a slow reply for an earlier session never overwrites the current one.
-  const lapseRequestRef = useRef(0);
 
   useEffect(() => {
     const readPrefs = () => {
@@ -82,6 +87,8 @@ export default function StudyPage() {
         return JSON.stringify(next) === JSON.stringify(current) ? current : next;
       });
       setDailyPrefs(loadDailyPrefs());
+      setLeechThreshold(loadLeechThreshold());
+      setExamGoal(loadExamGoal());
     };
     readPrefs();
     setPrefsReady(true);
@@ -89,14 +96,6 @@ export default function StudyPage() {
     window.addEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
     return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
   }, []);
-
-  const loadLapseCounts = (ids: string[]) => {
-    const request = ++lapseRequestRef.current;
-    setLapseCounts(new Map());
-    return StorageService.getLapseCounts(ids)
-      .then((counts) => { if (request === lapseRequestRef.current) setLapseCounts(counts); })
-      .catch(() => undefined);
-  };
 
   useEffect(() => {
     void Promise.all([
@@ -131,12 +130,13 @@ export default function StudyPage() {
         const resumedQueue = hasRemovedWords ? remainingWords : sessionWords as Vocabulary[];
         setStudySession(resumedSession);
         setSessionQueue(resumedQueue);
-        // The first card shows right away; lapse badges fill in when the log lookup returns.
-        void loadLapseCounts(resumedQueue.map((word) => word.id));
       })
       .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load study data.'))
       .finally(() => setIsLoading(false));
   }, []);
+
+  // The exam's final week locks new words and puts weak cards first; the day before is a light review.
+  const finalWeek = finalWeekQueueOptions(examPhase(examGoal));
 
   const saveAndStart = (queue: Vocabulary[], practiceOnly: boolean) => {
     setIsStarting(true);
@@ -145,7 +145,6 @@ export default function StudyPage() {
       .then((session) => {
         setStudySession(session);
         setSessionQueue(queue);
-        void loadLapseCounts(ids);
       })
       .catch((error) => setMessage(error instanceof Error ? error.message : 'Unable to save study session.'))
       .finally(() => setIsStarting(false));
@@ -158,7 +157,7 @@ export default function StudyPage() {
     setPrefs(nextPrefs);
 
     const folderSet = options.folderIds ? new Set(options.folderIds) : null;
-    let pool = vocabularies.filter((word) => !folderSet || (word.folderId && folderSet.has(word.folderId)));
+    let pool = vocabularies.filter((word) => isActive(word) && (!folderSet || (word.folderId && folderSet.has(word.folderId))));
     if (pool.length === 0) {
       setMessage('No vocabulary words found in the selected topics.');
       return;
@@ -173,21 +172,43 @@ export default function StudyPage() {
     }
     const { queue } = buildStudyQueue(
       pool,
-      remainingNewToday(dailyPrefs, activity),
+      // The final week before the exam starts no new words.
+      finalWeek.lockNewWords ? 0 : remainingNewToday(dailyPrefs, activity),
       options.includeNotDue ? 0 : dailyPrefs.maxReviews,
     );
     if (queue.length === 0) {
-      setMessage("You have reached today's new-word limit and nothing else is due. Raise the limit or turn on practice ahead.");
+      setMessage(finalWeek.lockNewWords
+        ? 'Nothing is due, and new words are paused until your exam. Turn on practice ahead to review other words.'
+        : "You have reached today's new-word limit and nothing else is due. Raise the limit or turn on practice ahead.");
       return;
     }
+    let ordered = queue;
+    if (finalWeek.prioritiseWeakAndRecent) {
+      // Stable sort: equal priorities keep the risk order from buildStudyQueue; word.lapses is the column, so no log lookup is needed.
+      ordered = queue
+        .map((word, index) => ({ word, index, priority: finalWeekPriority(word, word.lapses) }))
+        .sort((a, b) => b.priority - a.priority || a.index - b.index)
+        .map((entry) => entry.word);
+    }
+    // The day before the exam is a light review only.
+    if (finalWeek.maxCards !== null) ordered = ordered.slice(0, finalWeek.maxCards);
     // The queue is already ordered by risk, so trimming it to the time budget keeps the cards that matter most.
-    const budgeted = options.minutes === null ? queue : queue.slice(0, cardsForMinutes(options.minutes));
+    const budgeted = options.minutes === null ? ordered : ordered.slice(0, cardsForMinutes(options.minutes));
     saveAndStart(budgeted, options.includeNotDue);
   };
   const startRef = useRef(handleStartStudy);
   startRef.current = handleStartStudy;
 
-  const handleAutoStartParam = useCallback((wanted: boolean) => setAutoStart(wanted), []);
+  const handleAutoStartParam = useCallback(({ start, folder }: { start: boolean; folder: string | null }) => {
+    setAutoStart(start);
+    if (folder) setParamFolder(folder);
+  }, []);
+
+  // A topic link (?folder=) preselects that folder; otherwise the form opens on the saved scope.
+  const initialFolderIds = useMemo(
+    () => (paramFolder && folders.some((folder) => folder.id === paramFolder) ? [paramFolder] : prefs.folderIds),
+    [paramFolder, folders, prefs.folderIds],
+  );
 
   // One tap from the dashboard: once the library is in, repeat the last scope without showing the form.
   useEffect(() => {
@@ -197,7 +218,7 @@ export default function StudyPage() {
     router.replace('/study');
     if (sessionQueue || studySession || loadError) return;
     const known = new Set(folders.map((folder) => folder.id));
-    const selected = prefs.folderIds.filter((id) => known.has(id));
+    const selected = (paramFolder ? [paramFolder] : prefs.folderIds).filter((id) => known.has(id));
     const scope = new Set<string>();
     for (const id of selected) getFolderScopeIds(folders, id).forEach((scopeId) => scope.add(scopeId));
     startRef.current({
@@ -207,32 +228,32 @@ export default function StudyPage() {
       mode: prefs.mode,
       minutes: prefs.minutes,
     });
-  }, [autoStart, isLoading, prefsReady, sessionQueue, studySession, loadError, folders, prefs, router]);
+  }, [autoStart, isLoading, prefsReady, sessionQueue, studySession, loadError, folders, prefs, paramFolder, router]);
 
   const handleChangePrefs = (next: DailyPrefs) => {
     setDailyPrefs(next);
     saveDailyPrefs(next);
   };
 
-  const handleSpreadBacklog = async () => {
+  /** Overdue reviews beyond today's cap, most overdue first; paused cards are not part of the backlog. */
+  const backlogToSpread = () => {
     const now = Date.now();
     const overdue = vocabularies
-      .filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now)
+      .filter((word) => isActive(word) && word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now)
       .sort((a, b) => new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime());
     const keep = dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50;
-    const toSpread = overdue.slice(keep);
+    return overdue.slice(keep);
+  };
+
+  const handleSpreadBacklog = async () => {
+    const toSpread = backlogToSpread();
     if (toSpread.length === 0) return;
     setSpreadCount(toSpread.length);
     setShowSpreadConfirm(true);
   };
 
   const confirmSpreadBacklog = async () => {
-    const now = Date.now();
-    const overdue = vocabularies
-      .filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now)
-      .sort((a, b) => new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime());
-    const keep = dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50;
-    const toSpread = overdue.slice(keep);
+    const toSpread = backlogToSpread();
     setShowSpreadConfirm(false);
     if (toSpread.length === 0) return;
     setIsStarting(true);
@@ -247,11 +268,25 @@ export default function StudyPage() {
     }
   };
 
-  const handleRecordRating = async (vocabId: string, rating: Rating, expectedIndex: number) => {
+  const handleRecordRating = async (vocabId: string, rating: Rating, expectedIndex: number, cardMode: CardMode) => {
     if (!studySession) throw new Error('Your saved study session is unavailable. Please reload the page.');
-    const updatedSession = await StorageService.recordStudySessionReview(studySession.id, vocabId, rating, expectedIndex);
+    // The card side goes along so productive answers count towards mastery and the review log says what was shown.
+    const updatedSession = await StorageService.recordStudySessionReview(studySession.id, vocabId, rating, expectedIndex, cardMode);
     setStudySession(updatedSession);
     return updatedSession;
+  };
+
+  /** Patches one word in the local library so "Study more" and the summary see the change without a refetch. */
+  const patchVocabulary = (updated: Vocabulary | null) => {
+    if (updated) setVocabularies((words) => words.map((word) => (word.id === updated.id ? updated : word)));
+  };
+
+  const handleSaveNote = async (vocabId: string, notes: string) => {
+    patchVocabulary(await StorageService.updateVocabulary(vocabId, { notes }));
+  };
+
+  const handleSuspendWord = async (vocabId: string, suspended: boolean) => {
+    patchVocabulary(await StorageService.setVocabularySuspended(vocabId, suspended));
   };
 
   const handleFinishSession = async (destination: 'dashboard' | 'more') => {
@@ -277,6 +312,16 @@ export default function StudyPage() {
 
   const handlePauseSession = () => router.push('/');
 
+  /** Read after the deck's last rating is saved, so the streak and tomorrow's pile include this session. */
+  const handleLoadSummary = async (): Promise<StudySummaryStats> => {
+    const [stats, words] = await Promise.all([StorageService.getUserStats(), StorageService.getVocabularies()]);
+    // The refreshed statuses also serve "Study more" without another fetch.
+    setVocabularies(words);
+    // Everything due by the end of tomorrow: today's leftovers plus the cards this session scheduled.
+    const dueTomorrow = dueForecast(words, 1).reduce((sum, day) => sum + day.count, 0);
+    return { currentStreak: stats.currentStreak, dueTomorrow };
+  };
+
   const inSession = Boolean(sessionQueue && studySession);
 
   return (
@@ -296,13 +341,17 @@ export default function StudyPage() {
         </div>
 
         {!sessionQueue || !studySession ? (
+          <>
+          {finalWeek.note && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">{finalWeek.note}</p>}
           <ScopeSelector
+            // Remounts the form when a topic link's folder lands after mount.
+            key={paramFolder ?? 'saved'}
             folders={folders}
             vocabularies={vocabularies}
             isLoading={isLoading || isStarting}
             message={message}
             initialMode={prefs.mode}
-            initialFolderIds={prefs.folderIds}
+            initialFolderIds={initialFolderIds}
             initialMinutes={prefs.minutes}
             dailyPrefs={dailyPrefs}
             activity={activity}
@@ -311,15 +360,21 @@ export default function StudyPage() {
             initialPracticeAhead={practiceAhead}
             onStartStudy={handleStartStudy}
           />
+          </>
         ) : (
           <FlashcardDeck
             vocabularies={sessionQueue}
             session={studySession}
             mode={prefs.mode}
-            lapseCounts={lapseCounts}
+            reviewsToday={activity.reviewsToday}
+            dailyGoal={dailyPrefs.dailyGoal}
+            leechThreshold={leechThreshold}
             onRecordRating={handleRecordRating}
             onFinishSession={handleFinishSession}
             onPauseSession={handlePauseSession}
+            onLoadSummary={handleLoadSummary}
+            onSaveNote={handleSaveNote}
+            onSuspendWord={handleSuspendWord}
           />
         )}
         {showSpreadConfirm && <ConfirmDialog title="Spread overdue cards?" message={`Keep the ${dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50} most overdue cards for today and distribute ${spreadCount} others over the next 7 days?`} confirmLabel="Spread backlog" busy={isStarting} onConfirm={() => void confirmSpreadBacklog()} onCancel={() => setShowSpreadConfirm(false)} />}

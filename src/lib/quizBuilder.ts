@@ -1,9 +1,11 @@
-import { Vocabulary } from '@/types';
+import { Vocabulary, WeakWordStats } from '@/types';
+import type { QuizReviewOutcome } from './storage';
 import { shuffle } from './shuffle';
 import { maskExample } from './cards';
 import { looseKey, normalizeWord } from './normalizeWord';
+import { canSpeak } from './speech';
 
-export type QuizQuestionType = 'mcq' | 'reverse' | 'cloze' | 'typing' | 'listening';
+export type QuizQuestionType = 'mcq' | 'reverse' | 'cloze' | 'typing' | 'listening' | 'dictation' | 'clozeTyping';
 export type QuizFormat = 'mixed' | QuizQuestionType;
 export type QuizSource = 'random' | 'weak' | 'due' | 'mastered';
 
@@ -12,12 +14,28 @@ export interface QuizQuestion {
   type: QuizQuestionType;
   prompt: string;
   subPrompt?: string;
-  /** Text read aloud for listening questions. */
+  /** Text read aloud for listening and dictation questions. */
   audioText?: string;
+  /** Extra help shown only after the learner asks for it ("Show hint"). */
+  hint?: string;
   correctAnswer: string;
-  /** Empty for typing questions. */
+  /** Empty for typed questions. */
   options: string[];
   vocab: Vocabulary;
+}
+
+/** Question types answered by typing instead of choosing an option. */
+const TYPED_TYPES: ReadonlySet<QuizQuestionType> = new Set(['typing', 'dictation', 'clozeTyping']);
+/** Question types that only work when the device can read the word aloud. */
+const SPEECH_TYPES: ReadonlySet<QuizQuestionType> = new Set(['listening', 'dictation']);
+
+export function isTypedType(type: QuizQuestionType): boolean {
+  return TYPED_TYPES.has(type);
+}
+
+/** True for formats that need text-to-speech (see canSpeak in speech.ts). */
+export function needsSpeech(format: QuizFormat): boolean {
+  return format !== 'mixed' && SPEECH_TYPES.has(format);
 }
 
 export interface QuizAnswer {
@@ -33,13 +51,15 @@ export const FORMAT_LABELS: Record<QuizFormat, string> = {
   cloze: 'Fill in the blank',
   typing: 'Type the word',
   listening: 'Listening (hear it, pick the spelling)',
+  dictation: 'Dictation (hear it, type it)',
+  clozeTyping: 'Fill in the blank, typed',
 };
 
 export const SOURCE_LABELS: Record<QuizSource, string> = {
   random: 'Random words',
   weak: 'My weak words',
   due: 'Words due for review',
-  mastered: 'Check long-term review words',
+  mastered: 'Check mastered words',
 };
 
 /** Question-count choices offered in the quiz setup (0 = every matching word). */
@@ -56,18 +76,23 @@ export const TYPE_LABELS: Record<QuizQuestionType, string> = {
   cloze: 'Fill in the blank',
   typing: 'Type the word',
   listening: 'Listening',
+  dictation: 'Dictation',
+  clozeTyping: 'Typed blank',
 };
 
-export interface WeaknessInfo {
-  /** Times each word was rated "forgot" in flashcards. */
-  lapses: Map<string, number>;
-  /** Unresolved mistakes per word from earlier quizzes. */
-  mistakes: Map<string, number>;
-}
+/**
+ * Per-word weakness signals from `StorageService.getWeakWordStats()`: only words with a
+ * lapse in the last 60 days or an open quiz mistake have an entry.
+ */
+export type WeaknessInfo = ReadonlyMap<string, WeakWordStats>;
 
-// Mixed mode climbs this ladder as a word matures: recognise it, then produce it with help, then recall it unaided.
+export const NO_WEAKNESS_INFO: WeaknessInfo = new Map();
+
+// Mixed mode climbs this ladder as a word matures: recognise it, then produce it with help
+// (dictation gives the sound and asks for the spelling), then recall it unaided.
 const RECOGNITION_TYPES: QuizQuestionType[] = ['mcq', 'listening'];
-const PRODUCTION_TYPES: QuizQuestionType[] = ['reverse', 'cloze'];
+const PRODUCTION_TYPES: QuizQuestionType[] = ['reverse', 'cloze', 'dictation'];
+const RECALL_TYPES: QuizQuestionType[] = ['typing', 'clozeTyping'];
 
 export type RecallStage = 'recognise' | 'produce' | 'recall';
 
@@ -83,14 +108,14 @@ export function recallStage(vocab: Vocabulary): RecallStage {
  * "café", "giam nhe" for "giảm nhẹ"); choice questions must match the option exactly.
  */
 export function isAnswerCorrect(question: QuizQuestion, selected: string): boolean {
-  return question.type === 'typing'
+  return isTypedType(question.type)
     ? looseKey(selected) === looseKey(question.correctAnswer)
     : selected === question.correctAnswer;
 }
 
 /** One insertion, deletion, or substitution away after loose normalization. */
 export function isNearSpelling(question: QuizQuestion, selected: string): boolean {
-  if (question.type !== 'typing') return false;
+  if (!isTypedType(question.type)) return false;
   const first = looseKey(selected);
   const second = looseKey(question.correctAnswer);
   if (first === second || first.length < 4 || second.length < 4 || /\s/.test(first) || /\s/.test(second) || Math.abs(first.length - second.length) > 1) return false;
@@ -109,6 +134,8 @@ export function isNearSpelling(question: QuizQuestion, selected: string): boolea
   return edits === 1;
 }
 
+const isDue = (vocab: Vocabulary, now: number) => vocab.status !== 'new' && new Date(vocab.nextReviewAt).getTime() <= now;
+
 export function dedupeWords(words: Vocabulary[]): Vocabulary[] {
   const seen = new Set<string>();
   return words.filter((word) => {
@@ -119,14 +146,39 @@ export function dedupeWords(words: Vocabulary[]): Vocabulary[] {
   });
 }
 
-/** Higher means the learner struggles more with this word. */
+/** Lapses still held against a word: each Good since the last lapse forgives one. */
+export function effectiveLapses(stats: WeakWordStats | undefined): number {
+  if (!stats) return 0;
+  return Math.max(0, stats.recentLapses - stats.goodStreakSinceLapse);
+}
+
+/**
+ * Higher means the learner struggles more with this word. Only lapses from the last
+ * 60 days count, and a run of Good answers since the last lapse cancels them one by
+ * one, so an old slip does not keep a word on the list. Being overdue only adds to a
+ * word that has slipped at least once; on its own it is a scheduling matter, not weakness.
+ */
 export function weaknessScore(word: Vocabulary, info: WeaknessInfo, now = Date.now()): number {
-  // Flashcard lapses stop counting once the word is well learned again.
-  const lapses = word.status === 'mastered' ? 0 : info.lapses.get(word.id) || 0;
-  const mistakes = info.mistakes.get(word.id) || 0;
+  const stats = info.get(word.id);
+  const lapses = effectiveLapses(stats);
+  const mistakes = stats?.openMistakes || 0;
   const easePenalty = Math.max(0, 2.5 - (word.easeFactor || 2.5));
-  const overdue = word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now ? 0.5 : 0;
+  const slipped = lapses > 0 || mistakes > 0;
+  const overdue = slipped && word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now ? 0.5 : 0;
   return lapses * 2 + mistakes * 3 + easePenalty * 2 + overdue;
+}
+
+/** Score above which a word counts as weak (see `selectTargets` and the Weak Words page). */
+export const WEAK_THRESHOLD = 0.5;
+
+/** Weak-word criteria for a quiz; a paused (leech) word is out of the weak list until it is resumed. */
+export function isWeakForQuiz(word: Vocabulary, info: WeaknessInfo, now = Date.now()): boolean {
+  return !word.suspendedAt && weaknessScore(word, info, now) > WEAK_THRESHOLD;
+}
+
+/** Due for a quiz: scheduled, overdue and not paused, the same rule the study side uses. */
+export function isDueForQuiz(word: Vocabulary, now = Date.now()): boolean {
+  return !word.suspendedAt && isDue(word, now);
 }
 
 export function selectTargets(pool: Vocabulary[], source: QuizSource, count: number, info: WeaknessInfo): Vocabulary[] {
@@ -135,14 +187,13 @@ export function selectTargets(pool: Vocabulary[], source: QuizSource, count: num
   let ordered: Vocabulary[];
   switch (source) {
     case 'weak': {
-      const scored = shuffled.map((word) => ({ word, score: weaknessScore(word, info, now) }));
-      const weak = scored.filter((item) => item.score > 0.5).sort((a, b) => b.score - a.score).map((item) => item.word);
-      ordered = weak;
+      const scored = shuffled.filter((word) => isWeakForQuiz(word, info, now)).map((word) => ({ word, score: weaknessScore(word, info, now) }));
+      ordered = scored.sort((a, b) => b.score - a.score).map((item) => item.word);
       break;
     }
     case 'due':
       ordered = shuffled
-        .filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now)
+        .filter((word) => isDueForQuiz(word, now))
         .sort((a, b) => new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime());
       break;
     case 'mastered':
@@ -248,19 +299,28 @@ export function pickDistractors(
   return [...candidates.values()].sort((a, b) => b.score - a.score).slice(0, count).map((item) => item.text);
 }
 
+export interface TypeForOptions {
+  /** False when the device cannot read words aloud: listening and dictation are swapped for silent types. */
+  speech?: boolean;
+}
+
 /**
- * Question type for a word. Mixed mode follows the word's recall stage; `slot` alternates
- * between the two types of a stage so a quiz does not repeat one format back to back.
+ * Question type for a word. Mixed mode follows the word's recall stage; `slot` rotates
+ * through the types of a stage so a quiz does not repeat one format back to back.
+ * A cloze without a usable example falls back to its choice/typed counterpart.
  */
-export function typeFor(vocab: Vocabulary, format: QuizFormat, slot = 0): QuizQuestionType {
-  const type = format === 'mixed' ? mixedTypeFor(vocab, slot) : format;
-  return type === 'cloze' && !maskExample(vocab) ? 'reverse' : type;
+export function typeFor(vocab: Vocabulary, format: QuizFormat, slot = 0, { speech = true }: TypeForOptions = {}): QuizQuestionType {
+  let type = format === 'mixed' ? mixedTypeFor(vocab, slot) : format;
+  if (!speech && type === 'listening') type = 'mcq';
+  if (!speech && type === 'dictation') type = 'typing';
+  if (type === 'cloze' && !maskExample(vocab)) return 'reverse';
+  if (type === 'clozeTyping' && !maskExample(vocab)) return 'typing';
+  return type;
 }
 
 function mixedTypeFor(vocab: Vocabulary, slot: number): QuizQuestionType {
   const stage = recallStage(vocab);
-  if (stage === 'recall') return 'typing';
-  const ladder = stage === 'produce' ? PRODUCTION_TYPES : RECOGNITION_TYPES;
+  const ladder = stage === 'recall' ? RECALL_TYPES : stage === 'produce' ? PRODUCTION_TYPES : RECOGNITION_TYPES;
   return ladder[slot % ladder.length];
 }
 
@@ -272,6 +332,9 @@ export function harderType(type: QuizQuestionType, vocab: Vocabulary): QuizQuest
       return 'reverse';
     case 'reverse':
       return maskExample(vocab) ? 'cloze' : 'typing';
+    case 'cloze':
+      // Same sentence, but now the word has to be produced rather than picked out.
+      return 'clozeTyping';
     default:
       return 'typing';
   }
@@ -301,18 +364,37 @@ export function buildQuestion(vocab: Vocabulary, type: QuizQuestionType, pool: V
         id, type, prompt: 'Listen and choose the word you hear', audioText: vocab.word, correctAnswer: vocab.word, vocab,
         options: shuffle([vocab.word, ...pickDistractors(vocab, pool, 'word', 3, { bySound: true })]),
       };
+    case 'dictation':
+      // The meaning is only a hint: the learner should spell what they hear, not translate.
+      return { id, type, prompt: 'Listen and type the word you hear', audioText: vocab.word, hint: vocab.meaning, correctAnswer: vocab.word, options: [], vocab };
+    case 'clozeTyping':
+      return {
+        id, type, prompt: maskExample(vocab) || vocab.meaning, subPrompt: vocab.meaning, hint: vocab.phonetic || undefined,
+        correctAnswer: vocab.word, options: [], vocab,
+      };
   }
 }
 
 export function buildQuiz(
   scope: Vocabulary[],
-  options: { count: number; source: QuizSource; format: QuizFormat },
+  options: {
+    count: number;
+    source: QuizSource;
+    format: QuizFormat;
+    /** Whether the device can read words aloud; checked on the spot when not given. */
+    speech?: boolean;
+    /** Quiz exactly these words (by id); the rest of the scope still supplies wrong options. */
+    onlyIds?: ReadonlySet<string>;
+  },
   info: WeaknessInfo,
 ): QuizQuestion[] {
   const pool = dedupeWords(scope);
-  const targets = selectTargets(pool, options.source, options.count, info);
+  const only = options.onlyIds;
+  const candidates = only ? pool.filter((word) => only.has(word.id)) : pool;
+  const targets = selectTargets(candidates, options.source, options.count, info);
   const offset = Math.floor(Math.random() * 2);
-  return targets.map((vocab, index) => buildQuestion(vocab, typeFor(vocab, options.format, index + offset), pool, `q-${index}`));
+  const speech = options.speech ?? canSpeak();
+  return targets.map((vocab, index) => buildQuestion(vocab, typeFor(vocab, options.format, index + offset, { speech }), pool, `q-${index}`));
 }
 
 /** Rebuilds every missed question one rung harder, with distractors drawn afresh from `pool`. */
@@ -322,19 +404,55 @@ export function buildRetryQuestions(answers: QuizAnswer[], pool: Vocabulary[]): 
     .map((answer, index) => buildQuestion(answer.question.vocab, harderType(answer.question.type, answer.question.vocab), pool, `retry-${index}`));
 }
 
-/** Minimum scope size: choice questions need three wrong options, typing does not. */
+/** Minimum scope size: choice questions need three wrong options, typed ones do not. */
 export function minimumWords(format: QuizFormat): number {
-  return format === 'typing' ? 1 : 4;
+  return format !== 'mixed' && isTypedType(format) ? 1 : 4;
 }
 
-/** Recognition choices cannot demonstrate unaided recall; failures still flag a lapse. */
-export function quizReviewOutcomes(answers: QuizAnswer[]): { vocabularyId: string; rating: 'good' | 'forgot' }[] {
-  const outcomes = new Map<string, { vocabularyId: string; rating: 'good' | 'forgot' }>();
+export type { QuizReviewOutcome };
+
+type QuizRating = QuizReviewOutcome['rating'];
+
+/** Question types that only play the word aloud: a miss says more about the ear than the memory. */
+const AUDIO_TYPES: ReadonlySet<QuizQuestionType> = new Set(['listening', 'dictation']);
+
+/** Most conservative first, matching `record_quiz_attempt` when a word was asked more than once. */
+const RATING_SEVERITY: readonly QuizRating[] = ['forgot', 'hard', 'recheck', 'good'];
+
+/**
+ * What one quiz answer means for the word's schedule, or null when it should leave it alone.
+ *
+ * - A correct typed answer (typing, dictation, typed blank) proves recall: Good.
+ * - A correct choice does not, but on a due word it still counts as a Hard pass so the
+ *   due pile shrinks; on anything else it changes nothing.
+ * - A wrong listening or dictation answer is logged as a mistake only.
+ * - A near-miss spelling is Hard: the word was there, the letters were not.
+ * - A wrong answer on a word that is not due yet is a Recheck (back tomorrow, interval
+ *   and ease untouched); on a new or due word it is a lapse (Forgot).
+ */
+export function quizReviewOutcome(answer: QuizAnswer, now = Date.now()): QuizReviewOutcome | null {
+  const { question, isCorrect, selectedAnswer } = answer;
+  const vocab = question.vocab;
+  const outcome = (rating: QuizRating): QuizReviewOutcome => ({ vocabularyId: vocab.id, rating, cardMode: question.type });
+  if (isCorrect) {
+    if (isTypedType(question.type)) return outcome('good');
+    return isDue(vocab, now) ? outcome('hard') : null;
+  }
+  if (AUDIO_TYPES.has(question.type)) return null;
+  if (isNearSpelling(question, selectedAnswer)) return outcome('hard');
+  if (vocab.status !== 'new' && !isDue(vocab, now)) return outcome('recheck');
+  return outcome('forgot');
+}
+
+/** One outcome per word for `StorageService.saveQuizResult`; a word asked twice keeps its most conservative result. */
+export function quizReviewOutcomes(answers: QuizAnswer[], now = Date.now()): QuizReviewOutcome[] {
+  const outcomes = new Map<string, QuizReviewOutcome>();
   for (const answer of answers) {
-    if (answer.isCorrect && answer.question.type !== 'typing') continue;
-    const vocabularyId = answer.question.vocab.id;
-    if (outcomes.get(vocabularyId)?.rating === 'forgot') continue;
-    outcomes.set(vocabularyId, { vocabularyId, rating: answer.isCorrect ? 'good' : 'forgot' });
+    const next = quizReviewOutcome(answer, now);
+    if (!next) continue;
+    const current = outcomes.get(next.vocabularyId);
+    if (current && RATING_SEVERITY.indexOf(current.rating) <= RATING_SEVERITY.indexOf(next.rating)) continue;
+    outcomes.set(next.vocabularyId, next);
   }
   return [...outcomes.values()];
 }

@@ -61,6 +61,10 @@ export default function ImportPage() {
         phonetic: record.phonetic,
         level: record.level || DEFAULT_LEVEL,
         example: record.example,
+        collocations: record.collocations,
+        wordFamily: record.wordFamily,
+        synonyms: record.synonyms,
+        notes: record.notes,
         folderId: assignedFolderId,
       });
     }

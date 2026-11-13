@@ -13,6 +13,7 @@ export const SETTING_KEYS = [
   'vocabmaster.chineseWritingEnabled',
   'vocabmaster.examGoal',
   'vocabmaster.autoSpeak',
+  'vocabmaster.leechThreshold',
 ] as const;
 
 const UPDATED_AT_KEY = 'vocabmaster.settingsUpdatedAt';
