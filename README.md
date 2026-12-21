@@ -36,6 +36,10 @@ and other word fields remain visible when shared. The updated client requires
 in the database. Until it is installed the client falls back to reading history
 in pages, which may be slower for long-running accounts.
 
+`20261220000300_study_sessions.sql` stores why a card repeats in a session and
+adds transactional rescheduling. Repeats saved before the upgrade retain their
+previous behaviour. Spreading a backlog requires the new function.
+
 ## Authentication and data
 
 The sign-in page uses Supabase Auth (email/password and Google OAuth). Vocabulary,

@@ -135,7 +135,11 @@ export function FlashcardDeck({
   onSaveNote,
   onSuspendWord,
 }: FlashcardDeckProps) {
-  const [items, setItems] = useState<DeckItem[]>(() => vocabularies.map((vocab, position) => ({ vocab, relearn: session.relearnFlags[position] || false })));
+  const [items, setItems] = useState<DeckItem[]>(() => vocabularies.map((vocab, position) => ({
+    vocab,
+    relearn: session.relearnFlags[position] || false,
+    learningStep: session.learningFlags?.[position] ?? false,
+  })));
   const [index, setIndex] = useState(session.currentIndex);
   const [stats, setStats] = useState<RatingCounts>(session.ratingCounts);
   const [showAnswer, setShowAnswer] = useState(false);

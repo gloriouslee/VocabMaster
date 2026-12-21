@@ -9,7 +9,7 @@ import { StorageService } from '@/lib/storage';
 import { Folder, Vocabulary } from '@/types';
 import { Rating } from '@/lib/spacedRepetition';
 import { buildStudyQueue } from '@/lib/studyQueue';
-import { DEFAULT_DAILY_PREFS, DEFAULT_LEECH_THRESHOLD, DailyPrefs, TimeBudget, TodayActivity, cardsForMinutes, dueForecast, loadDailyPrefs, loadLeechThreshold, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
+import { DEFAULT_DAILY_PREFS, DEFAULT_LEECH_THRESHOLD, DailyPrefs, TimeBudget, TodayActivity, ReviewChange, spreadPlan, cardsForMinutes, dueForecast, loadDailyPrefs, loadLeechThreshold, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
 import { CardMode, StudyMode } from '@/lib/cards';
 import { ExamGoal, examPhase, finalWeekPriority, finalWeekQueueOptions, loadExamGoal } from '@/lib/examGoal';
 import { getFolderScopeIds } from '@/lib/folderScope';
@@ -72,8 +72,8 @@ export default function StudyPage() {
   const [activity, setActivity] = useState<TodayActivity>({ reviewsToday: 0, newToday: 0 });
   const [prefsReady, setPrefsReady] = useState(false);
   const [practiceAhead, setPracticeAhead] = useState(false);
-  const [showSpreadConfirm, setShowSpreadConfirm] = useState(false);
-  const [spreadCount, setSpreadCount] = useState(0);
+  const [spread, setSpread] = useState<ReturnType<typeof spreadPlan> | null>(null);
+  const [undoSpread, setUndoSpread] = useState<ReviewChange[] | null>(null);
   const [autoStart, setAutoStart] = useState(false);
   const [paramFolder, setParamFolder] = useState<string | null>(null);
   const [examGoal, setExamGoal] = useState<ExamGoal | null>(null);
@@ -122,9 +122,11 @@ export default function StudyPage() {
         }
 
         const hasRemovedWords = sessionWords.some((word) => !word);
+        const remainingFlags = (flags: boolean[]) => flags.slice(savedSession.currentIndex)
+          .filter((_, index) => Boolean(sessionWords[savedSession.currentIndex + index]));
         const resumedSession = hasRemovedWords
           ? await StorageService.resumeStudySession(savedSession.id, remainingWords.map((word) => word.id),
-              savedSession.relearnFlags.slice(savedSession.currentIndex).filter((_, index) => Boolean(sessionWords[savedSession.currentIndex + index])))
+              remainingFlags(savedSession.relearnFlags), savedSession.learningFlags && remainingFlags(savedSession.learningFlags))
           : savedSession;
 
         const resumedQueue = hasRemovedWords ? remainingWords : sessionWords as Vocabulary[];
@@ -246,21 +248,20 @@ export default function StudyPage() {
     return buildStudyQueue(overdue, 0, 0, now).queue.slice(keep);
   };
 
-  const handleSpreadBacklog = async () => {
-    const toSpread = backlogToSpread();
-    if (toSpread.length === 0) return;
-    setSpreadCount(toSpread.length);
-    setShowSpreadConfirm(true);
+  const handleSpreadBacklog = () => {
+    const plan = spreadPlan(backlogToSpread());
+    if (plan.changes.length) setSpread(plan);
   };
 
-  const confirmSpreadBacklog = async () => {
-    const toSpread = backlogToSpread();
-    setShowSpreadConfirm(false);
-    if (toSpread.length === 0) return;
+  const applySpread = async (changes: ReviewChange[], undo = false) => {
+    setSpread(null);
     setIsStarting(true);
     try {
-      await StorageService.spreadOverdue(toSpread.map((word) => word.id), 7);
-      setVocabularies(await StorageService.getVocabularies());
+      await StorageService.rescheduleReviews(changes);
+      const dates = new Map(changes.map(({ id, target }) => [id, target]));
+      setVocabularies((words) => words.map((word) =>
+        dates.has(word.id) ? { ...word, nextReviewAt: dates.get(word.id)! } : word));
+      setUndoSpread(undo ? null : changes.map(({ id, expected, target }) => ({ id, expected: target, target: expected })));
       setMessage(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Unable to reschedule your backlog.');
@@ -337,6 +338,12 @@ export default function StudyPage() {
         {!sessionQueue || !studySession ? (
           <>
           {finalWeek.note && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">{finalWeek.note}</p>}
+          {undoSpread && (
+            <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm text-emerald-900">
+              <span>Moved {undoSpread.length} reviews to the next 7 days.</span>
+              <button className="min-h-11 px-2 font-bold underline" disabled={isStarting} onClick={() => void applySpread(undoSpread, true)}>Undo</button>
+            </div>
+          )}
           <ScopeSelector
             // Remounts the form when a topic link's folder lands after mount.
             key={paramFolder ?? 'saved'}
@@ -351,7 +358,7 @@ export default function StudyPage() {
             dailyPrefs={dailyPrefs}
             activity={activity}
             onChangePrefs={handleChangePrefs}
-            onSpreadBacklog={() => void handleSpreadBacklog()}
+            onSpreadBacklog={handleSpreadBacklog}
             initialPracticeAhead={practiceAhead}
             onStartStudy={handleStartStudy}
           />
@@ -372,7 +379,16 @@ export default function StudyPage() {
             onSuspendWord={handleSuspendWord}
           />
         )}
-        {showSpreadConfirm && <ConfirmDialog title="Spread overdue cards?" message={`Keep the ${dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50} highest-risk reviews for today and distribute ${spreadCount} others over the next 7 days?`} confirmLabel="Spread backlog" busy={isStarting} onConfirm={() => void confirmSpreadBacklog()} onCancel={() => setShowSpreadConfirm(false)} />}
+        {spread && (
+          <ConfirmDialog
+            title="Spread overdue cards?"
+            message={`Keep the ${dailyPrefs.maxReviews || 50} highest-risk reviews for today and move ${spread.changes.length} others? ${spread.preview}`}
+            confirmLabel="Spread backlog"
+            busy={isStarting}
+            onConfirm={() => void applySpread(spread.changes)}
+            onCancel={() => setSpread(null)}
+          />
+        )}
       </div>
     </Shell>
   );

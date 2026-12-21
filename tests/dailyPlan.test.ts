@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { BACKLOG_RESTART_THRESHOLD, DEFAULT_LEECH_THRESHOLD, LEECH_THRESHOLD_KEY, LIGHT_REVIEW_CARDS, SECONDS_PER_CARD, cardsForMinutes, countDueReviews, dueForecast, estimateMinutes, nextStep, parseLeechThreshold, parseTimeBudget, remainingNewToday } from '@/lib/dailyPlan';
 import { SETTING_KEYS } from '@/lib/settings';
 import { DAY_MS, makeWord } from './fixtures';
+import { spreadPlan } from '@/lib/dailyPlan';
+
+it('spreads a backlog evenly across the next seven local dates, never today', () => {
+  const now = new Date(2026, 11, 29, 16);
+  const words = Array.from({ length: 72 }, (_, i) => ({ id: String(i), nextReviewAt: now.toISOString() }));
+  const { changes, preview } = spreadPlan(words, now);
+  expect(preview).toBe('Wed 11 · Thu 11 · Fri 10 · Sat 10 · Sun 10 · Mon 10 · Tue 10');
+  expect(changes).toHaveLength(72);
+  expect(new Date(changes[0].target)).toEqual(new Date(2026, 11, 30, 16));
+  expect(new Date(changes[71].target)).toEqual(new Date(2027, 0, 5, 16));
+});
 
 describe('leech threshold setting', () => {
   it('reads 4, 6, 8 or off and falls back to the default otherwise', () => {

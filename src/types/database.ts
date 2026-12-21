@@ -221,6 +221,7 @@ export type Database = {
       study_sessions: {
         Row: {
           created_at: string
+          learning_flags: boolean[]
           relearn_flags: boolean[]
           practice_only: boolean
           current_index: number
@@ -232,6 +233,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          learning_flags?: boolean[]
           relearn_flags?: boolean[]
           practice_only?: boolean
           current_index?: number
@@ -243,6 +245,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          learning_flags?: boolean[]
           relearn_flags?: boolean[]
           practice_only?: boolean
           current_index?: number
@@ -582,6 +585,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      reschedule_reviews: {
+        Args: { p_changes: Json }
+        Returns: number
+      }
       activity_summary: {
         Args: { p_timezone: string }
         Returns: {

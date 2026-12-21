@@ -192,6 +192,23 @@ describe('Phase 2 learning engine (real Postgres)', () => {
       expect((await as(B, summarySql))[0]).toMatchObject({ current_streak: 2, best_streak: 2, answers_today: 1, reviews_today: 1, new_today: 0, due_now: 0 });
 
       // --- Content columns on words ---
+      const first = await add('first-step');
+      const second = await add('try-again');
+      const [session] = await as(A, 'select * from public.start_study_session(array[$1,$2]::uuid[], false)', [first.id, second.id]);
+      await as(A, "select public.record_study_session_review($1, $2, 'good', 0)", [session.id, first.id]);
+      await as(A, "select public.record_study_session_review($1, $2, 'forgot', 1)", [session.id, second.id]);
+      const [saved] = await as(A, 'select * from public.study_sessions where id = $1', [session.id]);
+      expect(saved.relearn_flags).toEqual([false, false, true, true]);
+      expect(saved.learning_flags).toEqual([false, false, true, false]);
+
+      const [old] = await as(A, 'select next_review_at::text as expected from public.vocabularies where id = $1', [first.id]);
+      const move = { id: first.id, expected: old.expected, target: '2030-01-02T12:00:00Z' };
+      const reschedule = 'select public.reschedule_reviews($1::jsonb) as n';
+      await expect(as(B, reschedule, [JSON.stringify([move])])).rejects.toThrow(/dates changed/);
+      await expect(as(A, reschedule, [JSON.stringify([move, { ...move, id: second.id, expected: move.target }])])).rejects.toThrow(/dates changed/);
+      expect(await as(A, reschedule, [JSON.stringify([move])])).toEqual([{ n: 1 }]);
+      expect(await as(A, reschedule, [JSON.stringify([{ id: first.id, expected: move.target, target: move.expected }])])).toEqual([{ n: 1 }]);
+
       const [rich] = await as(A, `insert into public.vocabularies (user_id, word, meaning, notes, collocations, word_family, synonyms)
         values ('${A}', 'rich', 'giau', 'my note', array['rich in', 'filthy rich'], array['richness', 'enrich'], array['wealthy']) returning *`);
       expect(rich).toMatchObject({ notes: 'my note', collocations: ['rich in', 'filthy rich'], word_family: ['richness', 'enrich'], synonyms: ['wealthy'] });

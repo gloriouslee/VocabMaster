@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase';
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/types/database';
 import { DashboardWord, Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
 import { Rating } from './spacedRepetition';
-import type { TodayActivity } from './dailyPlan';
+import type { ReviewChange, TodayActivity } from './dailyPlan';
 import { normalizeWord } from './normalizeWord';
 import { DEFAULT_LEVEL } from './vocabDefaults';
 import { Backup, orderFoldersParentFirst } from './backup';
@@ -24,6 +24,7 @@ export interface StudySession {
   vocabularyIds: string[];
   currentIndex: number;
   relearnFlags: boolean[];
+  learningFlags?: boolean[];
   practiceOnly: boolean;
   ratingCounts: { forgot: number; hard: number; good: number; easy: number };
 }
@@ -77,6 +78,7 @@ function mapStudySession(row: StudySessionRow): StudySession {
     vocabularyIds: row.vocabulary_ids,
     currentIndex: row.current_index,
     relearnFlags: row.relearn_flags,
+    learningFlags: row.learning_flags,
     practiceOnly: row.practice_only,
     ratingCounts: {
       forgot: count('forgot'),
@@ -521,17 +523,13 @@ export const StorageService = {
     return { reviewsToday: summary.reviews_today, newToday: summary.new_today };
   },
 
-  /** Spreads the given overdue cards across the next `days` days so a backlog becomes manageable. */
-  async spreadOverdue(ids: string[], days: number): Promise<void> {
-    const perDay = Math.ceil(ids.length / days);
-    const dayMs = 24 * 60 * 60 * 1000;
-    const now = Date.now();
-    for (let start = 0; start < ids.length; start += 10) {
-      await Promise.all(ids.slice(start, start + 10).map((id, offset) => {
-        const dayOffset = 1 + Math.floor((start + offset) / perDay);
-        return this.updateVocabulary(id, { nextReviewAt: new Date(now + dayOffset * dayMs).toISOString() });
-      }));
+  async rescheduleReviews(changes: ReviewChange[]): Promise<void> {
+    if (!changes.length) return;
+    const { error } = await client().rpc('reschedule_reviews', { p_changes: changes });
+    if (error?.code === 'PGRST202' || error?.code === '42883') {
+      throw new Error('Rescheduling requires a server update. Your review dates are unchanged.');
     }
+    if (error) throw new Error(error.message);
   },
 
   /** Adds the built-in starter words (skipping any word already in the library). */
@@ -608,11 +606,11 @@ export const StorageService = {
     return mapStudySession(data);
   },
 
-  async resumeStudySession(id: string, vocabularyIds: string[], relearnFlags: boolean[]): Promise<StudySession> {
+  async resumeStudySession(id: string, vocabularyIds: string[], relearnFlags: boolean[], learningFlags?: boolean[]): Promise<StudySession> {
     const userId = await currentUserId();
     const { data, error } = await client()
       .from('study_sessions')
-      .update({ vocabulary_ids: vocabularyIds, relearn_flags: relearnFlags, current_index: 0 })
+      .update({ vocabulary_ids: vocabularyIds, relearn_flags: relearnFlags, learning_flags: learningFlags, current_index: 0 })
       .eq('id', id)
       .eq('user_id', userId)
       .select('*')

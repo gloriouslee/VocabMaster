@@ -1,9 +1,27 @@
 import { Vocabulary } from '@/types';
-
 import type { ExamPhase } from './examGoal';
 import { persistSetting } from './settings';
 
 type ScheduledWord = Pick<Vocabulary, 'status' | 'nextReviewAt' | 'suspendedAt'>;
+
+export type ReviewChange = { id: string; expected: string; target: string };
+
+/** Preserve local time across daylight saving changes. Never move a card to today. */
+export function spreadPlan(words: Pick<Vocabulary, 'id' | 'nextReviewAt'>[], now = new Date()) {
+  const changes: ReviewChange[] = [];
+  const preview: string[] = [];
+  for (let day = 1; day <= 7; day++) {
+    const date = new Date(now);
+    date.setDate(now.getDate() + day);
+    const count = Math.floor(words.length / 7) + Number(day <= words.length % 7);
+    if (!count) break;
+    preview.push(date.toLocaleDateString('en', { weekday: 'short' }) + ' ' + count);
+    for (const word of words.slice(changes.length, changes.length + count)) {
+      changes.push({ id: word.id, expected: word.nextReviewAt, target: date.toISOString() });
+    }
+  }
+  return { changes, preview: preview.join(' · ') };
+}
 
 export interface DailyPrefs {
   /** Cards the learner aims to review each day. */
