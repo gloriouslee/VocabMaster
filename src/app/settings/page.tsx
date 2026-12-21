@@ -1,5 +1,7 @@
 'use client';
 
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Settings } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { StorageService } from '@/lib/storage';
@@ -41,14 +43,14 @@ import { InstallAppCard } from '@/components/common/InstallAppCard';
 
 type Notice = { tone: 'ok' | 'error'; text: string } | null;
 
-const selectClass = 'mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800';
+const selectClass = 'mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-normal text-slate-800 sm:text-sm';
 
 function Section({ title, description, children, id }: { title: string; description: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id={id} className="scroll-mt-20 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <div>
         <h2 className="text-base font-bold text-slate-900">{title}</h2>
-        <p className="mt-0.5 text-xs text-slate-500">{description}</p>
+        <p className="mt-1 text-sm leading-5 text-slate-600">{description}</p>
       </div>
       {children}
     </section>
@@ -71,7 +73,7 @@ export default function SettingsPage() {
   const [voices, setVoices] = useState<ReturnType<typeof summariseVoices> | null>(null);
   // The exam plan simulates every word's reviews, so the whole library is kept, not just a count.
   const [libraryWords, setLibraryWords] = useState<Vocabulary[]>([]);
-  const newWords = libraryWords.filter((word) => word.status === 'new').length;
+  const newWords = libraryWords.filter((word) => word.status === 'new' && !word.suspendedAt).length;
   const [notice, setNotice] = useState<{ section: string; value: Notice }>({ section: '', value: null });
   const [isBusy, setIsBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -243,11 +245,14 @@ export default function SettingsPage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-3xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Settings</h1>
-          <p className="mt-1 text-xs text-slate-500">Your preferences are saved to your account and follow you across devices.</p>
-        </div>
+      <div className="mx-auto max-w-4xl space-y-5">
+        <PageHeader title="Settings" icon={Settings} description="Manage your profile, daily goals and study preferences.">
+          <nav aria-label="Settings sections" className="flex flex-wrap gap-x-4 text-sm font-semibold text-blue-700">
+            <a className="py-2 hover:underline" href="#daily-plan">Daily plan</a>
+            <a className="py-2 hover:underline" href="#exam">Exam goal</a>
+            <a className="py-2 hover:underline" href="#backup-restore">Backup &amp; restore</a>
+          </nav>
+        </PageHeader>
 
         <InstallAppCard />
 
@@ -305,7 +310,7 @@ export default function SettingsPage() {
           <NoticeText notice={noticeFor('profile')} />
         </Section>
 
-        <Section title="Daily study plan" description="How much you want to study each day. These drive your dashboard goal and study sessions.">
+        <Section id="daily-plan" title="Daily study plan" description="How much you want to study each day. These drive your dashboard goal and study sessions.">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="text-xs font-semibold text-slate-600">
               Daily review goal
@@ -377,7 +382,7 @@ export default function SettingsPage() {
           </label>
         </Section>
 
-        <Section title="Exam goal" description="Set your exam date and the app plans new words and reviews around it. The last week is for consolidating, with no new words.">
+        <Section id="exam" title="Exam goal" description="Set your exam date and the app plans new words and reviews around it. The last week is for consolidating, with no new words.">
           <label className="block text-xs font-semibold text-slate-600 sm:max-w-xs">
             Exam date
             <input type="date" value={exam?.date ?? ''} onChange={(event) => updateExam(event.target.value)} className={selectClass} />
@@ -398,11 +403,11 @@ export default function SettingsPage() {
               ) : (
                 <p>{plan.phase === 'day-before' ? 'Light review only: your weakest cards, then rest.' : `Final week: new words are paused. Expect about ${plan.reviewsPerDayNeeded} reviews a day.`}</p>
               )}
-              <p className={`text-xs font-semibold ${plan.status === 'behind' ? 'text-amber-700' : plan.status === 'tight' ? 'text-blue-700' : 'text-emerald-700'}`}>
-                {plan.status === 'behind' ? 'Behind: raise your goal or limit below.' : plan.status === 'tight' ? 'Tight: most of your daily goal is spoken for.' : 'On track.'}
+              <p className={`text-xs font-semibold ${plan.status === 'behind' || plan.status === 'unstarted' ? 'text-amber-700' : plan.status === 'tight' ? 'text-blue-700' : 'text-emerald-700'}`}>
+                {plan.status === 'unstarted' ? 'Your plan covers reviews only. Unstudied words will remain paused until after the exam.' : plan.status === 'behind' ? 'Behind: raise your goal or limit below.' : plan.status === 'tight' ? 'Tight: most of your daily goal is spoken for.' : 'On track.'}
               </p>
               <div className="flex flex-wrap gap-2">
-                {newWords > 0 && suggestedLimit !== null && suggestedLimit !== prefs.newPerDay && (
+                {plan.phase === 'normal' && newWords > 0 && suggestedLimit !== null && suggestedLimit !== prefs.newPerDay && (
                   <button type="button" onClick={() => updatePrefs({ ...prefs, newPerDay: suggestedLimit })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
                     Set my daily limit to {suggestedLimit === 0 ? 'no limit' : `${suggestedLimit} new words`}
                   </button>

@@ -34,11 +34,20 @@ function wordPattern(word: string): RegExp {
   return new RegExp(`\\b${body}\\b`, 'i');
 }
 
-/** Returns the example with the target word replaced by a blank, or null if it does not appear. */
+/** Keep the actual span so a blank for "peers" cannot be graded against "peer". */
+export function exampleGap(vocab: Vocabulary): { prompt: string; answer: string } | null {
+  if (!vocab.example || !vocab.word.trim()) return null;
+  const match = wordPattern(vocab.word).exec(vocab.example);
+  if (!match) return null;
+  const answer = match[0];
+  return {
+    prompt: vocab.example.slice(0, match.index) + BLANK + vocab.example.slice(match.index + answer.length),
+    answer,
+  };
+}
+
 export function maskExample(vocab: Vocabulary): string | null {
-  if (!vocab.example) return null;
-  const pattern = wordPattern(vocab.word);
-  return pattern.test(vocab.example) ? vocab.example.replace(pattern, BLANK) : null;
+  return exampleGap(vocab)?.prompt ?? null;
 }
 
 /** Collocation cues shown on one card; more would give the word away without adding recall. */
@@ -96,7 +105,7 @@ export function splitByWord(text: string | undefined, word: string): ExamplePart
 }
 
 /** The example sentence split around the word (and shown filled in after a cloze reveal). */
-export function splitExample(vocab: Vocabulary): ExamplePart[] {
+export function splitExample(vocab: Pick<Vocabulary, 'word' | 'example'>): ExamplePart[] {
   return splitByWord(vocab.example, vocab.word);
 }
 

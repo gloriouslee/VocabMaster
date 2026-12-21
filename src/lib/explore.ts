@@ -267,7 +267,7 @@ export const ExploreService = {
   /** Creates the collection for a folder, or refreshes it with the folder's current words. */
   async publish(input: PublishInput): Promise<MyCollection> {
     const profile = profileFromUser(await currentUser());
-    const { data, error } = await client().rpc('publish_collection', {
+    const { data, error } = await client().rpc('publish_collection_safe', {
       p_folder_id: input.folderId,
       p_title: input.title.trim(),
       p_description: input.description.trim(),
@@ -277,6 +277,9 @@ export const ExploreService = {
       p_author_name: profile.name,
       p_author_avatar: profile.avatarUrl,
     });
+    if (error?.code === 'PGRST202' || error?.code === '42883') {
+      throw new Error('Sharing is unavailable until the server update for private notes is installed.');
+    }
     if (error) throw error;
     return {
       id: data.id,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Trophy, Calendar } from 'lucide-react';
+import { Flame, Trophy } from 'lucide-react';
 import { UserStats } from '@/types';
 
 interface StreakBadgeProps {
@@ -14,42 +14,24 @@ export function StreakBadge({ stats }: StreakBadgeProps) {
   const activeToday = stats.lastActiveDate === todayKey && stats.wordsStudiedToday > 0;
 
   return (
-    <div className="bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 p-6 rounded-2xl text-white shadow-lg shadow-orange-500/20 relative overflow-hidden flex flex-col justify-between">
-      {/* Background Flame Accent */}
-      <Flame className="absolute -right-6 -bottom-6 w-36 h-36 text-white/10 pointer-events-none" />
-
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs uppercase font-bold tracking-wider text-amber-100 flex items-center gap-1.5">
-            <Flame className="w-4 h-4 fill-white" />
-            Learning Habits
-          </span>
-          <span className="text-xs bg-white/20 backdrop-blur-xs px-2.5 py-1 rounded-full font-semibold">
-            Active Streak
-          </span>
-        </div>
-
-        <div className="mt-2">
-          <h2 className="text-4xl font-extrabold tracking-tight flex items-baseline gap-2">
-            {currentStreak} <span className="text-lg font-medium text-amber-100">Days</span>
-          </h2>
-          <p className="text-xs text-amber-100 mt-1">
-            {activeToday
-              ? 'You studied today. Your streak is safe.'
-              : 'Review a few cards today to keep your streak going.'}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-6 pt-4 border-t border-white/20 flex items-center justify-between text-xs">
-        <div className="flex items-center space-x-1.5 text-amber-100">
-          <Trophy className="w-4 h-4 text-amber-200" />
-          <span>Best Streak: <strong>{bestStreak} days</strong></span>
-        </div>
-        <div className="flex items-center space-x-1 text-amber-100">
-          <Calendar className="w-3.5 h-3.5" />
-          <span>Daily Habit</span>
-        </div>
+    <div className="relative h-full overflow-hidden rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-950 shadow-sm">
+      <Flame aria-hidden="true" className="pointer-events-none absolute -bottom-5 -right-5 h-36 w-36 fill-amber-100 text-amber-100" />
+      <div className="relative flex h-full flex-col">
+        <h3 className="flex items-center gap-2 text-base font-bold">
+          <Flame aria-hidden="true" className="h-5 w-5 fill-amber-400 text-amber-600" />
+          Study streak
+        </h3>
+        <p className="mt-3 text-3xl font-bold tracking-tight">
+          {currentStreak} {currentStreak === 1 ? 'day' : 'days'}
+        </p>
+        <p className="mb-4 mt-1 text-sm text-amber-900">
+          {activeToday ? 'You studied today. Your streak is safe.'
+            : currentStreak ? 'Study today to keep your streak going.' : 'Study today to start your streak.'}
+        </p>
+        <p className="mt-auto flex items-center gap-1.5 border-t border-amber-200 pt-3 text-sm text-amber-900">
+          <Trophy aria-hidden="true" className="h-4 w-4" />
+          Best streak <strong>{bestStreak} {bestStreak === 1 ? 'day' : 'days'}</strong>
+        </p>
       </div>
     </div>
   );

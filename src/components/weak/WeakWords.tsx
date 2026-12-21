@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, HelpCircle, Layers, PauseCircle, Pencil, PlayCircle } from 'lucide-react';
@@ -84,37 +85,31 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm md:flex-row md:items-center">
-        <div className="flex items-center space-x-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 shadow-inner">
-            <AlertCircle className="h-6 w-6" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">{rows.length} weak {rows.length === 1 ? 'word' : 'words'}</h2>
-            <p className="mt-0.5 max-w-md text-xs text-slate-500">
-              Words you forgot in flashcards in the last 60 days or missed in a quiz, ranked automatically. Each Good answer since the last slip makes up for one lapse, and a correct quiz answer or a Good flashcard clears a quiz miss.
-            </p>
-          </div>
-        </div>
+      <PageHeader icon={AlertCircle} title="Weak words" illustrated
+        description={rows.length ? `${plural(rows.length, 'word')} to revisit, starting with the ones you miss most often.` : 'Review mistakes from flashcards and quizzes here.'}>
         {rows.length > 0 && (
-          <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => onPracticeQuiz(rows.length)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700">
-              <HelpCircle className="h-4 w-4" /> Quiz me on these
+          <>
+            <button type="button" onClick={() => onPracticeQuiz(rows.length)} className="study-primary">
+              <HelpCircle size={17} /> Quiz these words
             </button>
-            <Link href="/study" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
-              <Layers className="h-4 w-4" /> Review flashcards
-            </Link>
-          </div>
+            <Link href="/study" className="study-secondary"><Layers size={17} /> Review flashcards</Link>
+          </>
         )}
-      </div>
+      </PageHeader>
+      {rows.length > 0 && (
+        <details className="text-sm text-slate-600">
+          <summary className="cursor-pointer py-2 font-semibold text-blue-700">How does this list work?</summary>
+          <p className="max-w-2xl leading-6">We count forgotten flashcards from the last 60 days and unresolved quiz mistakes. Each Good rating offsets one lapse. A correct quiz answer or a Good rating clears a quiz mistake.</p>
+        </details>
+      )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         {rows.length === 0 ? (
-          <div className="space-y-2 p-12 text-center">
+          <div className="space-y-3 px-4 py-10 text-center">
             <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
             <p className="text-sm font-semibold text-slate-700">No weak words right now</p>
             <p className="mx-auto max-w-sm text-xs text-slate-500">Words show up here after you forget them in flashcards or miss them in a quiz.</p>
-            <Link href="/quiz" className="inline-block pt-2 text-xs font-semibold text-indigo-600 hover:underline">Take a quiz</Link>
+            <Link href="/quiz" className="study-primary">Take a quiz</Link>
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -126,7 +121,7 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
                 <li key={word.id} className="flex flex-col justify-between gap-3 p-5 transition-colors hover:bg-slate-50/80 md:flex-row md:items-center">
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-extrabold text-slate-900">{word.word}</span>
+                      <span className="break-words text-base font-bold text-slate-900">{word.word}</span>
                       <span className="text-xs text-slate-400">→</span>
                       <span className="rounded-md border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">{word.meaning}</span>
                     </div>
@@ -134,7 +129,7 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
                     <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
                       {lapses > 0 && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">{plural(lapses, 'lapse')} still counting</span>}
                       {misses > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Missed in quizzes</span>}
-                      {overdue && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700">Overdue</span>}
+                      {overdue && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">Overdue</span>}
                     </div>
                     {lastWrong && <p className="text-xs text-slate-500">Last wrong answer: <span className="font-semibold text-rose-600">{lastWrong}</span></p>}
                   </div>
@@ -143,7 +138,7 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
                       {topic && <p className="font-medium text-slate-700">{topic}</p>}
                       <p>{nextReviewLabel(word)}</p>
                     </div>
-                    <button type="button" onClick={() => onEditWord(word)} className="tap-target inline-flex items-center gap-1 rounded-lg px-2 font-semibold text-slate-600 hover:bg-slate-100 hover:text-indigo-600">
+                    <button type="button" onClick={() => onEditWord(word)} className="tap-target inline-flex items-center gap-1 rounded-lg px-2 font-semibold text-slate-600 hover:bg-slate-100 hover:text-blue-600">
                       <Pencil className="h-3.5 w-3.5" /> Edit
                     </button>
                   </div>

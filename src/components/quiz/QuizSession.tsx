@@ -125,19 +125,19 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Question {currentIndex + 1} of {questions.length}</span>
+    <div className="mx-auto max-w-2xl space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="text-sm font-semibold text-slate-600">Question {currentIndex + 1} of {questions.length}</span>
         <div className="flex items-center gap-2">
-          <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{TYPE_LABELS[question.type]}</span>
+          <span className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{TYPE_LABELS[question.type]}</span>
           <button type="button" onClick={onExit} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="Your progress is saved">
             <LogOut className="h-3.5 w-3.5" /> Save &amp; exit
           </button>
         </div>
       </div>
 
-      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-2 rounded-full bg-indigo-600 transition-all duration-300" style={{ width: `${progressPercent}%` }} />
+      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-label="Quiz progress" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-2 rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${progressPercent}%` }} />
       </div>
 
       {error && (
@@ -148,37 +148,37 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
         </p>
       )}
 
-      <div className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6">
-        <div className="space-y-2 rounded-2xl border border-slate-100 bg-slate-50 p-5 text-center">
+      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-center">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{promptLabel[question.type]}</p>
           {isAudio ? (
-            <button type="button" onClick={() => speak(question.audioText || '')} className="mx-auto flex min-h-[44px] touch-manipulation items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700" aria-label="Play the word again">
+            <button type="button" onClick={() => speak(question.audioText || '')} className="mx-auto flex min-h-[44px] touch-manipulation items-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700" aria-label="Play the word again">
               <Volume2 className="h-5 w-5" /> Play again <kbd className="hide-on-touch hidden rounded bg-white/20 px-1.5 text-[10px] sm:inline">P</kbd>
             </button>
           ) : (
             <div className="flex items-center justify-center gap-2">
-              <h2 className={`font-extrabold text-slate-900 ${isSentence ? 'text-xl italic leading-relaxed' : 'text-3xl'}`}>
+              <h2 className={`min-w-0 break-words font-bold text-slate-900 ${isSentence ? 'text-xl italic leading-relaxed' : 'text-3xl'}`}>
                 {/* After answering, the cloze blank is filled in and the word highlighted. */}
                 {isSentence ? <>“{isAnswered && question.vocab.example ? <ExampleText vocab={question.vocab} /> : question.prompt}”</> : question.prompt}
               </h2>
               {question.type === 'mcq' && (
-                <button type="button" onClick={() => speak(question.prompt)} aria-label={`Pronounce ${question.prompt}`} className="inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 hover:bg-slate-200/50 hover:text-indigo-600">
+                <button type="button" onClick={() => speak(question.prompt)} aria-label={`Pronounce ${question.prompt}`} className="inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 hover:bg-slate-200/50 hover:text-blue-600">
                   <Volume2 className="h-5 w-5" />
                 </button>
               )}
             </div>
           )}
           {question.subPrompt && (
-            <p className={isSentence ? 'text-sm text-slate-600' : 'font-mono text-sm font-semibold text-indigo-600'}>
+            <p className={isSentence ? 'text-sm text-slate-600' : 'font-mono text-sm font-semibold text-blue-600'}>
               {isSentence ? `Hint: ${question.subPrompt}` : question.subPrompt}
             </p>
           )}
           {/* Typed questions keep their extra clue (phonetic or meaning) behind a button, so it costs a deliberate choice. */}
           {question.hint && !isAnswered && (
             hintShown ? (
-              <p className={`animate-fade-in text-sm ${question.type === 'clozeTyping' ? 'font-mono font-semibold text-indigo-600' : 'text-slate-600'}`}>{question.hint}</p>
+              <p className={`animate-fade-in text-sm ${question.type === 'clozeTyping' ? 'font-mono font-semibold text-blue-600' : 'text-slate-600'}`}>{question.hint}</p>
             ) : (
-              <button type="button" onClick={() => setHintFor(question.id)} className="mx-auto inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/50 hover:text-indigo-600">
+              <button type="button" onClick={() => setHintFor(question.id)} className="mx-auto inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/50 hover:text-blue-600">
                 <Lightbulb className="h-3.5 w-3.5" /> Show hint
               </button>
             )
@@ -206,11 +206,11 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               aria-label={question.type === 'dictation' ? 'Type the word you hear' : 'Type the English word'}
               placeholder="Type your answer…"
               className={`min-h-[44px] min-w-0 flex-1 rounded-xl border-2 px-3 py-3 text-center text-base outline-none ${
-                isAnswered ? (isCorrect ? 'border-emerald-500 bg-emerald-50' : 'border-rose-500 bg-rose-50') : 'border-slate-300 focus:border-indigo-500'
+                isAnswered ? (isCorrect ? 'border-emerald-500 bg-emerald-50' : 'border-rose-500 bg-rose-50') : 'border-slate-300 focus:border-blue-500'
               }`}
             />
             {!isAnswered && (
-              <button type="submit" disabled={!typed.trim()} className="min-h-[44px] touch-manipulation rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">Check</button>
+              <button type="submit" disabled={!typed.trim()} className="min-h-[44px] touch-manipulation rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">Check</button>
             )}
           </form>
         ) : (
@@ -218,7 +218,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
             {question.options.map((option, index) => {
               const isChosen = selected === option;
               const isRight = option === question.correctAnswer;
-              let style = 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40';
+              let style = 'border-slate-200 bg-white text-slate-800 hover:border-blue-300 hover:bg-blue-50/40';
               if (isAnswered) {
                 if (isRight) style = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-bold';
                 else if (isChosen) style = 'border-rose-500 bg-rose-50 text-rose-900 font-bold';
@@ -256,7 +256,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               <div className="flex flex-wrap items-center gap-2 text-slate-800">
                 <span className="text-base font-extrabold">{question.vocab.word}</span>
                 {question.vocab.phonetic && <span className="font-mono text-xs text-slate-600">{question.vocab.phonetic}</span>}
-                <button type="button" onClick={() => speak(question.vocab.word)} aria-label={`Pronounce ${question.vocab.word}`} className="-my-2 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 hover:bg-white hover:text-indigo-600">
+                <button type="button" onClick={() => speak(question.vocab.word)} aria-label={`Pronounce ${question.vocab.word}`} className="-my-2 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 hover:bg-white hover:text-blue-600">
                   <Volume2 className="h-4 w-4" />
                 </button>
                 <span className="text-slate-600">· {question.vocab.meaning}</span>
@@ -265,7 +265,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               {question.vocab.example && !isSentence && (
                 <p className="flex items-start gap-1.5 text-xs italic leading-relaxed text-slate-600">
                   <span>“<ExampleText vocab={question.vocab} />”</span>
-                  <button type="button" onClick={() => speak(question.vocab.example || '')} aria-label="Read the example sentence aloud" className="-my-3 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 not-italic hover:bg-white hover:text-indigo-600">
+                  <button type="button" onClick={() => speak(question.vocab.example || '')} aria-label="Read the example sentence aloud" className="-my-3 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-500 not-italic hover:bg-white hover:text-blue-600">
                     <Volume2 className="h-3.5 w-3.5" />
                   </button>
                 </p>

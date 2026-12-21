@@ -17,14 +17,14 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
   const goalMet = reviewsToday >= dailyGoal;
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+    <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm">
       <div className="flex items-center justify-between mb-4 gap-3">
         <div className="flex items-center space-x-2">
           <div className="p-2 bg-blue-100 rounded-lg text-blue-600">
             <Target className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-base">Today&apos;s goal</h3>
+            <h3 className="font-bold text-slate-900 text-base">Personal goal</h3>
             <label className="text-xs text-slate-500">
               Review{' '}
               <select

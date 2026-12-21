@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 960" preserveAspectRatio="none" role="img" aria-label="Moonlit hills and evergreens under a starry sky">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#101b48"/><stop offset=".43" stop-color="#1b3284"/><stop offset=".72" stop-color="#4c70df"/><stop offset=".86" stop-color="#9fa9ff"/><stop offset="1" stop-color="#273567"/>
+    </linearGradient>
+    <radialGradient id="haze"><stop stop-color="#c9dbff" stop-opacity=".47"/><stop offset="1" stop-color="#b5cafa" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#3d57ba"/><stop offset=".45" stop-color="#243f9c"/><stop offset="1" stop-color="#1b2971"/></linearGradient>
+    <linearGradient id="bank" x2=".2" y2="1"><stop stop-color="#273c92"/><stop offset=".6" stop-color="#142966"/><stop offset="1" stop-color="#0c1745"/></linearGradient>
+    <linearGradient id="leaf" x2=".25" y2="1"><stop stop-color="#476ade"/><stop offset=".43" stop-color="#2b48a2"/><stop offset="1" stop-color="#101d56"/></linearGradient>
+    <linearGradient id="trail"><stop stop-color="#eff8ff"/><stop offset="1" stop-color="#93c4ff" stop-opacity="0"/></linearGradient>
+    <path id="star" d="M0 -11Q1 -1 9 0Q1 1 0 11Q-1 1 -9 0Q-1 -1 0 -11Z"/>
+    <g id="dust" fill="#deecff">
+      <circle cx="6" cy="8" r="1.3"/><circle cx="23" cy="113" r="1.6"/><circle cx="80" cy="23" r="2.4"/>
+      <circle cx="168" cy="70" r="1.6"/><circle cx="65" cy="152" r="1.2"/><circle cx="182" cy="179" r="2"/>
+      <circle cx="130" cy="115" r="1.2"/><circle cx="33" cy="50" r=".9"/><circle cx="199" cy="11" r=".9"/>
+    </g>
+    <g id="comet">
+      <path d="M0 -2L145 -1V0L0 2Z" fill="url(#trail)"/><circle r="3" fill="white"/>
+      <ellipse rx="14" ry="9" fill="url(#haze)"/>
+    </g>
+    <path id="pine" d="M0 0L-10 39L-5 36L-18 66L-10 61L-27 97L-13 91L-34 128L-4 121V140H4V121L31 127L14 90L25 96L9 60L18 64L6 34L10 37Z"/>
+    <g id="grove">
+      <use href="#pine" transform="translate(12 43) scale(.8)"/><use href="#pine" x="48" y="23"/>
+      <use href="#pine" transform="translate(80 64) scale(.75)"/><use href="#pine" transform="translate(110 89) scale(.68)"/>
+      <use href="#pine" transform="translate(132 113) scale(.61)"/><use href="#pine" transform="translate(159 125) scale(.52)"/>
+    </g>
+    <g id="sprig">
+      <path d="M5 0Q-38 -19 -54 -55Q-11 -49 5 0M8 -26Q-20 -69 -2 -103Q22 -63 8 -26M12 -1Q21 -49 53 -58Q52 -20 12 -1" fill="url(#leaf)"/>
+      <path d="M-42 -47L4 0L43 -46M4 0L0 -83" fill="none" stroke="#101b4a" stroke-width="2" opacity=".32"/>
+    </g>
+  </defs>
+  <rect width="800" height="960" fill="url(#sky)"/>
+  <ellipse cx="392" cy="706" rx="510" ry="263" fill="url(#haze)"/>
+  <g opacity=".7">
+    <use href="#dust" x="30" y="147"/><use href="#dust" x="282" y="8"/><use href="#dust" x="563" y="38"/>
+    <use href="#dust" x="615" y="235"/><use href="#dust" x="5" y="356"/><use href="#dust" x="194" y="415"/>
+    <use href="#dust" x="409" y="398"/><use href="#dust" x="599" y="431"/><use href="#dust" x="67" y="529"/>
+  </g>
+  <g fill="#b9d9ff">
+    <use href="#star" x="93" y="245"/><use href="#star" transform="translate(434 116) scale(.65)"/>
+    <use href="#star" x="697" y="340"/><use href="#star" transform="translate(74 541) scale(.65)"/>
+    <use href="#star" x="633" y="497"/><use href="#star" transform="translate(724 603) scale(.78)"/>
+  </g>
+  <g fill="#ffdf80">
+    <use href="#star" x="180" y="435"/><use href="#star" transform="translate(576 72) scale(.7)"/>
+    <use href="#star" transform="translate(143 610) scale(.87)"/><use href="#star" transform="translate(758 452) scale(.77)"/>
+  </g>
+  <use href="#comet" transform="translate(41 405) rotate(-29) scale(.75)"/>
+  <use href="#comet" transform="translate(644 456) rotate(-32) scale(1.04)"/>
+  <path d="M0 590Q38 581 74 626Q100 619 129 647Q180 646 210 669H0M800 542Q759 540 734 582Q704 578 678 612Q658 604 621 628H800" fill="#b3d9ff" opacity=".18"/>
+  <path d="M0 618Q22 606 77 651Q113 647 159 669H0M800 581Q748 585 731 610Q686 605 663 628H800" fill="#dfe9ff" opacity=".12"/>
+  <path d="M0 657L66 683L139 638L237 717L331 692L447 758L598 666L646 691L752 612L800 649V960H0Z" fill="#506ace"/>
+  <path d="M139 638L237 717L130 684L97 697ZM752 612L685 711L646 691Z" fill="#879afa"/>
+  <path d="M0 649Q56 663 116 714L315 791L556 762Q675 701 800 668V960H0Z" fill="url(#ridge)"/>
+  <g fill="#2a459b">
+    <use href="#grove" transform="translate(0 620) scale(.65 .8)"/><use href="#grove" transform="translate(93 689) scale(.54)"/>
+    <use href="#grove" transform="translate(814 588) scale(-.83 1)"/><use href="#grove" transform="translate(706 680) scale(-.6 .6)"/>
+  </g>
+  <path d="M0 695Q83 742 148 758L360 848L648 764Q725 752 800 688V960H0Z" fill="#293f94"/>
+  <g fill="#192e76">
+    <use href="#grove" transform="translate(3 593) scale(1.1 1.53)"/>
+    <use href="#grove" transform="translate(858 515) scale(-1.5 2)"/>
+  </g>
+  <path d="M0 747Q96 779 203 806Q461 869 800 723V960H0Z" fill="url(#bank)"/>
+  <path d="M0 889Q162 787 396 805T800 885V960H0Z" fill="url(#bank)"/>
+  <path d="M129 859Q390 789 637 850Q358 797 129 859" fill="#5375dd" opacity=".4"/>
+  <path d="M0 802Q76 809 128 873Q205 853 313 960H0M800 784Q731 802 671 870Q578 867 497 960H800" fill="#0e1b50"/>
+  <use href="#sprig" transform="translate(108 927) rotate(-16) scale(1.6)"/>
+  <use href="#sprig" transform="translate(701 912) rotate(25) scale(1.57)"/>
+  <use href="#sprig" transform="translate(186 946) rotate(40) scale(.85)"/>
+  <use href="#sprig" transform="translate(609 955) rotate(-27) scale(1.04)"/>
+  <path d="M0 839Q80 836 110 917Q188 889 218 933Q255 918 337 960H0M800 830Q732 828 689 916Q612 892 581 935Q512 921 432 960H800" fill="#0b143c"/>
+  <g fill="#ffe793">
+    <circle cx="99" cy="793" r="3"/><circle cx="174" cy="868" r="2"/><circle cx="736" cy="795" r="3"/>
+    <circle cx="628" cy="896" r="2.6"/><use href="#star" transform="translate(59 861) scale(.67)"/>
+    <use href="#star" transform="translate(689 837) scale(.81)"/>
+  </g>
+</svg>

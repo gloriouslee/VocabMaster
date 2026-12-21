@@ -18,10 +18,23 @@ prevent records from linking to another user's folders or vocabulary.
 4. To apply to a hosted project, link the correct project with `supabase link`
    and run `supabase db push` after reviewing the migration.
 
-The database migrations are applied to the hosted project. They include
+The migrations include
 `record_vocabulary_review`, which updates the spaced repetition schedule and
 inserts its review log in one transaction. Generated database types are kept in
 `src/types/database.ts`.
+
+### December 2026 update
+
+Apply the migrations in order before deploying the client. Review and back up
+the database first. `20261220000100_private_collection_notes.sql` clears notes
+from existing collection snapshots and blocks notes in future publications.
+Original library notes and previously imported copies stay intact. Examples
+and other word fields remain visible when shared. The updated client requires
+`publish_collection_safe` for sharing and will refuse to publish on old servers.
+
+`20261220000200_activity_summary.sql` computes activity, streaks and due counts
+in the database. Until it is installed the client falls back to reading history
+in pages, which may be slower for long-running accounts.
 
 ## Authentication and data
 

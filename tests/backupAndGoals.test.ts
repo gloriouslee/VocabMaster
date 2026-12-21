@@ -103,6 +103,7 @@ describe('exam goal', () => {
   });
 
   it('pauses new words once the final week has begun', () => {
+    expect(planForExam('2026-10-13', fresh(40), prefs, now).status).toBe('unstarted');
     expect(planForExam('2026-10-12', fresh(5), prefs, now)).toMatchObject({ daysLeft: 4, phase: 'final-week', newPerDayNeeded: 0, lastNewWordDate: null, reviewsPerDayNeeded: 0 });
     expect(planForExam('2026-10-09', fresh(5), prefs, now)).toMatchObject({ daysLeft: 1, phase: 'day-before', newPerDayNeeded: 0 });
     expect(planForExam('2026-10-01', fresh(5), prefs, now)).toMatchObject({ isPast: true, phase: 'past', cardsPerDayNeeded: 0 });

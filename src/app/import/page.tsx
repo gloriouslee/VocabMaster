@@ -1,7 +1,8 @@
 'use client';
 
+import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock3, Loader2, Trash2 } from 'lucide-react';
+import { CheckCircle2, Clock3, FileSpreadsheet, Loader2, Trash2 } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
 import { ImportWizard, ConfirmImportPayload } from '@/components/import/ImportWizard';
 import { StorageService } from '@/lib/storage';
@@ -101,7 +102,9 @@ export default function ImportPage() {
 
   return (
     <Shell>
-      <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="mx-auto max-w-5xl space-y-5">
+        <PageHeader title="Import words" icon={FileSpreadsheet} illustrated
+          description="Upload a file or paste a list. Check the words before adding them to your library." />
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
         {notice && <p role="status" className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" />{notice}</p>}
         {!loadError && <ImportWizard existingVocabularies={existingVocabularies} folders={folders} onConfirmImport={handleConfirmImport} />}

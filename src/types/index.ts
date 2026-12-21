@@ -41,6 +41,11 @@ export interface Vocabulary {
   lastReviewedAt?: string;
 }
 
+/** Columns needed for the study plan, progress and word of the day. */
+export type DashboardWord = Pick<Vocabulary,
+  'id' | 'folderId' | 'word' | 'meaning' | 'wordType' | 'phonetic' | 'level' | 'example' |
+  'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor' | 'suspendedAt'>;
+
 /** Per-word signals behind the Weak Words list (RPC `weak_word_stats`). */
 export interface WeakWordStats {
   /** Flashcard lapses in the last 60 days. */

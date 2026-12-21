@@ -28,7 +28,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
 
   const progress = Math.min(1, today.reviewsToday / today.dailyGoal);
   const goalMet = today.reviewsToday >= today.dailyGoal;
-  const allDone = goalMet && today.dueNow === 0;
+  const showOptions = goalMet && today.dueNow === 0;
   const exam = today.examDaysLeft;
   const phase = examPhaseForDays(exam);
 
@@ -61,15 +61,10 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
         </div>
       </div>
 
-      {allDone ? (
-        <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-center text-xs font-semibold text-emerald-300">All done for today</p>
-      ) : (
-        /* ?start=1 starts right away with the last session's scope. */
-        <Link href="/study?start=1" onClick={onNavigate} className="flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-500">
-          <Play className="h-3.5 w-3.5 fill-white" />
-          {today.reviewsToday > 0 ? 'Continue studying' : 'Start today’s session'}
-        </Link>
-      )}
+      <Link href={showOptions ? '/study' : '/study?start=1'} onClick={onNavigate} className="flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-500">
+        <Play className="h-3.5 w-3.5 fill-white" />
+        {showOptions ? 'Study options' : today.reviewsToday > 0 ? 'Continue studying' : 'Start today’s session'}
+      </Link>
 
       <Link href="/settings" onClick={onNavigate} className="flex items-center gap-2 border-t border-slate-700/60 pt-3 text-xs text-slate-400 hover:text-slate-200">
         <CalendarCheck className="h-4 w-4 shrink-0 text-slate-500" />

@@ -93,10 +93,10 @@ const LEECH_LAPSES = 3;
 const REVISIT_PREVIEW = 8;
 
 const RATING_STYLES: Record<Rating, { label: string; className: string; subClass: string; dotClass: string }> = {
-  forgot: { label: 'Forgot', className: 'bg-rose-500 hover:bg-rose-600', subClass: 'text-rose-100', dotClass: 'bg-rose-500' },
-  hard: { label: 'Hard', className: 'bg-amber-500 hover:bg-amber-600', subClass: 'text-amber-100', dotClass: 'bg-amber-500' },
+  forgot: { label: 'Forgot', className: 'bg-rose-700 hover:bg-rose-800', subClass: 'text-rose-100', dotClass: 'bg-rose-500' },
+  hard: { label: 'Hard', className: 'bg-amber-700 hover:bg-amber-800', subClass: 'text-amber-100', dotClass: 'bg-amber-500' },
   good: { label: 'Good', className: 'bg-blue-600 hover:bg-blue-700', subClass: 'text-blue-100', dotClass: 'bg-blue-600' },
-  easy: { label: 'Easy', className: 'bg-emerald-600 hover:bg-emerald-700', subClass: 'text-emerald-100', dotClass: 'bg-emerald-600' },
+  easy: { label: 'Easy', className: 'bg-emerald-700 hover:bg-emerald-800', subClass: 'text-emerald-100', dotClass: 'bg-emerald-600' },
 };
 const RATING_KEYS: Rating[] = ['forgot', 'hard', 'good', 'easy'];
 /** Icon-only buttons: `tap-target` (globals.css) gives the 44px hit area and removes the 300ms tap delay. */
@@ -605,7 +605,7 @@ export function FlashcardDeck({
     const revisit = wordsToRevisit(items);
     const saving = undoable || queue.size() > 0;
     return (
-      <div className="mx-auto max-w-lg space-y-6 rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-xl sm:p-8">
+      <div className="mx-auto max-w-lg space-y-6 rounded-2xl border border-blue-100 bg-white p-5 text-center shadow-sm sm:p-8">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-100 text-emerald-600 shadow-inner">
           <Award className="h-8 w-8" />
         </div>
@@ -718,7 +718,7 @@ export function FlashcardDeck({
 
   const wordBlock = (
     <div className="flex items-center justify-center gap-2">
-      <h2 className="text-4xl font-extrabold tracking-tight text-slate-900">{vocab.word}</h2>
+      <h2 className="min-w-0 text-3xl font-bold tracking-tight text-slate-900 [overflow-wrap:anywhere] sm:text-4xl">{vocab.word}</h2>
       <button type="button" onClick={() => handleSpeak(vocab.word)} className={`${ICON_TAP} rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600`} title="Pronounce (P) · tap again or Shift+P for slow" aria-label={`Pronounce ${vocab.word}. Tap again within two seconds to hear it slowly.`}>
         <Volume2 className="h-5 w-5" />
       </button>
@@ -745,11 +745,16 @@ export function FlashcardDeck({
   );
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
+    <div className="mx-auto max-w-2xl space-y-3 pb-10 md:space-y-4 md:pb-0">
       {practiceOnly && <p className="text-sm text-slate-600">Extra practice · your review schedule will not change.</p>}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Card {index + 1} of {items.length}</span>
         <div className="flex items-center gap-1">
+          {undoable && (
+            <button type="button" onClick={handleUndo} aria-label="Undo last rating" title="Undo last rating (U)" className="tap-target inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-blue-700 hover:bg-blue-50">
+              <Undo2 className="h-4 w-4" /><span className="hidden sm:inline">Undo</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleAutoSpeak}
@@ -789,7 +794,7 @@ export function FlashcardDeck({
         </div>
       </div>
 
-      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-label="Study progress" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-2 rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${progressPercent}%` }} />
       </div>
       <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
@@ -813,11 +818,11 @@ export function FlashcardDeck({
       </p>
 
       {/* Shorter on phones so the prompt, the answer and the rating bar fit one screen; the rating bar is fixed there. */}
-      <div className="relative flex min-h-[320px] flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xl sm:min-h-[420px]">
+      <div className="relative flex min-h-[275px] flex-col overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm sm:min-h-[380px]">
         {/* select-none: a tap on the face must never start a text selection on phones. */}
         <div
           onClick={handleFaceClick}
-          className={`flex flex-1 select-none flex-col items-center justify-center space-y-4 p-6 text-center sm:p-8 ${faceTappable ? 'cursor-pointer' : ''}`}
+          className={`flex flex-1 select-none flex-col items-center justify-center space-y-3 p-4 text-center sm:space-y-4 sm:p-8 ${faceTappable ? 'cursor-pointer' : ''}`}
         >
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -975,13 +980,13 @@ export function FlashcardDeck({
           ) : null}
         </div>
 
-        {/* Below md the bar is pinned to the bottom of the screen (MobileNav is hidden during a session, and <main> keeps pb-24 for it). */}
+        {/* On phones the rating bar only occupies the screen after reveal. */}
         <div
           ref={ratingBarRef}
           tabIndex={-1}
           role="group"
           aria-label="Rate this card"
-          className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-2 border-t border-slate-200 bg-slate-50 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] outline-none transition-opacity md:static md:inset-auto md:z-auto md:border-slate-100 md:pb-3 ${showAnswer ? 'opacity-100' : 'pointer-events-none opacity-40'}`}
+          className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1.5 border-t border-slate-200 bg-slate-50 p-2 md:gap-2 md:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] outline-none transition-opacity md:static md:inset-auto md:z-auto md:border-slate-100 md:pb-3 ${showAnswer ? 'opacity-100' : 'invisible pointer-events-none md:visible md:opacity-40'}`}
         >
           {RATING_KEYS.map((rating, position) => (
             <button
@@ -991,10 +996,10 @@ export function FlashcardDeck({
               disabled={!showAnswer || isBusy || locked.has(rating)}
               aria-disabled={locked.has(rating) || undefined}
               title={locked.has(rating) ? 'Locked by your typed answer' : undefined}
-              className={`flex min-h-[56px] touch-manipulation flex-col items-center justify-center rounded-2xl p-2 text-xs font-bold text-white shadow-sm transition-all active:scale-95 disabled:cursor-not-allowed ${RATING_STYLES[rating].className} ${suggested === rating ? 'ring-4 ring-offset-2 ring-blue-300' : ''} ${showAnswer && locked.has(rating) ? 'opacity-35 saturate-50' : ''}`}
+              className={`flex min-h-[56px] touch-manipulation flex-col items-center justify-center rounded-xl px-1 py-2 text-xs font-bold text-white shadow-sm transition-all active:scale-95 disabled:cursor-not-allowed ${RATING_STYLES[rating].className} ${suggested === rating ? 'ring-4 ring-offset-2 ring-blue-300' : ''} ${showAnswer && locked.has(rating) ? 'opacity-35 saturate-50' : ''}`}
             >
               <span>{RATING_STYLES[rating].label} <kbd className="hide-on-touch ml-0.5 rounded bg-black/15 px-1 text-[10px] font-normal">{position + 1}</kbd></span>
-              <span className={`mt-0.5 text-[10px] font-normal leading-tight ${RATING_STYLES[rating].subClass}`}>{labels[rating]}</span>
+              <span className={`mt-0.5 text-[11px] font-medium leading-tight ${RATING_STYLES[rating].subClass}`}>{labels[rating]}</span>
             </button>
           ))}
         </div>
@@ -1022,11 +1027,6 @@ export function FlashcardDeck({
 
       <div className="flex min-h-[28px] items-center justify-between text-xs text-slate-500">
         <span className="hide-on-touch">Shortcuts: <kbd className="rounded bg-slate-100 px-1">Space</kbd> reveal · <kbd className="rounded bg-slate-100 px-1">1–4</kbd> rate · <kbd className="rounded bg-slate-100 px-1">P</kbd> pronounce · <kbd className="rounded bg-slate-100 px-1">Shift+P</kbd> slow</span>
-        {undoable && (
-          <button type="button" onClick={handleUndo} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg px-2 py-1 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900" title="Undo last rating (U)">
-            <Undo2 className="h-3.5 w-3.5" /> Undo
-          </button>
-        )}
       </div>
     </div>
   );

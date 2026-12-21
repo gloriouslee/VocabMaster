@@ -110,7 +110,7 @@ export default function StudyPage() {
         setVocabularies(words);
         if (!savedSession) return;
 
-        const wordById = new Map(words.map((word) => [word.id, word]));
+        const wordById = new Map(words.filter(isActive).map((word) => [word.id, word]));
         const sessionWords = savedSession.vocabularyIds.map((id) => wordById.get(id));
         const remainingWords = sessionWords
           .slice(savedSession.currentIndex)
@@ -150,11 +150,13 @@ export default function StudyPage() {
       .finally(() => setIsStarting(false));
   };
 
-  const handleStartStudy = (options: StudyOptions) => {
+  const handleStartStudy = (options: StudyOptions, remember = true) => {
     setMessage(null);
-    const nextPrefs: StudyPrefs = { mode: options.mode, folderIds: options.selectedFolderIds, minutes: options.minutes };
-    persistSetting(PREFS_KEY, JSON.stringify(nextPrefs));
-    setPrefs(nextPrefs);
+    if (remember) {
+      const nextPrefs: StudyPrefs = { mode: options.mode, folderIds: options.selectedFolderIds, minutes: options.minutes };
+      persistSetting(PREFS_KEY, JSON.stringify(nextPrefs));
+      setPrefs(nextPrefs);
+    }
 
     const folderSet = options.folderIds ? new Set(options.folderIds) : null;
     let pool = vocabularies.filter((word) => isActive(word) && (!folderSet || (word.folderId && folderSet.has(word.folderId))));
@@ -210,7 +212,7 @@ export default function StudyPage() {
     [paramFolder, folders, prefs.folderIds],
   );
 
-  // One tap from the dashboard: once the library is in, repeat the last scope without showing the form.
+  // The dashboard plans across all topics. Leave the custom session preferences intact.
   useEffect(() => {
     if (!autoStart || isLoading || !prefsReady || autoStartHandledRef.current) return;
     autoStartHandledRef.current = true;
@@ -218,7 +220,7 @@ export default function StudyPage() {
     router.replace('/study');
     if (sessionQueue || studySession || loadError) return;
     const known = new Set(folders.map((folder) => folder.id));
-    const selected = (paramFolder ? [paramFolder] : prefs.folderIds).filter((id) => known.has(id));
+    const selected = (paramFolder ? [paramFolder] : []).filter((id) => known.has(id));
     const scope = new Set<string>();
     for (const id of selected) getFolderScopeIds(folders, id).forEach((scopeId) => scope.add(scopeId));
     startRef.current({
@@ -226,8 +228,8 @@ export default function StudyPage() {
       selectedFolderIds: selected,
       includeNotDue: false,
       mode: prefs.mode,
-      minutes: prefs.minutes,
-    });
+      minutes: null,
+    }, false);
   }, [autoStart, isLoading, prefsReady, sessionQueue, studySession, loadError, folders, prefs, paramFolder, router]);
 
   const handleChangePrefs = (next: DailyPrefs) => {
@@ -239,10 +241,9 @@ export default function StudyPage() {
   const backlogToSpread = () => {
     const now = Date.now();
     const overdue = vocabularies
-      .filter((word) => isActive(word) && word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now)
-      .sort((a, b) => new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime());
+      .filter((word) => isActive(word) && word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now);
     const keep = dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50;
-    return overdue.slice(keep);
+    return buildStudyQueue(overdue, 0, 0, now).queue.slice(keep);
   };
 
   const handleSpreadBacklog = async () => {
@@ -331,14 +332,7 @@ export default function StudyPage() {
       </Suspense>
       <div className="space-y-6">
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Flashcard Spaced Repetition Study
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Active recall practice for IELTS retention. Ratings schedule next review automatically.
-          </p>
-        </div>
+        {inSession && <h1 className="sr-only">Flashcard study</h1>}
 
         {!sessionQueue || !studySession ? (
           <>
@@ -353,6 +347,7 @@ export default function StudyPage() {
             initialMode={prefs.mode}
             initialFolderIds={initialFolderIds}
             initialMinutes={prefs.minutes}
+            examPhase={examPhase(examGoal)}
             dailyPrefs={dailyPrefs}
             activity={activity}
             onChangePrefs={handleChangePrefs}
@@ -377,7 +372,7 @@ export default function StudyPage() {
             onSuspendWord={handleSuspendWord}
           />
         )}
-        {showSpreadConfirm && <ConfirmDialog title="Spread overdue cards?" message={`Keep the ${dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50} most overdue cards for today and distribute ${spreadCount} others over the next 7 days?`} confirmLabel="Spread backlog" busy={isStarting} onConfirm={() => void confirmSpreadBacklog()} onCancel={() => setShowSpreadConfirm(false)} />}
+        {showSpreadConfirm && <ConfirmDialog title="Spread overdue cards?" message={`Keep the ${dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50} highest-risk reviews for today and distribute ${spreadCount} others over the next 7 days?`} confirmLabel="Spread backlog" busy={isStarting} onConfirm={() => void confirmSpreadBacklog()} onCancel={() => setShowSpreadConfirm(false)} />}
       </div>
     </Shell>
   );

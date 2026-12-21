@@ -1,4 +1,4 @@
-import { Vocabulary } from '@/types';
+import { DashboardWord, Vocabulary } from '@/types';
 import { persistSetting } from './settings';
 import { SchedulingState, scheduleReview } from './spacedRepetition';
 
@@ -32,7 +32,7 @@ export type ExamPhase = 'normal' | 'final-week' | 'day-before' | 'past';
 /** Days before the exam during which no new words are started. */
 export const FINAL_WEEK_DAYS = 7;
 
-export type ExamStatus = 'on-track' | 'tight' | 'behind';
+export type ExamStatus = 'on-track' | 'tight' | 'behind' | 'unstarted';
 
 export interface ExamPlan {
   daysLeft: number;
@@ -159,10 +159,10 @@ function toDateKey(date: Date): string {
  * are left when the final week begins, and how many reviews the schedule will
  * ask for on top (new words started along the way are simulated too).
  */
-export function planForExam(date: string, words: Vocabulary[], prefs: ExamPlanPrefs, now = new Date()): ExamPlan {
+export function planForExam(date: string, words: DashboardWord[], prefs: ExamPlanPrefs, now = new Date()): ExamPlan {
   const daysLeft = daysUntil(date, now);
   const phase = examPhaseForDays(daysLeft);
-  const newWordsLeft = words.filter((word) => word.status === 'new').length;
+  const newWordsLeft = words.filter((word) => word.status === 'new' && !word.suspendedAt).length;
   if (phase === 'past') {
     return { daysLeft, phase, isPast: true, newPerDayNeeded: 0, reviewsPerDayNeeded: 0, cardsPerDayNeeded: 0, lastNewWordDate: null, status: 'on-track' };
   }
@@ -199,7 +199,9 @@ export function planForExam(date: string, words: Vocabulary[], prefs: ExamPlanPr
   const cardsPerDayNeeded = newPerDayNeeded + reviewsPerDayNeeded;
 
   const limitTooLow = prefs.newPerDay > 0 && newPerDayNeeded > prefs.newPerDay;
-  const status: ExamStatus = limitTooLow || cardsPerDayNeeded > prefs.dailyGoal
+  const status: ExamStatus = studyDays <= 0 && newWordsLeft > 0
+    ? 'unstarted'
+    : limitTooLow || cardsPerDayNeeded > prefs.dailyGoal
     ? 'behind'
     : cardsPerDayNeeded > prefs.dailyGoal * 0.8
       ? 'tight'

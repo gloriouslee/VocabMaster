@@ -252,7 +252,7 @@ export function ratingHelpVisible(stored: string | null): boolean {
 
 export const RATING_HELP: ReadonlyArray<{ rating: Rating; title: string; text: string }> = [
   { rating: 'forgot', title: 'Forgot', text: 'Blank or wrong. The card comes back in a few cards; a card that already had a schedule keeps part of it for after relearning.' },
-  { rating: 'hard', title: 'Hard', text: 'Recalled, but slowly or only partly. Its next gap grows only a little, and it does not come back in this session.' },
+  { rating: 'hard', title: 'Hard', text: 'Recalled slowly or partly. A new card returns in this session. A scheduled card gets a shorter interval than a Good answer.' },
   { rating: 'good', title: 'Good', text: 'Recalled correctly. A new card returns once more in this session before it earns its first day; otherwise it is scheduled for the day shown.' },
   { rating: 'easy', title: 'Easy', text: 'Instant and certain. A longer gap than Good, and the card becomes easier to grow.' },
 ];

@@ -1,6 +1,9 @@
 import { Vocabulary } from '@/types';
+
 import type { ExamPhase } from './examGoal';
 import { persistSetting } from './settings';
+
+type ScheduledWord = Pick<Vocabulary, 'status' | 'nextReviewAt' | 'suspendedAt'>;
 
 export interface DailyPrefs {
   /** Cards the learner aims to review each day. */
@@ -95,10 +98,10 @@ export function cardsForMinutes(minutes: number): number {
 }
 
 /** Paused (leech) cards keep their schedule but never count as due. */
-const isReview = (word: Vocabulary) => word.status !== 'new' && !word.suspendedAt;
-const isDue = (word: Vocabulary, now: number) => new Date(word.nextReviewAt).getTime() <= now;
+const isReview = (word: ScheduledWord) => word.status !== 'new' && !word.suspendedAt;
+const isDue = (word: ScheduledWord, now: number) => new Date(word.nextReviewAt).getTime() <= now;
 
-export function countDueReviews(words: Vocabulary[], now = Date.now()): number {
+export function countDueReviews(words: ScheduledWord[], now = Date.now()): number {
   return words.filter((word) => isReview(word) && isDue(word, now)).length;
 }
 
@@ -112,7 +115,7 @@ export interface ForecastDay {
 const startOfLocalDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
 /** Reviews expected now (including overdue) and on each of the next `days` calendar days. */
-export function dueForecast(words: Vocabulary[], days = 7, now = new Date()): ForecastDay[] {
+export function dueForecast(words: ScheduledWord[], days = 7, now = new Date()): ForecastDay[] {
   const today = startOfLocalDay(now).getTime();
   const dayMs = 24 * 60 * 60 * 1000;
   const buckets = Array.from({ length: days + 1 }, (_, offset) => {
@@ -133,7 +136,7 @@ export function dueForecast(words: Vocabulary[], days = 7, now = new Date()): Fo
   return buckets;
 }
 
-export type NextStepKind = 'review-due' | 'learn-new' | 'spread-backlog' | 'goal-met-practice' | 'all-done';
+export type NextStepKind = 'review-due' | 'learn-new' | 'spread-backlog' | 'goal-met-practice' | 'plan-complete' | 'all-done';
 
 export interface NextStepInput {
   prefs: DailyPrefs;
@@ -185,7 +188,8 @@ export function nextStep(input: NextStepInput): NextStep {
     minutes: estimateMinutes(cards),
   });
 
-  if (dueNow >= BACKLOG_RESTART_THRESHOLD) return step('spread-backlog');
+  if (examPhase !== 'day-before' && dueNow >= BACKLOG_RESTART_THRESHOLD && dueNow > (prefs.maxReviews || 50)) return step('spread-backlog');
+  if (cards === 0 && activity.reviewsToday > 0 && activity.reviewsToday < prefs.dailyGoal) return step('plan-complete');
   if (cards === 0) return step('all-done');
   if (activity.reviewsToday >= prefs.dailyGoal) return step('goal-met-practice');
   return step(reviews > 0 ? 'review-due' : 'learn-new');

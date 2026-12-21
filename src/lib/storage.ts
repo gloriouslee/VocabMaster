@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/types/database';
-import { Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
+import { DashboardWord, Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
 import { Rating } from './spacedRepetition';
 import type { TodayActivity } from './dailyPlan';
 import { normalizeWord } from './normalizeWord';
@@ -102,6 +102,29 @@ async function fetchAll<T>(
   }
 }
 
+// Count once, then request up to three pages concurrently in a stable order.
+async function fetchLibrary<T>(page: (from: number, to: number) => PromiseLike<{
+  data: T[] | null; error: { message: string } | null; count: number | null;
+}>): Promise<T[]> {
+  const first = await page(0, PAGE_SIZE - 1);
+  if (first.error) throw first.error;
+  const rows = first.data ?? [];
+  if (first.count === null) return rows.length < PAGE_SIZE ? rows : fetchAll(page);
+  const size = rows.length;
+  if (!size) return rows;
+  for (let offset = size; offset < first.count; offset += 3 * size) {
+    const pages = [];
+    for (let from = offset; from < Math.min(first.count, offset + 3 * size); from += size) {
+      pages.push(page(from, from + size - 1));
+    }
+    for (const { data, error } of await Promise.all(pages)) {
+      if (error) throw error;
+      rows.push(...(data ?? []));
+    }
+  }
+  return rows;
+}
+
 function chunk<T>(items: T[], size: number): T[][] {
   const groups: T[][] = [];
   for (let start = 0; start < items.length; start += size) groups.push(items.slice(start, start + size));
@@ -134,10 +157,13 @@ function mapFolder(row: FolderRow): Folder {
   };
 }
 
-function mapVocabulary(row: VocabularyRow): Vocabulary {
+type DashboardRow = Pick<VocabularyRow,
+  'id' | 'folder_id' | 'word' | 'meaning' | 'word_type' | 'phonetic' | 'level' | 'example' |
+  'status' | 'next_review_at' | 'interval_days' | 'repetitions' | 'ease_factor' | 'suspended_at'>;
+
+function mapDashboardWord(row: DashboardRow): DashboardWord {
   return {
     id: row.id,
-    importBatchId: row.import_batch_id,
     folderId: row.folder_id,
     word: row.word,
     meaning: row.meaning,
@@ -150,8 +176,15 @@ function mapVocabulary(row: VocabularyRow): Vocabulary {
     intervalDays: row.interval_days,
     repetitions: row.repetitions,
     easeFactor: row.ease_factor,
-    lapses: row.lapses,
     suspendedAt: row.suspended_at,
+  };
+}
+
+function mapVocabulary(row: VocabularyRow): Vocabulary {
+  return {
+    ...mapDashboardWord(row),
+    importBatchId: row.import_batch_id,
+    lapses: row.lapses,
     productiveSuccesses: row.productive_successes,
     lapseIntervalDays: row.lapse_interval_days,
     notes: row.notes,
@@ -190,6 +223,8 @@ function mapMistake(row: MistakeRow): MistakeLog {
   };
 }
 
+type ActivityRow = Database['public']['Functions']['activity_summary']['Returns'][number];
+
 /** Calendar day (YYYY-MM-DD) in the learner's local timezone, so "today" rolls over at local midnight. */
 function localDayKey(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -207,29 +242,74 @@ function previousDay(date: string): string {
   return value.toISOString().slice(0, 10);
 }
 
-function streaks(activeDates: Set<string>, today: string) {
-  const sorted = [...activeDates].sort((a, b) => b.localeCompare(a));
-  let currentStreak = 0;
-  if (sorted[0] === today || sorted[0] === previousDay(today)) {
-    let expected = sorted[0];
-    for (const date of sorted) {
-      if (date !== expected) break;
-      currentStreak += 1;
-      expected = previousDay(expected);
+// Compatibility for installations still running the previous schema.
+async function legacyActivity(userId: string): Promise<ActivityRow> {
+  const now = new Date();
+  const today = localDayKey(now);
+  const [logs, quizzes, due] = await Promise.all([
+    fetchAll((from, to) => client().from('review_logs').select('reviewed_at,vocabulary_id,source')
+      .eq('user_id', userId).eq('relearn', false).order('id').range(from, to)),
+    fetchAll((from, to) => client().from('quiz_results').select('created_at,total_questions')
+      .eq('user_id', userId).order('id').range(from, to)),
+    client().from('vocabularies').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).neq('status', 'new').is('suspended_at', null).lte('next_review_at', now.toISOString()),
+  ]);
+  if (due.error) throw due.error;
+  const dates = new Set<string>();
+  const seen = new Set<string>();
+  const reviewed = new Set<string>();
+  let answers = 0;
+  let reviews = 0;
+  for (const log of logs) {
+    const day = dayKey(log.reviewed_at);
+    dates.add(day);
+    if (day < today) seen.add(log.vocabulary_id);
+    if (day === today) {
+      reviewed.add(log.vocabulary_id);
+      reviews++;
+      if (log.source === 'study') answers++;
     }
   }
-
-  let bestStreak = 0;
-  let run = 0;
-  let expected: string | undefined;
-  for (const date of [...activeDates].sort()) {
-    run = expected && date === expected ? run + 1 : 1;
-    bestStreak = Math.max(bestStreak, run);
-    const next = new Date(`${date}T00:00:00.000Z`);
-    next.setUTCDate(next.getUTCDate() + 1);
-    expected = next.toISOString().slice(0, 10);
+  for (const quiz of quizzes) {
+    const day = dayKey(quiz.created_at);
+    dates.add(day);
+    if (day === today) answers += quiz.total_questions;
   }
-  return { currentStreak, bestStreak };
+  const sorted = [...dates].sort().reverse();
+  let run = 0;
+  let best = 0;
+  let current = 0;
+  for (const [i, date] of sorted.entries()) {
+    run = i && date === previousDay(sorted[i - 1]) ? run + 1 : 1;
+    best = Math.max(best, run);
+    if (run === i + 1 && sorted[0] >= previousDay(today)) current = run;
+  }
+  return {
+    current_streak: current, best_streak: best, last_active_date: sorted[0] ?? today,
+    answers_today: answers, reviews_today: reviews, due_now: due.count ?? 0,
+    new_today: [...reviewed].filter((id) => !seen.has(id)).length,
+  };
+}
+
+// The page and Shell mount together. Share only the overlapping request for this
+// account, so returning to a screen after a write always reads fresh totals.
+const activityRequests = new Map<string, Promise<ActivityRow>>();
+
+async function activitySummary(): Promise<ActivityRow> {
+  const userId = await currentUserId();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const key = userId + '/' + zone;
+  const pending = activityRequests.get(key);
+  if (pending) return pending;
+  const request = Promise.resolve(client().rpc('activity_summary', { p_timezone: zone }).single())
+    .then(({ data, error }) => {
+      if (error?.code === 'PGRST202' || error?.code === '42883') return legacyActivity(userId);
+      if (error) throw error;
+      return data;
+    })
+    .finally(() => activityRequests.delete(key));
+  activityRequests.set(key, request);
+  return request;
 }
 
 function mapVocabularyInput(vocab: VocabularyInput, userId: string): TablesInsert<'vocabularies'> {
@@ -291,10 +371,20 @@ export const StorageService = {
     if (error) throw error;
   },
 
+  async getDashboardWords(): Promise<DashboardWord[]> {
+    const userId = await currentUserId();
+    const columns = 'id,folder_id,word,meaning,word_type,phonetic,level,example,status,next_review_at,interval_days,repetitions,ease_factor,suspended_at';
+    const rows = await fetchLibrary((from, to) =>
+      client().from('vocabularies').select(columns, from === 0 ? { count: 'exact' } : {})
+        .eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to));
+    return rows.map(mapDashboardWord);
+  },
+
   async getVocabularies(): Promise<Vocabulary[]> {
     const userId = await currentUserId();
-    const rows = await fetchAll((from, to) =>
-      client().from('vocabularies').select('*').eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to));
+    const rows = await fetchLibrary((from, to) =>
+      client().from('vocabularies').select('*', from === 0 ? { count: 'exact' } : {})
+        .eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to));
     return rows.map(mapVocabulary);
   },
 
@@ -423,41 +513,12 @@ export const StorageService = {
 
   /** Number of already-studied cards that are due for review right now; paused leeches are not. */
   async getDueCount(): Promise<number> {
-    const userId = await currentUserId();
-    const { count, error } = await client()
-      .from('vocabularies')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', userId)
-      .neq('status', 'new')
-      .is('suspended_at', null)
-      .lte('next_review_at', new Date().toISOString());
-    if (error) throw error;
-    return count || 0;
+    return (await activitySummary()).due_now;
   },
 
-  /** Flashcard reviews done since local midnight, and how many of those words were seen for the first time. */
   async getTodayActivity(): Promise<TodayActivity> {
-    const userId = await currentUserId();
-    const midnight = new Date();
-    midnight.setHours(0, 0, 0, 0);
-    const since = midnight.toISOString();
-    // Same-session repeats (relearn steps) belong to the review that started them.
-    const todayLogs = await fetchAll((from, to) =>
-      client().from('review_logs').select('vocabulary_id').eq('user_id', userId).eq('relearn', false).gte('reviewed_at', since).order('id').range(from, to));
-    const todayIds = [...new Set(todayLogs.map((row) => row.vocabulary_id))];
-    if (todayIds.length === 0) return { reviewsToday: 0, newToday: 0 };
-
-    // Chunked so the id list never makes the request URL too long.
-    const seenBefore = new Set<string>();
-    await Promise.all(chunk(todayIds, 50).map(async (ids) => {
-      const rows = await fetchAll((from, to) =>
-        client().from('review_logs').select('vocabulary_id').eq('user_id', userId).eq('relearn', false).lt('reviewed_at', since).in('vocabulary_id', ids).order('id').range(from, to));
-      for (const row of rows) seenBefore.add(row.vocabulary_id);
-    }));
-    return {
-      reviewsToday: todayLogs.length,
-      newToday: todayIds.filter((id) => !seenBefore.has(id)).length,
-    };
+    const summary = await activitySummary();
+    return { reviewsToday: summary.reviews_today, newToday: summary.new_today };
   },
 
   /** Spreads the given overdue cards across the next `days` days so a backlog becomes manageable. */
@@ -467,7 +528,7 @@ export const StorageService = {
     const now = Date.now();
     for (let start = 0; start < ids.length; start += 10) {
       await Promise.all(ids.slice(start, start + 10).map((id, offset) => {
-        const dayOffset = Math.floor((start + offset) / perDay);
+        const dayOffset = 1 + Math.floor((start + offset) / perDay);
         return this.updateVocabulary(id, { nextReviewAt: new Date(now + dayOffset * dayMs).toISOString() });
       }));
     }
@@ -654,29 +715,13 @@ export const StorageService = {
   },
 
   async getUserStats(): Promise<UserStats> {
-    const userId = await currentUserId();
-    const [reviewRows, quizRows] = await Promise.all([
-      fetchAll((from, to) => client().from('review_logs').select('reviewed_at').eq('user_id', userId).eq('relearn', false).order('id').range(from, to)),
-      fetchAll((from, to) => client().from('quiz_results').select('created_at,total_questions').eq('user_id', userId).order('id').range(from, to)),
-    ]);
-    const reviews = { data: reviewRows };
-    const quizzes = { data: quizRows };
-
-    const today = localDayKey(new Date());
-    const reviewDates = reviews.data.map((row) => dayKey(row.reviewed_at));
-    const quizDates = quizzes.data.map((row) => dayKey(row.created_at));
-    const activityDates = new Set([...reviewDates, ...quizDates]);
-    const { currentStreak, bestStreak } = streaks(activityDates, today);
-    const wordsStudiedToday = reviews.data.filter((row) => dayKey(row.reviewed_at) === today).length +
-      quizzes.data.filter((row) => dayKey(row.created_at) === today).reduce((sum, row) => sum + row.total_questions, 0);
-    const lastActiveDate = [...activityDates].sort((a, b) => b.localeCompare(a))[0] || today;
-
+    const summary = await activitySummary();
     return {
-      currentStreak,
-      bestStreak,
-      lastActiveDate,
-      wordsStudiedToday,
-      reviewsCompletedToday: wordsStudiedToday,
+      currentStreak: summary.current_streak,
+      bestStreak: summary.best_streak,
+      lastActiveDate: summary.last_active_date,
+      wordsStudiedToday: summary.answers_today,
+      reviewsCompletedToday: summary.reviews_today,
     };
   },
 };

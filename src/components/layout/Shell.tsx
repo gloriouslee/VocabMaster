@@ -173,7 +173,9 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
       </div>
       {menuOpen && <MobileMenu today={today} onClose={() => setMenuOpen(false)} />}
       <div className="flex-1 flex flex-col min-w-0">
-        <Header stats={stats} userEmail={userEmail} profile={profile} onSignOut={handleSignOut} onMenuClick={() => setMenuOpen(true)} />
+        <div className={hideMobileNav ? 'hidden md:contents' : 'contents'}>
+          <Header stats={stats} userEmail={userEmail} profile={profile} onSignOut={handleSignOut} onMenuClick={() => setMenuOpen(true)} />
+        </div>
         <main className="flex-1 p-4 pb-24 md:p-8 md:pb-8 max-w-[1600px] w-full mx-auto">
           {banner && (
             <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">

@@ -261,43 +261,13 @@ export function ImportWizard({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Import Vocabulary List</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Upload Excel (.xlsx), CSV or text files, or paste a list. Each import can be up to {(MAX_IMPORT_FILE_BYTES / (1024 * 1024)).toLocaleString()} MB and {MAX_IMPORT_ROWS.toLocaleString()} rows.
-          </p>
-        </div>
-
-        {/* Wizard Steps indicator */}
-        <div className="flex items-center space-x-2 text-xs font-semibold">
-          <span
-            className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 ${
-              step === 'upload'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-            }`}
-          >
-            <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">
-              1
-            </span>
-            Upload File
-          </span>
-          <ArrowRight className="w-4 h-4 text-slate-300" />
-          <span
-            className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 ${
-              step === 'preview'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-500'
-            }`}
-          >
-            <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">
-              2
-            </span>
-            Review & Validate
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <ol aria-label="Import steps" className="flex items-center gap-3 font-semibold">
+          <li aria-current={step === 'upload' ? 'step' : undefined} className={step === 'upload' ? 'text-blue-700' : 'text-emerald-700'}>1. Add list</li>
+          <li aria-hidden="true"><ArrowRight className="h-4 w-4 text-slate-400" /></li>
+          <li aria-current={step === 'preview' ? 'step' : undefined} className={step === 'preview' ? 'text-blue-700' : 'text-slate-500'}>2. Review words</li>
+        </ol>
+        <p className="text-xs text-slate-600">Up to {(MAX_IMPORT_FILE_BYTES / (1024 * 1024)).toLocaleString()} MB · {MAX_IMPORT_ROWS.toLocaleString()} rows</p>
       </div>
 
       {step === 'upload' ? (
@@ -308,7 +278,7 @@ export function ImportWizard({
               onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
               onDragLeave={() => setIsDragging(false)}
               onDrop={(e) => void handleDrop(e)}
-              className={`bg-white p-8 rounded-2xl border-2 border-dashed transition-colors text-center space-y-4 shadow-sm ${isDragging ? 'border-blue-500 bg-blue-50/50' : 'border-slate-300 hover:border-blue-500'}`}
+              className={`flex flex-col items-center justify-center bg-white p-5 sm:p-7 rounded-2xl border-2 border-dashed transition-colors text-center space-y-4 shadow-sm ${isDragging ? 'border-blue-500 bg-blue-50/50' : 'border-slate-300 hover:border-blue-500'}`}
             >
               <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
                 <UploadCloud className="w-8 h-8" />
@@ -316,31 +286,32 @@ export function ImportWizard({
 
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Drag & Drop your vocabulary file here
+                  Drop your file here
                 </h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                  Supports Excel (.xlsx), CSV (.csv) and text (.txt, .tsv) files. Required columns: <strong>Word</strong> and <strong>Vietnamese Meaning</strong>. Word type, phonetic, level, example, folder, collocations, word family, synonyms and notes are optional; separate list entries with &quot;;&quot;.
+                  Excel, CSV, TXT or TSV. Include <strong>Word</strong> and <strong>Vietnamese Meaning</strong> columns.
                 </p>
               </div>
 
-              <label className="inline-flex items-center space-x-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs cursor-pointer transition-colors shadow-sm">
+              <label className="study-primary cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 focus-within:ring-offset-2">
                 <FileSpreadsheet className="w-4 h-4" />
-                <span>Choose File to Import</span>
+                <span>Choose file</span>
                 <input
                   type="file"
                   accept={ACCEPTED_EXTENSIONS.join(',')}
                   onChange={handleFileUpload}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
+              <details className="text-sm text-slate-600"><summary className="cursor-pointer font-medium text-blue-700">Optional columns</summary><p className="mt-2">Word type, phonetic, level, example, folder, collocations, word family, synonyms and notes. Separate list entries with semicolons.</p></details>
             </div>
 
             {/* Paste box for Quizlet/Anki exports, spreadsheet cells and hand-written lists. */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
+            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <ClipboardPaste className="w-5 h-5 text-blue-600" />
-                  Or paste a list
+                  Paste a list
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
                   One word per line with its meaning after a tab, &quot;-&quot;, &quot;:&quot;, &quot;;&quot; or &quot;,&quot;. Quizlet and Anki exports and cells copied from Google Sheets or Excel work as they are.
@@ -350,16 +321,16 @@ export function ImportWizard({
                 aria-label="Paste a vocabulary list"
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
-                rows={8}
+                rows={5}
                 spellCheck={false}
                 placeholder={'mitigate\tgiảm nhẹ, làm dịu bớt\nresilient - kiên cường\nemission: khí thải'}
-                className="w-full flex-1 resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500"
+                className="w-full flex-1 resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500"
               />
               <button
                 type="button"
                 onClick={handlePasteImport}
                 disabled={!pastedText.trim() || loading}
-                className="inline-flex items-center justify-center gap-2 self-start px-5 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
+                className="study-primary self-start"
               >
                 <ArrowRight className="w-4 h-4" />
                 Preview pasted list

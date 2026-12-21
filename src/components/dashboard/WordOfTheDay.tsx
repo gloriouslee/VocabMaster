@@ -3,16 +3,16 @@
 import React, { useState, useEffect } from 'react';
 import { Volume2, Sparkles, RefreshCw, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import { Vocabulary } from '@/types';
+import { DashboardWord } from '@/types';
 import { speak } from '@/lib/speech';
 import { splitExample } from '@/lib/cards';
 
 interface WordOfTheDayProps {
-  vocabularies: Vocabulary[];
+  vocabularies: DashboardWord[];
 }
 
 export function WordOfTheDay({ vocabularies }: WordOfTheDayProps) {
-  const [currentWord, setCurrentWord] = useState<Vocabulary | null>(null);
+  const [currentWord, setCurrentWord] = useState<DashboardWord | null>(null);
 
   useEffect(() => {
     if (vocabularies.length > 0) {

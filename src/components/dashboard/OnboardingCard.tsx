@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
+import { StarterPreview } from '@/components/common/StarterPreview';
 import Link from 'next/link';
-import { Sparkles, FileSpreadsheet, PenLine, Layers, Check } from 'lucide-react';
-import { STARTER_PACK_SIZE } from '@/lib/starterPack';
+import { ArrowRight, FileSpreadsheet, PenLine, Compass, Plus, Check } from 'lucide-react';
+import { STARTER_PACK, STARTER_PACK_SIZE } from '@/lib/starterPack';
 
 interface OnboardingCardProps {
   /** Adds the starter words; resolves with how many were added. */
@@ -28,53 +30,66 @@ export function OnboardingCard({ onAddStarterPack }: OnboardingCardProps) {
     }
   };
 
+  const sources = [
+    { href: '/import', icon: FileSpreadsheet, title: 'Import a file', detail: 'Upload an Excel or CSV word list.' },
+    { href: '/library', icon: PenLine, title: 'Add your own words', detail: 'Save words and examples in your library.' },
+    { href: '/explore', icon: Compass, title: 'Explore collections', detail: 'Browse lists shared by other learners.' },
+  ];
+
   return (
-    <section aria-label="Get started" className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 p-6 shadow-sm">
-      <h2 className="text-lg font-extrabold text-slate-900">Welcome to VocabMaster</h2>
-      <p className="mt-1 max-w-xl text-sm text-slate-600">
-        Your library is empty. Pick the quickest way to start; you will review a few cards a day and the app schedules everything else.
-      </p>
-
-      <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="flex flex-col justify-between rounded-xl border border-blue-100 bg-white p-4">
-          <div>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-600"><Sparkles className="h-5 w-5" /></span>
-            <h3 className="mt-3 text-sm font-bold text-slate-900">Start with {STARTER_PACK_SIZE} IELTS words</h3>
-            <p className="mt-1 text-xs text-slate-500">Common academic words in 5 topics, each with a Vietnamese meaning and an example.</p>
+    <section data-drawn aria-label="Get started" className="space-y-6">
+      <div className="relative isolate overflow-hidden rounded-3xl bg-blue-950 bg-[url('/illustrations/night.svg')] bg-[length:100%_155%] bg-bottom p-5 text-white sm:p-8 xl:p-10">
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-blue-950 via-blue-950/90 to-blue-950/20" />
+        <Image
+          src="/illustrations/reader.svg" alt="" width={520} height={450} unoptimized
+          className="absolute right-3 top-4 -z-10 w-[28%] max-w-[98px] sm:right-[3%] sm:top-1/2 sm:w-[32%] sm:max-w-[315px] sm:-translate-y-1/2"
+        />
+        <div className="sm:w-[63%]">
+          <p className="text-sm font-semibold text-blue-200">IELTS starter pack</p>
+          <h1 className="mt-2 min-h-12 max-w-[70%] sm:min-h-0 text-2xl font-bold tracking-tight sm:max-w-none lg:text-3xl xl:text-4xl">
+            Start with {STARTER_PACK_SIZE} words
+          </h1>
+          <p className="mt-4 max-w-md text-sm leading-6 text-blue-50 lg:text-base">
+            Learn words across {STARTER_PACK.length} topics with Vietnamese meanings and English examples. We’ll schedule your reviews.
+          </p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            {added !== null ? (
+              <Link href="/study" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-blue-900">
+                <Check size={17} /> {added} words added. Start studying
+              </Link>
+            ) : (
+              <button
+                type="button" onClick={handleAdd} disabled={isAdding}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-blue-900 hover:bg-blue-50 disabled:opacity-60"
+              >
+                <Plus aria-hidden="true" size={17} /> {isAdding ? 'Adding…' : 'Add starter pack'}
+              </button>
+            )}
+            <StarterPreview className="border border-white/40 bg-blue-950/50 px-4 text-white hover:bg-blue-900" />
           </div>
-          {added !== null ? (
-            <Link href="/study" className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">
-              <Check className="h-4 w-4" /> {added} words added. Start studying
-            </Link>
-          ) : (
-            <button type="button" onClick={() => void handleAdd()} disabled={isAdding} className="mt-4 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60">
-              {isAdding ? 'Adding…' : 'Add starter words'}
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-col justify-between rounded-xl border border-blue-100 bg-white p-4">
-          <div>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600"><FileSpreadsheet className="h-5 w-5" /></span>
-            <h3 className="mt-3 text-sm font-bold text-slate-900">Import your own list</h3>
-            <p className="mt-1 text-xs text-slate-500">Bring words from an Excel or CSV file you already have.</p>
-          </div>
-          <Link href="/import" className="mt-4 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-bold text-slate-700 hover:bg-slate-50">Import a file</Link>
-        </div>
-
-        <div className="flex flex-col justify-between rounded-xl border border-blue-100 bg-white p-4">
-          <div>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600"><PenLine className="h-5 w-5" /></span>
-            <h3 className="mt-3 text-sm font-bold text-slate-900">Add words as you meet them</h3>
-            <p className="mt-1 text-xs text-slate-500">Found a new word while reading? Save it with its meaning and example.</p>
-          </div>
-          <Link href="/library" className="mt-4 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-bold text-slate-700 hover:bg-slate-50">Open the library</Link>
+          {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
         </div>
       </div>
 
-      <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500"><Layers className="h-3.5 w-3.5" /> Tip: set your exam date and daily goal in Settings so the app can plan your days.</p>
-      <p className="text-xs text-slate-500">Already have a VocabMaster backup? <Link href="/settings#backup-restore" className="font-semibold text-blue-600 hover:underline">Restore it from Settings</Link>.</p>
-      {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
+      <div>
+        <h2 className="mb-3 text-lg font-bold text-slate-900">Other ways to get started</h2>
+        <div className="grid gap-3 xl:grid-cols-3">
+          {sources.map(({ href, icon: Icon, title, detail }) => (
+            <Link key={href} href={href} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-400">
+              <Icon aria-hidden="true" className="h-6 w-6 shrink-0 text-blue-600" />
+              <span className="flex-1">
+                <span className="block font-semibold text-slate-900">{title}</span>
+                <span className="mt-1 block text-sm text-slate-600">{detail}</span>
+              </span>
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" />
+            </Link>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-2 text-sm leading-6 text-slate-600">
+        <p>Set your exam date and daily goal in <Link href="/settings" className="font-semibold text-blue-700 hover:underline">Settings</Link>.</p>
+        <p>Already have a backup? <Link href="/settings#backup-restore" className="font-semibold text-blue-700 hover:underline">Restore your library</Link>.</p>
+      </div>
     </section>
   );
 }

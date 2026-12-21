@@ -1,5 +1,7 @@
 'use client';
 
+import { HelpCircle } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
@@ -74,8 +76,8 @@ function readSnapshot(words: Vocabulary[]): QuizSnapshot | null {
   try {
     const saved = JSON.parse(window.localStorage.getItem(SESSION_KEY) || 'null') as QuizSnapshot | null;
     if (!saved || !Array.isArray(saved.questions) || !Array.isArray(saved.answers)) return null;
-    // Drop questions about words that were deleted since the quiz was saved.
-    const existing = new Set(words.map((word) => word.id));
+    // Do not resume questions about deleted or paused words.
+    const existing = new Set(words.filter((word) => !word.suspendedAt).map((word) => word.id));
     const questions = saved.questions.filter((question) => existing.has(question.vocab.id));
     const keptIds = new Set(questions.map((question) => question.id));
     const answers = saved.answers.filter((answer) => keptIds.has(answer.questionId));
@@ -221,7 +223,7 @@ export default function QuizPage() {
     if (generated.length === 0) {
       setMessage(
         options.onlyIds
-          ? 'Those words are no longer in your library.'
+          ? 'These words are paused or no longer in your library.'
           : options.source === 'weak'
             ? 'No weak words found in this scope. Great job! Try random words or check mastered words.'
             : 'No words match this quiz setup. Try another word source.',
@@ -379,18 +381,18 @@ export default function QuizPage() {
   };
 
   return (
-    <Shell>
+    <Shell hideMobileNav={step === 'session'}>
       <Suspense fallback={null}>
         <QuizParamBridge onChange={handleParams} />
       </Suspense>
       <div className="space-y-6">
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">IELTS Vocabulary Quiz</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Check your active recall with choice, listening, fill-in-the-blank and typing questions.
-          </p>
-        </div>
+        {step === 'config' ? (
+          <div className="mx-auto max-w-3xl">
+            <PageHeader icon={HelpCircle} title="Quiz & practice" illustrated
+              description="Choose a goal, then test your recall with your own words." />
+          </div>
+        ) : <h1 className="sr-only">{step === 'summary' ? 'Quiz results' : 'Quiz in progress'}</h1>}
 
         {step === 'config' && (
           <QuizConfig

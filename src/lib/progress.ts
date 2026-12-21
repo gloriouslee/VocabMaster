@@ -1,4 +1,4 @@
-import { Folder, Vocabulary } from '@/types';
+import { DashboardWord, Folder, Vocabulary } from '@/types';
 import { getFolderScopeIds } from './folderScope';
 import { MASTERED_INTERVAL_DAYS } from './spacedRepetition';
 
@@ -10,7 +10,7 @@ export interface MasteryCounts {
 }
 
 /** A word the learner recognises on sight: it has earned a long interval, whether or not it is mastered yet. */
-export function isRecognised(word: Vocabulary): boolean {
+export function isRecognised(word: Pick<Vocabulary, 'intervalDays' | 'status'>): boolean {
   return word.status !== 'new' && (word.intervalDays || 0) >= MASTERED_INTERVAL_DAYS;
 }
 
@@ -18,7 +18,7 @@ export function isRecognised(word: Vocabulary): boolean {
  * The two halves of "mastered": recognising a word (a 21-day interval) and being able to
  * use it (status 'mastered', which also needs productive successes). `canUse` never exceeds `recognise`.
  */
-export function masteryCounts(words: Vocabulary[]): MasteryCounts {
+export function masteryCounts(words: DashboardWord[]): MasteryCounts {
   let recognise = 0;
   let canUse = 0;
   for (const word of words) {
@@ -50,7 +50,7 @@ export const UNFILED_TOPIC_NAME = 'No topic';
  * due), so the dashboard leads with where practice pays off most. Words outside
  * any folder are grouped under a null-id "No topic" row at the end.
  */
-export function topicProgress(folders: Folder[], words: Vocabulary[], now = Date.now()): TopicProgress[] {
+export function topicProgress(folders: Folder[], words: DashboardWord[], now = Date.now()): TopicProgress[] {
   const known = new Set(folders.map((folder) => folder.id));
   // A folder whose parent no longer exists is treated as a topic of its own.
   const topics = folders.filter((folder) => !folder.parentId || !known.has(folder.parentId));

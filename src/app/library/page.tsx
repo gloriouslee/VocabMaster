@@ -1,9 +1,10 @@
 'use client';
 
+import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, Clock3, CheckCircle2, Eye, Plus, Upload } from 'lucide-react';
+import { BookOpen, Clock3, Plus, Upload } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
 import { FolderTree } from '@/components/library/FolderTree';
 import { VocabTable } from '@/components/library/VocabTable';
@@ -237,7 +238,7 @@ export default function LibraryPage() {
   if (!mounted) {
     return (
       <Shell>
-        <div className="space-y-6 animate-pulse">
+        <div className="space-y-4 lg:space-y-5 animate-pulse">
           <div className="h-8 bg-slate-200 rounded-xl w-64" />
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
             <div className="h-64 bg-slate-200 rounded-2xl" />
@@ -257,49 +258,42 @@ export default function LibraryPage() {
             <button type="button" onClick={() => { setMounted(false); void loadLibrary(); }} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Try again</button>
           </p>
         )}
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-600">Your study collection</p>
-            <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-slate-950">Vocabulary library</h1>
-            <p className="mt-1 text-sm text-slate-500">Keep words organized, review due cards, and grow your vocabulary.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/study" className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 shadow-sm transition hover:bg-blue-100">
-              <Clock3 className="h-4 w-4" /> Review {dueCount} due
-            </Link>
-            <Link href="/import" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
-              <Upload className="h-4 w-4" /> Import words
-            </Link>
-            <button onClick={() => { setEditingVocab(null); setIsModalOpen(true); }} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
-              <Plus className="h-4 w-4" /> Add word
-            </button>
-          </div>
-        </div>
+        <PageHeader title="Vocabulary library" icon={BookOpen} illustrated description="Organize your words by topic and choose what to review.">
+          <button type="button" onClick={() => { setEditingVocab(null); setIsModalOpen(true); }} className="study-primary">
+            <Plus size={17} /> Add word
+          </button>
+          <Link href="/import" className="study-secondary"><Upload size={16} /> Import</Link>
+          {dueCount > 0 && <Link href="/study" className="study-secondary hidden sm:inline-flex"><Clock3 size={16} /> Review {dueCount} due</Link>}
+        </PageHeader>
 
-        <section aria-label="Library overview" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><BookOpen className="h-5 w-5" /></span>
-            <div><p className="text-xs font-medium text-slate-500">Total words</p><p className="text-xl font-bold text-slate-900">{vocabularies.length}</p></div>
-          </div>
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><Clock3 className="h-5 w-5" /></span>
-            <div><p className="text-xs font-medium text-slate-500">Due for review</p><p className="text-xl font-bold text-slate-900">{dueCount}</p></div>
-          </div>
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" title="Scheduled 21 or more days ahead">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><Eye className="h-5 w-5" /></span>
-            <div><p className="text-xs font-medium text-slate-500">Recognise</p><p className="text-xl font-bold text-slate-900">{mastery.recognise}</p></div>
-          </div>
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" title="Mastered: recognised and produced from memory at least twice">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><CheckCircle2 className="h-5 w-5" /></span>
-            <div><p className="text-xs font-medium text-slate-500">Can use</p><p className="text-xl font-bold text-slate-900">{mastery.canUse}</p></div>
-          </div>
-        </section>
+        {!loadError && vocabularies.length > 0 && (
+          <dl aria-label="Library overview" className="grid grid-cols-4 divide-x divide-slate-100 rounded-2xl border border-slate-200 bg-white py-3 text-center shadow-sm">
+            {[
+              ['Total', vocabularies.length],
+              ['Due', dueCount],
+              ['Recognise', mastery.recognise],
+              ['Can recall', mastery.canUse],
+            ].map(([label, value]) => (
+              <div key={label} className="relative flex flex-col-reverse items-center gap-1 lg:flex-row lg:justify-center lg:gap-3">
+                <dt className="text-[11px] font-medium text-slate-600 sm:text-sm">
+                  {label === 'Due' && dueCount > 0 ? (
+                    <>
+                      <Link href="/study" aria-label={`Review ${dueCount} due`} className="font-semibold text-blue-700 underline underline-offset-2 after:absolute after:inset-0 sm:hidden">Review</Link>
+                      <span className="hidden sm:inline">Due</span>
+                    </>
+                  ) : label}
+                </dt>
+                <dd className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
         {/* A failed load shows the retry notice above instead of an empty "add your first word" screen. */}
         {!loadError && (
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <details className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:hidden">
-            <summary className="cursor-pointer list-none text-sm font-semibold text-slate-800">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
+          <details className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm xl:hidden">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-800">
               Topics <span className="ml-1 font-normal text-slate-500">({folders.length}) · {selectedFolderId ? folders.find((folder) => folder.id === selectedFolderId)?.name || 'All topics' : 'All topics'}</span>
             </summary>
             <div className="pt-3">
@@ -320,7 +314,7 @@ export default function LibraryPage() {
             </div>
           </details>
 
-          <aside className="sticky top-5 hidden lg:block">
+          <aside className="sticky top-20 hidden xl:block">
             <FolderTree
               folders={folders}
               wordCounts={folderWordCounts}

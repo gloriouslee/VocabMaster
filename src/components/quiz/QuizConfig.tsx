@@ -1,7 +1,8 @@
 'use client';
 
+import { EmptyLibrary } from '@/components/common/EmptyLibrary';
 import React, { useEffect, useMemo, useState } from 'react';
-import { HelpCircle, Play, History, RotateCcw } from 'lucide-react';
+import { Play, History, RotateCcw } from 'lucide-react';
 import { Folder, QuizResult, Vocabulary } from '@/types';
 import { getFolderScopeIds } from '@/lib/folderScope';
 import { FolderPicker } from '@/components/common/FolderPicker';
@@ -131,7 +132,7 @@ export function QuizConfig({
 
   const countFor = (folderId: string) => {
     const ids = getFolderScopeIds(folders, folderId);
-    return vocabularies.filter((word) => word.folderId && ids.has(word.folderId)).length;
+    return vocabularies.filter((word) => !word.suspendedAt && word.folderId && ids.has(word.folderId)).length;
   };
 
   const toggleFolder = (id: string) =>
@@ -147,29 +148,44 @@ export function QuizConfig({
       applyToSchedule,
     });
 
+  if (!isLoading && !message && !resume && !history.length && !vocabularies.length) {
+    return <EmptyLibrary />;
+  }
+
   const recent = history.slice(0, 5);
   const requestedCount = count === 0 ? available : Math.min(count, available ?? count);
   const summaryLine = `${requestedCount === 0 ? 'No' : requestedCount} ${SOURCE_LABELS[source].toLowerCase()} available · ${FORMAT_LABELS[format].split(' (')[0].toLowerCase()}`;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="space-y-2 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 shadow-inner">
-          <HelpCircle className="h-6 w-6" />
+    <div className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <fieldset>
+        <legend className="mb-3 text-base font-bold text-slate-900">Choose your goal</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {[true, false].map((scheduled) => (
+            <label key={String(scheduled)} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${scheduled === applyToSchedule ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}>
+              <input type="radio" name="quiz-goal" checked={scheduled === applyToSchedule} onChange={() => setApplyToSchedule(scheduled)} className="mt-1 h-4 w-4 shrink-0 accent-blue-700" />
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">{scheduled ? 'Scheduled review' : 'Quick check'}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">{scheduled ? 'Answers can change review dates.' : 'Save results and mistakes. Keep review dates.'}</span>
+              </span>
+            </label>
+          ))}
         </div>
-        <h2 className="text-xl font-bold text-slate-900">Vocabulary quiz</h2>
-        <p className="mx-auto max-w-md text-sm text-slate-500">
-          Check what you remember. You choose whether this quiz changes your review schedule.
-        </p>
-      </div>
+      </fieldset>
+      {applyToSchedule && (
+        <details className="text-sm text-slate-600">
+          <summary className="cursor-pointer font-medium text-blue-700">How answers affect your schedule</summary>
+          <p className="mt-2 leading-6">Correct typing advances new or due words. A correct choice on a due word counts as Hard. Missed words return for review. Listening and dictation misses only log a mistake.</p>
+        </details>
+      )}
 
       {resume && (
-        <div className="flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-indigo-900">
+        <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-blue-900">
             <span className="font-semibold">Unfinished quiz</span> · {resume.answered} of {resume.total} answered
           </p>
           <div className="flex gap-2">
-            <button type="button" onClick={onResume} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700">
+            <button type="button" onClick={onResume} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
               <RotateCcw className="h-3.5 w-3.5" /> Resume
             </button>
             <button type="button" onClick={onDiscardResume} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white">Discard</button>
@@ -183,16 +199,12 @@ export function QuizConfig({
         type="button"
         onClick={handleStart}
         disabled={isLoading || tooFewWords || noSourceWords || noVoice}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 text-sm font-bold text-white shadow-md transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+        className="study-primary min-h-12 w-full"
       >
         <Play className="h-4 w-4 fill-white" />
         <span>{isLoading ? 'Loading vocabulary…' : 'Start quiz'}</span>
       </button>
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-        <input type="checkbox" checked={applyToSchedule} onChange={(event) => setApplyToSchedule(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-        <span><span className="font-semibold">Update my review schedule</span><span className="mt-0.5 block text-xs text-slate-500">Typed answers count as Good; a correct choice on a due word counts as Hard; a near-miss spelling is Hard; a miss is Forgot, or just a recheck tomorrow if the word was not due yet. Listening misses only log a mistake. Turn this off for a knowledge check.</span></span>
-      </label>
-      <p className="text-center text-xs text-slate-500">{summaryLine}{selectedFolderIds.length > 0 ? ` · ${selectedFolderIds.length} topic${selectedFolderIds.length === 1 ? '' : 's'}` : ' · whole library'}</p>
+      <p className="text-center text-sm text-slate-600">{summaryLine}{selectedFolderIds.length > 0 ? ` · ${selectedFolderIds.length} topic${selectedFolderIds.length === 1 ? '' : 's'}` : ' · whole library'}</p>
 
       {tooFewWords && (
         <p className="text-center text-sm text-slate-500">
@@ -223,7 +235,7 @@ export function QuizConfig({
           type="button"
           onClick={() => setShowOptions((value) => !value)}
           aria-expanded={showOptions}
-          className="flex w-full items-center justify-between text-sm font-semibold text-slate-700"
+          className="flex min-h-11 w-full items-center justify-between text-sm font-semibold text-slate-700"
         >
           Customize quiz
           <span className="text-xs font-normal text-slate-500">{showOptions ? 'Hide' : 'Show'}</span>

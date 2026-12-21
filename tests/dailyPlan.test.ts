@@ -113,6 +113,11 @@ describe('nextStep', () => {
     expect(step).toMatchObject({ kind: 'spread-backlog', reviews: 50, deferredReviews: 50 });
   });
 
+  it('distinguishes completing the plan from reaching a personal goal', () => {
+    expect(nextStep({ prefs, activity: { reviewsToday: 10, newToday: 10 }, dueNow: 0, newWords: 30 }).kind).toBe('plan-complete');
+    expect(nextStep({ prefs, activity: fresh, dueNow: 130, newWords: 30, examPhase: 'day-before' })).toMatchObject({ kind: 'review-due', cards: 20 });
+  });
+
   it('marks the goal as met while cards remain, and all done once nothing is left', () => {
     expect(nextStep({ prefs, activity: { reviewsToday: 20, newToday: 10 }, dueNow: 3, newWords: 9 })).toMatchObject({ kind: 'goal-met-practice', cards: 3 });
     expect(nextStep({ prefs, activity: { reviewsToday: 20, newToday: 10 }, dueNow: 0, newWords: 9 })).toMatchObject({ kind: 'all-done', cards: 0, minutes: 0 });

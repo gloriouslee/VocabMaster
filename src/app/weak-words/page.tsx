@@ -78,10 +78,7 @@ export default function WeakWordsPage() {
             <button type="button" onClick={load} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Try again</button>
           </p>
         )}
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Weak Words</h1>
-          <p className="mt-1 text-xs text-slate-500">Focus your practice on the words that need it most.</p>
-        </div>
+        {(isLoading || loadError) && <h1 className="sr-only">Weak words</h1>}
         {isLoading ? (
           <div className="mx-auto h-48 max-w-4xl animate-pulse rounded-2xl bg-slate-200" />
         ) : loadError ? null : (

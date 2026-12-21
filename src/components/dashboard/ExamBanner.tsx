@@ -48,13 +48,15 @@ export function ExamBanner({ plan, newWordsLeft, dailyGoal, currentNewPerDay, on
   } else {
     detail = `${plural(newWordsLeft, 'new word')} to start by ${plan.lastNewWordDate}: about ${plan.newPerDayNeeded} new plus ${plural(plan.reviewsPerDayNeeded, 'review')} a day, ${plan.cardsPerDayNeeded} cards in all.`;
   }
-  const statusLine = behind
+  const statusLine = plan.status === 'unstarted'
+    ? `${plural(newWordsLeft, 'word')} still unstudied. Your current plan only covers reviews.`
+    : behind
     ? `Behind: you need about ${plural(plan.cardsPerDayNeeded, 'card')} a day${goalTooLow ? `, and your goal is ${dailyGoal}` : ''}${limitTooLow ? `; your new-word limit of ${currentNewPerDay} is too low` : ''}.`
     : tight
       ? `Tight: ${plan.cardsPerDayNeeded} of your ${dailyGoal} cards a day are spoken for.`
       : null;
 
-  const styles = behind
+  const styles = behind || plan.status === 'unstarted'
     ? { card: 'border-amber-200 bg-amber-50', icon: 'bg-amber-100 text-amber-700' }
     : tight
       ? { card: 'border-blue-200 bg-blue-50/60', icon: 'bg-blue-100 text-blue-700' }
@@ -67,10 +69,12 @@ export function ExamBanner({ plan, newWordsLeft, dailyGoal, currentNewPerDay, on
         <div>
           <p className="text-sm font-bold text-slate-900">{headline}</p>
           <p className="text-xs text-slate-600">{detail}</p>
-          {statusLine && <p className={`text-xs font-semibold ${behind ? 'text-amber-800' : 'text-blue-800'}`}>{statusLine}</p>}
+          {statusLine && <p className={`text-xs font-semibold ${behind || plan.status === 'unstarted' ? 'text-amber-800' : 'text-blue-800'}`}>{statusLine}</p>}
         </div>
       </div>
-      {finalPhase && (
+      {plan.status === 'unstarted' ? (
+        <Link href="/settings#exam" className="shrink-0 text-sm font-semibold text-amber-900 underline">Review my plan</Link>
+      ) : finalPhase && (
         <Link href="/quiz?source=weak" className="shrink-0 text-xs font-bold text-blue-700 hover:underline">Quiz my weak words</Link>
       )}
       {behind && !finalPhase && (

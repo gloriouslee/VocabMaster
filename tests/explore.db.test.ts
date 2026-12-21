@@ -32,15 +32,18 @@ describe('Explore migration (real Postgres)', () => {
     // --- Publishing rules ---
     await fails(A, `select public.publish_collection($1, 'Env words', '', 'All levels', '{}', 'public', 'Alice', null)`, ['00000000-0000-0000-0000-000000000099'], /Folder not found/);
     await fails(B, `select public.publish_collection($1, 'Env words', '', 'All levels', '{}', 'public', 'Bob', null)`, [folder.id], /Folder not found/);
-    const [published] = await as(A, `select * from public.publish_collection($1, 'Environment essentials', 'Core words', 'Band 6.0-7.0', array['Climate','climate',' IELTS ','','a','b','c','d'], 'public', 'Alice', null)`, [folder.id]);
+    const [published] = await as(A, `select * from public.publish_collection_safe($1, 'Environment essentials', 'Core words', 'Band 6.0-7.0', array['Climate','climate',' IELTS ','','a','b','c','d'], 'public', 'Alice', null)`, [folder.id]);
     assert.equal(published.word_count, 5, 'duplicates collapsed, subfolder flattened');
     assert.equal(published.version, 1);
     assert.equal(published.visibility, 'public');
     assert.ok(published.tags.length <= 5 && published.tags.includes('climate'), 'tags cleaned: ' + published.tags);
     const snapshot = await db.query<any>(`select word, notes, collocations, word_family, synonyms from public.collection_words where collection_id = $1 order by position`, [published.id]);
     assert.equal(snapshot.rows.length, 5);
-    assert.deepEqual(snapshot.rows[0], { word: 'mitigate', notes: 'note on mitigate', collocations: ['mitigate risk'], word_family: ['mitigated'], synonyms: ['alt mitigate'] }, 'content columns are snapshotted');
+    assert.deepEqual(snapshot.rows[0], { word: 'mitigate', notes: '', collocations: ['mitigate risk'], word_family: ['mitigated'], synonyms: ['alt mitigate'] }, 'content columns are snapshotted');
 
+    assert.ok(snapshot.rows.every((row) => row.notes === ''));
+    assert.equal((await as(A, "select notes from public.vocabularies where word = 'mitigate'"))[0].notes, 'note on mitigate');
+    await as(A, "update public.vocabularies set notes = 'another private note' where word = 'mitigate'");
     // Editing only the description must not bump the version; changing words must.
     const [meta] = await as(A, `select * from public.publish_collection($1, 'Environment essentials', 'New description', 'Band 6.0-7.0', '{}', 'public', 'Alice', null)`, [folder.id]);
     assert.equal(meta.version, 1, 'metadata edit keeps version');
@@ -74,6 +77,7 @@ describe('Explore migration (real Postgres)', () => {
     assert.equal((await as(A, `select * from public.collection_words`)).length, 6, 'owner reads own words');
     const preview = await as(B, `select * from public.get_collection_words($1, 3)`, [published.id]);
     assert.equal(preview.length, 3);
+    assert.ok(preview.every((row) => row.notes === ''));
     assert.deepEqual(preview[0].collocations, ['mitigate risk'], 'preview carries content columns');
     await db.exec(`select set_config('request.jwt.claim.sub', '', false)`);
 
@@ -85,7 +89,7 @@ describe('Explore migration (real Postgres)', () => {
     const bWords = await as(B, `select word, status, folder_id, notes, collocations, word_family, synonyms, lapses from public.vocabularies where folder_id = $1 order by word`, [sub1.r.folder_id]);
     assert.equal(bWords.length, 5);
     assert.ok(bWords.every((w) => w.status === 'new' && w.lapses === 0), 'fresh progress, nothing inherited');
-    assert.deepEqual(bWords.find((w) => w.word === 'mitigate'), { word: 'mitigate', status: 'new', folder_id: sub1.r.folder_id, notes: 'note on mitigate', collocations: ['mitigate risk'], word_family: ['mitigated'], synonyms: ['alt mitigate'], lapses: 0 }, 'subscribing copies the content columns');
+    assert.deepEqual(bWords.find((w) => w.word === 'mitigate'), { word: 'mitigate', status: 'new', folder_id: sub1.r.folder_id, notes: '', collocations: ['mitigate risk'], word_family: ['mitigated'], synonyms: ['alt mitigate'], lapses: 0 }, 'subscribing copies the content columns');
     await fails(B, `select public.subscribe_to_collection($1)`, [published.id], /already subscribed/);
     await fails(A, `select public.subscribe_to_collection($1)`, [published.id], /your own collection/);
     assert.equal((await db.query<any>(`select subscriber_count from public.collections where id = $1`, [published.id])).rows[0].subscriber_count, 1);
@@ -93,13 +97,16 @@ describe('Explore migration (real Postgres)', () => {
     assert.equal(list[0].is_subscribed, true);
 
     // --- Sync only brings new words (with their content columns) ---
+    // Notes must stay with the author even on later additions.
     await as(A, `insert into public.vocabularies (user_id, folder_id, word, meaning, collocations) values ('${A}', $1, 'deforestation', 'pha rung', array['rapid deforestation']), ('${A}', $1, 'conserve', 'bao ton', '{}')`, [folder.id]);
+    await as(A, "update public.vocabularies set notes = 'private' where word = 'deforestation'");
     await as(A, `select public.publish_collection($1, 'Environment essentials', 'New description', 'Band 6.0-7.0', '{}', 'public', 'Alice', null)`, [folder.id]);
     let [mine] = await as(B, `select * from public.list_my_subscriptions()`);
     assert.equal(mine.synced_version, 4);
     assert.equal(mine.version, 5);
     const [synced] = await as(B, `select public.sync_subscription($1) as r`, [published.id]);
     assert.equal(synced.r.added, 2);
+    assert.equal((await as(B, "select notes from public.vocabularies where word = 'deforestation'"))[0].notes, '');
     assert.deepEqual((await as(B, `select collocations from public.vocabularies where word = 'deforestation'`))[0].collocations, ['rapid deforestation'], 'sync copies the content columns');
     const [again] = await as(B, `select public.sync_subscription($1) as r`, [published.id]);
     assert.equal(again.r.added, 0, 'second sync adds nothing');

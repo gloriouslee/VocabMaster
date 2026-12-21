@@ -26,10 +26,45 @@ import {
   type QuizAnswer,
   type WeaknessInfo,
 } from '@/lib/quizBuilder';
+import { STARTER_PACK } from '@/lib/starterPack';
 import type { WeakWordStats } from '@/types';
 import { DAY_MS, makeWord } from './fixtures';
 
 const noInfo = NO_WEAKNESS_INFO;
+
+describe('quiz consistency', () => {
+  it('accepts the original span of every starter example for both cloze formats', () => {
+    const words = STARTER_PACK.flatMap((topic) => topic.words).map((word) => makeWord({ ...word, id: word.word }));
+    for (const word of words) {
+      const typed = buildQuestion(word, 'clozeTyping', words, word.id);
+      expect(typed.type).toBe('clozeTyping');
+      expect(typed.prompt.replace('_____', typed.correctAnswer)).toBe(word.example);
+      expect(isAnswerCorrect(typed, typed.correctAnswer)).toBe(true);
+      const choice = buildQuestion(word, 'cloze', words, word.id);
+      expect(choice.correctAnswer).toBe(typed.correctAnswer);
+      expect(choice.options.filter((option) => option === typed.correctAnswer)).toHaveLength(1);
+    }
+  });
+
+  it('uses the plural from the sentence without offering it twice', () => {
+    const peer = makeWord({ id: 'a', word: 'peer', example: 'Children learn from their peers.' });
+    const pool = [peer, makeWord({ id: 'b', word: 'Peers' })];
+    expect(buildQuestion(peer, 'cloze', pool, 'q').options).toEqual(['peers']);
+    expect(isAnswerCorrect(buildQuestion(peer, 'clozeTyping', pool, 'q'), 'Peers')).toBe(true);
+    expect(buildQuestion(peer, 'typing', pool, 'q').correctAnswer).toBe('peer');
+  });
+
+  it('excludes paused words before deduplication, selection and distractor ranking', () => {
+    const paused = makeWord({ id: 'p', status: 'mastered', suspendedAt: new Date().toISOString() });
+    const active = makeWord({ id: 'a' });
+    expect(dedupeWords([paused, { ...active, word: paused.word }]).map((word) => word.id)).toEqual(['a']);
+    for (const source of ['mastered', 'random', 'weak', 'due'] as const) {
+      expect(selectTargets([paused], source, 0, noInfo)).toEqual([]);
+      expect(buildQuiz([paused, active], { format: 'typing', count: 0, source, onlyIds: new Set(['p']) }, noInfo)).toEqual([]);
+    }
+    expect(pickDistractors(active, [paused], 'word')).toEqual([]);
+  });
+});
 const stats = (recentLapses: number, goodStreakSinceLapse = 0, openMistakes = 0): WeakWordStats => ({ recentLapses, goodStreakSinceLapse, openMistakes });
 const pool = [
   makeWord({ id: '1', word: 'affect', meaning: 'tac dong', wordType: 'verb', example: 'It will affect everyone.' }),
@@ -324,8 +359,7 @@ describe('weak word selection', () => {
     expect(isDueForQuiz(active, now)).toBe(true);
     expect(selectTargets([paused, active], 'weak', 0, info).map((word) => word.id)).toEqual(['w']);
     expect(selectTargets([paused, active], 'due', 0, info).map((word) => word.id)).toEqual(['w']);
-    // A random quiz is not the study queue, so a paused word may still turn up there.
-    expect(selectTargets([paused, active], 'random', 0, info)).toHaveLength(2);
+    expect(selectTargets([paused, active], 'random', 0, info)).toEqual([active]);
   });
 });
 

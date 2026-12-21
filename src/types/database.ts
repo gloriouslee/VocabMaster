@@ -582,6 +582,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      activity_summary: {
+        Args: { p_timezone: string }
+        Returns: {
+          current_streak: number
+          best_streak: number
+          last_active_date: string
+          answers_today: number
+          reviews_today: number
+          new_today: number
+          due_now: number
+        }[]
+      }
       create_vocabulary_import_batch: {
         Args: { p_file_name: string; p_vocabulary_rows: Json; p_created_folders?: Json }
         Returns: Database["public"]["Tables"]["vocabulary_import_batches"]["Row"]
@@ -590,6 +602,7 @@ export type Database = {
         Args: { p_batch_id: string }
         Returns: Json
       }
+      publish_collection_safe: Database["public"]["Functions"]["publish_collection"]
       publish_collection: {
         Args: {
           p_author_avatar: string | null

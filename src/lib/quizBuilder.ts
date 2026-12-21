@@ -1,7 +1,7 @@
 import { Vocabulary, WeakWordStats } from '@/types';
 import type { QuizReviewOutcome } from './storage';
 import { shuffle } from './shuffle';
-import { maskExample } from './cards';
+import { exampleGap, maskExample } from './cards';
 import { looseKey, normalizeWord } from './normalizeWord';
 import { canSpeak } from './speech';
 
@@ -139,6 +139,7 @@ const isDue = (vocab: Vocabulary, now: number) => vocab.status !== 'new' && new 
 export function dedupeWords(words: Vocabulary[]): Vocabulary[] {
   const seen = new Set<string>();
   return words.filter((word) => {
+    if (word.suspendedAt) return false;
     const key = normalizeWord(word.word);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -183,7 +184,7 @@ export function isDueForQuiz(word: Vocabulary, now = Date.now()): boolean {
 
 export function selectTargets(pool: Vocabulary[], source: QuizSource, count: number, info: WeaknessInfo): Vocabulary[] {
   const now = Date.now();
-  const shuffled = shuffle(pool);
+  const shuffled = shuffle(pool.filter((word) => !word.suspendedAt));
   let ordered: Vocabulary[];
   switch (source) {
     case 'weak': {
@@ -279,7 +280,7 @@ export function pickDistractors(
   const band = levelBand(vocab.level);
   const candidates = new Map<string, { text: string; score: number }>();
   for (const other of pool) {
-    if (other.id === vocab.id) continue;
+    if (other.suspendedAt || other.id === vocab.id) continue;
     const text = other[field].trim();
     const key = normalizeWord(text);
     if (!key || key === correctKey || candidates.has(key)) continue;
@@ -353,10 +354,15 @@ export function buildQuestion(vocab: Vocabulary, type: QuizQuestionType, pool: V
         options: shuffle([vocab.word, ...pickDistractors(vocab, pool, 'word')]),
       };
     case 'cloze':
-      return {
-        id, type, prompt: maskExample(vocab) || vocab.meaning, subPrompt: vocab.meaning, correctAnswer: vocab.word, vocab,
-        options: shuffle([vocab.word, ...pickDistractors(vocab, pool, 'word')]),
-      };
+    case 'clozeTyping': {
+      const { prompt, answer: correctAnswer } = exampleGap(vocab) ?? { prompt: vocab.meaning, answer: vocab.word };
+      if (type === 'clozeTyping') {
+        return { id, type, prompt, correctAnswer, subPrompt: vocab.meaning, hint: vocab.phonetic || undefined, options: [], vocab };
+      }
+      const key = normalizeWord(correctAnswer);
+      const distractors = pickDistractors(vocab, pool.filter((other) => normalizeWord(other.word) !== key), 'word');
+      return { id, type, prompt, correctAnswer, subPrompt: vocab.meaning, options: shuffle([correctAnswer, ...distractors]), vocab };
+    }
     case 'typing':
       return { id, type, prompt: vocab.meaning, subPrompt: vocab.phonetic || undefined, correctAnswer: vocab.word, options: [], vocab };
     case 'listening':
@@ -367,11 +373,6 @@ export function buildQuestion(vocab: Vocabulary, type: QuizQuestionType, pool: V
     case 'dictation':
       // The meaning is only a hint: the learner should spell what they hear, not translate.
       return { id, type, prompt: 'Listen and type the word you hear', audioText: vocab.word, hint: vocab.meaning, correctAnswer: vocab.word, options: [], vocab };
-    case 'clozeTyping':
-      return {
-        id, type, prompt: maskExample(vocab) || vocab.meaning, subPrompt: vocab.meaning, hint: vocab.phonetic || undefined,
-        correctAnswer: vocab.word, options: [], vocab,
-      };
   }
 }
 
@@ -400,7 +401,7 @@ export function buildQuiz(
 /** Rebuilds every missed question one rung harder, with distractors drawn afresh from `pool`. */
 export function buildRetryQuestions(answers: QuizAnswer[], pool: Vocabulary[]): QuizQuestion[] {
   return answers
-    .filter((answer) => !answer.isCorrect)
+    .filter((answer) => !answer.isCorrect && !answer.question.vocab.suspendedAt)
     .map((answer, index) => buildQuestion(answer.question.vocab, harderType(answer.question.type, answer.question.vocab), pool, `retry-${index}`));
 }
 

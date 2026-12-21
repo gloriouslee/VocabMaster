@@ -55,7 +55,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl">
+      <div className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm sm:p-7">
         <div
           className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full text-3xl font-extrabold shadow-inner ${
             scorePercent >= 80 ? 'bg-emerald-100 text-emerald-600' : scorePercent >= 60 ? 'bg-amber-100 text-amber-600' : 'bg-rose-100 text-rose-600'
@@ -81,7 +81,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
           )}
         </div>
 
-        <div className="grid grid-cols-4 gap-3 pt-2">
+        <div className="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className="block text-[11px] font-bold uppercase text-slate-500">Score</span><span className="text-xl font-extrabold text-slate-900">{scorePercent}%</span></div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3"><span className="block text-[11px] font-bold uppercase text-emerald-700">Correct</span><span className="text-xl font-extrabold text-emerald-900">{correctCount}</span></div>
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3"><span className="block text-[11px] font-bold uppercase text-rose-700">Wrong</span><span className="text-xl font-extrabold text-rose-900">{wrongCount}</span></div>
@@ -96,7 +96,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
           </button>
           {wrongCount > 0 && (
             <>
-              <button type="button" onClick={onRetryWrong} title="Missed words come back in a harder format with new options" className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-indigo-700">
+              <button type="button" onClick={onRetryWrong} title="Missed words come back in a harder format with new options" className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-700">
                 <RotateCcw className="h-4 w-4" /> Retry {wrongCount} missed
               </button>
               <Link href="/study" className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700">
@@ -113,7 +113,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
       </div>
 
       {byTopic.length > 1 && (
-        <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h3 className="border-b border-slate-100 pb-3 text-sm font-bold text-slate-900">Accuracy by topic <span className="ml-1 font-normal text-slate-500">(small samples are only a hint)</span></h3>
           <ul className="space-y-2">
             {byTopic.map((group) => {
@@ -132,7 +132,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
         </div>
       )}
 
-      <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 className="border-b border-slate-100 pb-3 text-sm font-bold text-slate-900">Question breakdown</h3>
         <div className="space-y-3">
           {userAnswers.map((answer, index) => (

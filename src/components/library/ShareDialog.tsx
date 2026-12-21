@@ -42,7 +42,7 @@ export function ShareDialog({ folder, wordCount, existing, onClose, onChanged }:
   const [description, setDescription] = useState(existing?.description ?? '');
   const [level, setLevel] = useState<CollectionLevel>((existing?.level as CollectionLevel) ?? 'All levels');
   const [tags, setTags] = useState((existing?.tags ?? []).join(', '));
-  const [visibility, setVisibility] = useState<CollectionVisibility>(existing && existing.visibility !== 'private' ? existing.visibility : 'public');
+  const [visibility, setVisibility] = useState<CollectionVisibility>(existing?.visibility ?? 'private');
   const [acknowledged, setAcknowledged] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function ShareDialog({ folder, wordCount, existing, onClose, onChanged }:
   const submit = async (event: React.FormEvent, forcedVisibility?: CollectionVisibility) => {
     event.preventDefault();
     const target = forcedVisibility ?? visibility;
-    const problem = validateShareForm({ title, description, visibility: target, wordCount, acknowledged: acknowledged || target === 'private' });
+    const problem = isShared && target === 'private' ? null : validateShareForm({ title, description, visibility: target, wordCount, acknowledged: acknowledged || target === 'private' });
     if (problem) {
       setError(problem);
       return;
@@ -102,11 +102,11 @@ export function ShareDialog({ folder, wordCount, existing, onClose, onChanged }:
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onClick={() => { if (!isBusy) onClose(); }}>
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={`Share ${folder.name}`} tabIndex={-1} onClick={(event) => event.stopPropagation()} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl outline-none">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={`Share ${folder.name}`} tabIndex={-1} onClick={(event) => event.stopPropagation()} className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl outline-none">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">{isShared ? 'Manage shared collection' : 'Share this folder'}</h2>
-            <p className="mt-0.5 text-xs text-slate-500">{wordCount} {wordCount === 1 ? 'word' : 'words'} in “{folder.name}” and its subfolders. Your learning progress is never shared.</p>
+            <p className="mt-0.5 text-xs text-slate-500">{wordCount} {wordCount === 1 ? 'word' : 'words'} in “{folder.name}” and its subfolders. Personal notes and learning progress stay private.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-5 w-5" /></button>
         </div>
@@ -115,7 +115,7 @@ export function ShareDialog({ folder, wordCount, existing, onClose, onChanged }:
           <div className="space-y-4">
             <p className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
               <Check className="h-4 w-4" />
-              {saved.visibility === 'private' ? 'Sharing stopped. This collection is private again.' : `Published ${saved.wordCount} words${saved.version > 1 ? ` (version ${saved.version})` : ''}.`}
+              {saved.visibility === 'private' ? 'This collection is private. Subscribers keep their existing copies.' : `Published ${saved.wordCount} words${saved.version > 1 ? ` (version ${saved.version})` : ''}.`}
             </p>
             {saved.visibility !== 'private' && (
               <div className="space-y-2">
@@ -167,6 +167,7 @@ export function ShareDialog({ folder, wordCount, existing, onClose, onChanged }:
 
             {visibility !== 'private' && (
               <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+                <p>Check your examples before sharing. People can copy words, meanings, examples, pronunciation, levels, collocations, word families and synonyms.</p>
                 <p>Your display name and profile photo will be visible to people who see this collection. Your email is never shown. Sharing needs at least {MIN_WORDS_TO_SHARE} words.</p>
                 <p>Subscribers receive words you add when they sync. Edits and removals are not propagated, so their existing copies and learning progress stay unchanged.</p>
                 <label className="flex cursor-pointer items-start gap-2 font-semibold">
@@ -181,12 +182,12 @@ export function ShareDialog({ folder, wordCount, existing, onClose, onChanged }:
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex gap-2">
                 {existing && <button type="button" onClick={() => setConfirmDelete(true)} disabled={isBusy} className="rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-60">Delete collection</button>}
-                {isShared && <button type="button" onClick={(event) => void submit(event, 'private')} disabled={isBusy} className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60">Stop sharing</button>}
+                {isShared && visibility !== 'private' && <button type="button" onClick={(event) => void submit(event, 'private')} disabled={isBusy} className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60">Stop sharing</button>}
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
                 <button type="submit" disabled={isBusy} className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
-                  {isBusy ? 'Saving…' : isShared ? 'Publish updates' : visibility === 'private' ? 'Save' : 'Publish'}
+                  {isBusy ? 'Saving…' : visibility === 'private' ? (isShared ? 'Make private' : 'Save privately') : isShared ? 'Publish updates' : 'Publish'}
                 </button>
               </div>
             </div>

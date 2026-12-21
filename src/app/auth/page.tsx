@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { StarterPreview } from '@/components/common/StarterPreview';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { GraduationCap, Mail, Lock, User, ArrowRight, CheckCircle2, ShieldCheck, BookOpen, Sparkles } from 'lucide-react';
+import { GraduationCap, Mail, Lock, User, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { clearAuthTokensFromUrl, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { safeNextPath } from '@/lib/authRedirect';
 
@@ -17,6 +19,8 @@ export default function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
@@ -96,79 +100,79 @@ export default function AuthPage() {
     }
   };
 
+  const signingIn = mode === 'signin';
+  const inputStyle = 'h-[50px] w-full rounded-xl border border-slate-300 bg-white pl-11 text-base text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100';
+  const iconStyle = 'pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500';
+
   return (
-    <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 px-4 py-8 sm:px-6 lg:px-10">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-32 -top-36 h-96 w-96 rounded-full bg-blue-200/60 blur-3xl" />
-        <div className="absolute -bottom-40 -right-24 h-[30rem] w-[30rem] rounded-full bg-indigo-200/50 blur-3xl" />
-      </div>
-      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white shadow-2xl shadow-slate-900/10 lg:min-h-[680px] lg:grid-cols-[1fr_1fr]">
-        <section className="relative hidden overflow-hidden bg-slate-950 p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-12">
-          <div aria-hidden="true" className="absolute -right-28 top-24 h-80 w-80 rounded-full bg-blue-600/30 blur-3xl" />
-          <div aria-hidden="true" className="absolute -bottom-36 -left-20 h-80 w-80 rounded-full bg-indigo-600/30 blur-3xl" />
-          <div className="relative">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-500 to-indigo-500 shadow-lg shadow-blue-950/40">
-                <GraduationCap className="h-6 w-6" />
-              </div>
-              <span className="text-lg font-extrabold tracking-tight">VocabMaster</span>
-            </div>
-            <div className="mt-24 max-w-md">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-blue-100">
-                <Sparkles className="h-3.5 w-3.5" /> Build a daily learning habit
-              </div>
-              <h2 className="text-4xl font-extrabold leading-tight tracking-tight xl:text-5xl">
-                Make every new word <span className="text-blue-300">stay with you.</span>
+    <main data-drawn className="grid min-h-svh bg-white lg:grid-cols-2 max-lg:grid-rows-[auto_1fr]">
+      <section
+        aria-label="VocabMaster"
+        className="relative isolate flex h-[clamp(120px,20svh,180px)] items-center overflow-hidden bg-blue-950 bg-[url('/illustrations/night.svg')] bg-[length:100%_225%] bg-[center_80%] px-[6%] text-white lg:h-full lg:min-h-[660px] lg:bg-[length:100%_100%]"
+      >
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-blue-950 via-blue-950/60 to-transparent lg:hidden" />
+        <div className="flex flex-col gap-3 lg:contents">
+          <div className="flex items-center gap-2.5 text-xl font-bold tracking-tight max-[360px]:text-base lg:absolute lg:left-[7%] lg:top-[5%] lg:text-2xl">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-blue-600 shadow-sm ring-1 ring-inset ring-white/20 lg:h-11 lg:w-11">
+              <GraduationCap aria-hidden="true" className="h-6 w-6 lg:h-7 lg:w-7" />
+            </span>
+            VocabMaster
+          </div>
+          <div className="lg:absolute lg:inset-x-0 lg:top-[18%] lg:portrait:top-[24%] lg:text-center">
+            <div className="mb-[clamp(1rem,4svh,2.75rem)] hidden px-6 lg:block">
+              <h2 className="text-[clamp(2.5rem,min(4.15vw,6.5svh),5rem)] font-bold leading-[1.09] tracking-[-0.03em]">
+                Learn a little.<br />
+                <span className="text-blue-200">Remember more.</span>
               </h2>
-              <p className="mt-5 text-sm leading-7 text-slate-300">
-                Keep your IELTS vocabulary, review progress, and study streak together in one personal space.
+              <p className="mx-auto mt-4 text-[clamp(1rem,1.25vw,1.25rem)] leading-relaxed text-blue-100">
+                Daily IELTS flashcards with spaced reviews.
               </p>
             </div>
+            <StarterPreview className="border border-white/35 bg-white/10 px-4 text-white transition-colors hover:bg-white/20 max-[360px]:px-2" />
           </div>
-          <div className="relative flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold">Your learning, in sync</p>
-              <p className="mt-1 text-xs text-slate-400">Your words and study history are saved securely.</p>
-            </div>
-          </div>
-        </section>
-        <section className="flex min-w-0 flex-col justify-center px-5 py-8 sm:px-10 sm:py-12 lg:px-12 xl:px-16">
-          <div className="mx-auto w-full max-w-md space-y-6">
-            <div className="space-y-6">
-          {/* Brand Logo & Header */}
-          <div className="text-center space-y-2">
-            <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 shadow-lg shadow-blue-500/20 lg:hidden">
-              <GraduationCap className="h-6 w-6 text-white" />
-            </div>
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-              {mode === 'signin' ? 'Sign in to VocabMaster' : 'Create VocabMaster Account'}
-            </h1>
-            <p className="mx-auto max-w-xs text-sm leading-6 text-slate-500">
-              {mode === 'signin'
-                ? 'Access your saved IELTS topics, flashcard review queue, and daily streaks.'
-                : 'Join thousands of learners building daily vocabulary recall.'}
-            </p>
-          </div>
+        </div>
+        <svg aria-hidden="true" viewBox="0 0 84 84" className="absolute right-[10%] top-[9%] hidden w-[10%] max-w-24 -rotate-12 drop-shadow-[0_0_22px_#fff2b66b] lg:block">
+          <defs>
+            <linearGradient id="moon" x2=".7" y2="1">
+              <stop stopColor="#fffce0"/><stop offset=".6" stopColor="#ffeb98"/><stop offset="1" stopColor="#ffc766"/>
+            </linearGradient>
+          </defs>
+          <path d="M39 5A37 37 0 1 0 78 52A34 34 0 0 1 39 5" fill="url(#moon)" />
+        </svg>
+        <Image
+          priority unoptimized
+          src={editingPassword || showPassword ? '/illustrations/reader.svg#shut' : '/illustrations/reader.svg'}
+          alt="A blue owl reading by moonlight"
+          width={520} height={450}
+          className="absolute bottom-[4%] right-[3%] w-[min(41%,21svh)] max-w-[182px] lg:bottom-[7%] lg:portrait:bottom-[16%] lg:right-1/2 lg:w-[min(75%,49svh)] lg:max-w-[620px] lg:translate-x-1/2"
+        />
+      </section>
 
-          {/* Alert Message */}
+      <section className="flex items-center justify-center px-6 py-7 sm:px-10 lg:py-12">
+        <div className="w-full max-w-[400px] space-y-5 lg:space-y-6">
+          <header className="pb-1">
+            <h1 className="text-3xl font-bold tracking-[-0.04em] text-slate-900 sm:text-4xl">
+              {signingIn ? 'Welcome back' : 'Create your account'}
+            </h1>
+            <p className="mt-2 text-base text-slate-600">
+              {signingIn ? 'Sign in to continue learning.' : 'Save your words and track your progress.'}
+            </p>
+          </header>
+
           {message && (
-            <div role={isError ? 'alert' : 'status'} className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 animate-fade-in ${isError ? 'bg-rose-50 border border-rose-200 text-rose-800' : 'bg-emerald-50 border border-emerald-200 text-emerald-800'}`}>
-              {!isError && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
-              <span>{message}</span>
+            <div role={isError ? 'alert' : 'status'} className={`flex items-center gap-2 rounded-xl p-3 text-sm ${isError ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>
+              {!isError && <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />}
+              {message}
             </div>
           )}
 
-          {/* Social Google Login Button */}
           <button
             type="button"
             onClick={handleGoogleLogin}
             disabled={isLoading || !isSupabaseConfigured}
-            className="flex w-full items-center justify-center space-x-3 rounded-2xl border border-slate-300 bg-white px-4 py-3.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-[50px] w-full items-center justify-center gap-3 rounded-xl border border-slate-300 text-[15px] font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24">
+            <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24">
               <path
                 fill="#4285F4"
                 d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
@@ -186,119 +190,92 @@ export default function AuthPage() {
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.58l3.99 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
               />
             </svg>
-            <span>Continue with Google</span>
+            Continue with Google
           </button>
 
-          <div className="relative my-4">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-white px-3 text-slate-400 font-semibold">Or with Email</span>
-            </div>
+          <div className="flex items-center gap-4 text-sm text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">
+            or use email
           </div>
 
-          {/* Email Form */}
-          <form onSubmit={handleSubmit} className="space-y-4 text-sm">
-            {mode === 'signup' && (
+          <form onSubmit={handleSubmit} className="space-y-4 text-sm font-semibold text-slate-800 lg:space-y-5">
+            {!signingIn && (
               <div>
-                <label htmlFor="auth-name" className="block font-bold text-slate-700 mb-1">Full Name</label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <label htmlFor="auth-name">Full name</label>
+                <div className="relative mt-2 font-normal">
+                  <User aria-hidden="true" className={iconStyle} />
                   <input
-                    id="auth-name"
-                    type="text"
-                    autoComplete="name"
-                    required
-                    placeholder="Nguyen Van A"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 text-xs border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                    id="auth-name" type="text" autoComplete="name" required
+                    placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)}
+                    className={`${inputStyle} pr-4`}
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label htmlFor="auth-email" className="block font-bold text-slate-700 mb-1">Email Address</label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <label htmlFor="auth-email">Email address</label>
+              <div className="relative mt-2 font-normal">
+                <Mail aria-hidden="true" className={iconStyle} />
                 <input
-                  id="auth-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  placeholder="student@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2.5 text-xs border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  id="auth-email" type="email" autoComplete="email" required
+                  placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)}
+                  className={`${inputStyle} pr-4`}
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="auth-password" className="block font-bold text-slate-700 mb-1">Password</label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <label htmlFor="auth-password">Password</label>
+              <div className="relative mt-2 font-normal">
+                <Lock aria-hidden="true" className={iconStyle} />
                 <input
-                  id="auth-password"
-                  type="password"
-                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                  minLength={mode === 'signup' ? 6 : undefined}
-                  required
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2.5 text-xs border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  id="auth-password" type={showPassword ? 'text' : 'password'}
+                  autoComplete={signingIn ? 'current-password' : 'new-password'}
+                  minLength={signingIn ? undefined : 6} required
+                  placeholder={signingIn ? 'Enter your password' : 'At least 6 characters'}
+                  value={password} onChange={(e) => setPassword(e.target.value)}
+                  onFocus={() => setEditingPassword(true)} onBlur={() => setEditingPassword(false)}
+                  className={`${inputStyle} pr-12`}
                 />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="tap-target absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:text-blue-700"
+                >
+                  {showPassword ? <EyeOff aria-hidden="true" size={19} /> : <Eye aria-hidden="true" size={19} />}
+                </button>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="flex w-full items-center justify-center space-x-2 rounded-2xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <span>{isLoading ? 'Processing...' : mode === 'signin' ? 'Sign In' : 'Create Account'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <div className="pt-1">
+              <button
+                type="submit" disabled={isLoading}
+                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-base font-semibold text-white shadow-md shadow-blue-500/20 transition-colors hover:bg-blue-700 disabled:opacity-60"
+              >
+                {isLoading ? 'Processing…' : signingIn ? 'Sign in' : 'Create account'}
+                <ArrowRight aria-hidden="true" size={18} />
+              </button>
+            </div>
           </form>
 
-          {/* Toggle Signin / Signup */}
-          <div className="pt-4 border-t border-slate-100 text-center text-xs">
-            {mode === 'signin' ? (
-              <p className="text-slate-500">
-                Don&apos;t have an account?{' '}
-                <button
-                  type="button"
-                    onClick={() => { setMode('signup'); setMessage(null); }}
-                  className="font-bold text-blue-600 hover:underline"
-                >
-                  Create one for free
-                </button>
-              </p>
-            ) : (
-              <p className="text-slate-500">
-                Already have an account?{' '}
-                <button
-                  type="button"
-                    onClick={() => { setMode('signin'); setMessage(null); }}
-                  className="font-bold text-blue-600 hover:underline"
-                >
-                  Sign in instead
-                </button>
-              </p>
-            )}
-          </div>
+          <p className="text-center text-sm text-slate-600">
+            {signingIn ? 'Don’t have an account?' : 'Already have an account?'}{' '}
+            <button
+              type="button" disabled={isLoading}
+              onClick={() => {
+                setMode(signingIn ? 'signup' : 'signin');
+                setShowPassword(false);
+                setPassword('');
+                setMessage(null);
+              }}
+              className="min-h-11 font-semibold text-blue-700 hover:underline"
+            >
+              {signingIn ? 'Sign up for free' : 'Sign in'}
+            </button>
+          </p>
         </div>
-
-          <div className="flex items-center justify-center gap-2 text-xs text-slate-500 lg:hidden">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>Your study data is saved securely to your account.</span>
-          </div>
-          </div>
-        </section>
-      </div>
+      </section>
     </main>
   );
 }

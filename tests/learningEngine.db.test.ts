@@ -174,6 +174,23 @@ describe('Phase 2 learning engine (real Postgres)', () => {
       expect((await as(A, 'select * from public.set_vocabulary_suspended($1, false)', [leech.id]))[0].suspended_at).toBeNull();
       await expect(as(B, 'select * from public.set_vocabulary_suspended($1, true)', [leech.id])).rejects.toThrow(/not found/);
 
+      // Each learner gets their own local day. One quiz answer with a
+      // scheduling log still counts as one answer, and a relearn adds nothing.
+      const summarySql = "select * from public.activity_summary('Asia/Bangkok')";
+      expect((await as(B, summarySql))[0]).toMatchObject({ current_streak: 0, best_streak: 0, answers_today: 0, new_today: 0, due_now: 0 });
+      const [bWord] = await as(B, `insert into public.vocabularies (user_id, word, meaning)
+        values ('${B}', 'city', 'thanh pho') returning id`);
+      await as(B, "select public.record_vocabulary_review($1, 'good', 'study', 'classic', false)", [bWord.id]);
+      await as(B, "select public.record_vocabulary_review($1, 'good', 'study', 'reverse', true)", [bWord.id]);
+      expect((await as(B, summarySql))[0]).toMatchObject({ current_streak: 1, best_streak: 1, answers_today: 1, reviews_today: 1, new_today: 1, due_now: 0 });
+      await db.exec(`update public.review_logs set reviewed_at = (date_trunc('day', now() at time zone 'Asia/Bangkok') - interval '1 minute') at time zone 'Asia/Bangkok' where user_id = '${B}'`);
+      await as(B, "update public.vocabularies set next_review_at = now() where id = $1", [bWord.id]);
+      expect((await as(B, summarySql))[0]).toMatchObject({ current_streak: 1, reviews_today: 0, due_now: 1 });
+      await as(B, "select public.record_vocabulary_review($1, 'good', 'quiz', 'typing', false)", [bWord.id]);
+      await as(B, `insert into public.quiz_results (user_id, score_percent, total_questions, correct_count, wrong_count, quiz_source, quiz_format)
+        values ('${B}', 100, 1, 1, 0, 'random', 'typing')`);
+      expect((await as(B, summarySql))[0]).toMatchObject({ current_streak: 2, best_streak: 2, answers_today: 1, reviews_today: 1, new_today: 0, due_now: 0 });
+
       // --- Content columns on words ---
       const [rich] = await as(A, `insert into public.vocabularies (user_id, word, meaning, notes, collocations, word_family, synonyms)
         values ('${A}', 'rich', 'giau', 'my note', array['rich in', 'filthy rich'], array['richness', 'enrich'], array['wealthy']) returning *`);
@@ -184,7 +201,7 @@ describe('Phase 2 learning engine (real Postgres)', () => {
   }, 60_000);
 
   it('backfills lapses from the review log and keeps mastered words mastered', async () => {
-    const before = migrationFiles().filter((file) => file !== PHASE2);
+    const before = migrationFiles().filter((file) => file < PHASE2);
     const db = await createTestDatabase({ migrations: before });
     const as = asUser(db);
     const A = TEST_USERS.a;

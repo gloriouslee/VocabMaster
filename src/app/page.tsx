@@ -20,18 +20,19 @@ import { TopicMastery } from '@/components/dashboard/TopicMastery';
 import { ExamGoal, examPhase, loadExamGoal, planForExam } from '@/lib/examGoal';
 import { WordOfTheDay } from '@/components/dashboard/WordOfTheDay';
 import { StorageService } from '@/lib/storage';
-import { Folder, Vocabulary, UserStats } from '@/types';
+import { Folder, DashboardWord, UserStats } from '@/types';
 import { DEFAULT_DAILY_PREFS, DailyPrefs, TodayActivity, countDueReviews, dueForecast, loadDailyPrefs, nextStep, saveDailyPrefs } from '@/lib/dailyPlan';
 import { masteryCounts, topicProgress } from '@/lib/progress';
 import { SETTINGS_UPDATED_EVENT } from '@/lib/settings';
 
 export default function DashboardPage() {
   const [mounted, setMounted] = useState(false);
-  const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
+  const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [examGoal, setExamGoal] = useState<ExamGoal | null>(null);
   const [dailyPrefs, setDailyPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
+  const [resume, setResume] = useState<{ remaining: number; practice: boolean } | null>(null);
   const [activity, setActivity] = useState<TodayActivity>({ reviewsToday: 0, newToday: 0 });
   const [stats, setStats] = useState<UserStats>({
     currentStreak: 0,
@@ -54,12 +55,18 @@ export default function DashboardPage() {
 
   useEffect(() => {
     void Promise.all([
-      StorageService.getVocabularies(),
+      StorageService.getDashboardWords(),
       StorageService.getFolders(),
       StorageService.getUserStats(),
+      StorageService.getActiveStudySession(),
       StorageService.getTodayActivity().catch(() => ({ reviewsToday: 0, newToday: 0 })),
     ])
-      .then(([words, nextFolders, userStats, todayActivity]) => {
+      .then(([words, nextFolders, userStats, session, todayActivity]) => {
+        if (session) {
+          const activeIds = new Set(words.filter((word) => !word.suspendedAt).map((word) => word.id));
+          const remaining = session.vocabularyIds.slice(session.currentIndex).filter((id) => activeIds.has(id)).length;
+          if (remaining) setResume({ remaining, practice: session.practiceOnly });
+        }
         setVocabularies(words);
         setFolders(nextFolders);
         setStats(userStats);
@@ -70,7 +77,7 @@ export default function DashboardPage() {
   }, []);
 
   const totalWords = vocabularies.length;
-  const newWords = vocabularies.filter((v) => v.status === 'new').length;
+  const newWords = vocabularies.filter((v) => v.status === 'new' && !v.suspendedAt).length;
   // Paused (leech) words are out of the queue until the learner resumes them from Weak words.
   const learningWords = vocabularies.filter((v) => v.status === 'learning' && !v.suspendedAt).length;
   const mastery = masteryCounts(vocabularies);
@@ -82,7 +89,7 @@ export default function DashboardPage() {
 
   const refreshAfterStarter = async () => {
     const [words, nextFolders, todayActivity] = await Promise.all([
-      StorageService.getVocabularies(),
+      StorageService.getDashboardWords(),
       StorageService.getFolders(),
       StorageService.getTodayActivity().catch(() => ({ reviewsToday: 0, newToday: 0 })),
     ]);
@@ -108,7 +115,7 @@ export default function DashboardPage() {
       <Shell>
         <div className="space-y-8 animate-pulse">
           <div className="h-24 bg-slate-200 rounded-2xl" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:first-child]:col-span-2 xl:[&>*:first-child]:col-span-1">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="h-32 bg-slate-200 rounded-2xl" />
             ))}
@@ -118,18 +125,53 @@ export default function DashboardPage() {
     );
   }
 
+  if (loadError) {
+    return (
+      <Shell>
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          <p>{loadError}</p>
+          <button type="button" className="mt-2 min-h-11 font-semibold underline" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </div>
+      </Shell>
+    );
+  }
+
+  const dailySummary = (
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+      <div className="xl:col-span-2">
+        <DailyProgress
+          dailyGoal={dailyPrefs.dailyGoal}
+          onChangeGoal={handleChangeGoal}
+          reviewsToday={activity.reviewsToday}
+          newToday={activity.newToday}
+          dueNow={dueWords}
+        />
+      </div>
+      <div>
+        <StreakBadge stats={stats} />
+      </div>
+    </div>
+  );
+
+  if (totalWords === 0) {
+    return (
+      <Shell>
+        <div className="space-y-6">
+          <OnboardingCard onAddStarterPack={handleAddStarterPack} />
+          {stats.bestStreak > 0 && dailySummary}
+        </div>
+      </Shell>
+    );
+  }
+
   return (
     <Shell>
-      <div className="space-y-8">
-        {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
+      <div className="space-y-5 lg:space-y-6">
+        <NextStepCard resume={resume} step={step} reviewsToday={activity.reviewsToday} dailyGoal={dailyPrefs.dailyGoal} examPhase={phase} />
 
-        {totalWords === 0 ? (
-          <OnboardingCard onAddStarterPack={handleAddStarterPack} />
-        ) : (
-          <NextStepCard step={step} reviewsToday={activity.reviewsToday} dailyGoal={dailyPrefs.dailyGoal} examPhase={phase} />
-        )}
-
-        {examGoal && totalWords > 0 && (
+        {examGoal && (
           <ExamBanner
             plan={planForExam(examGoal.date, vocabularies, dailyPrefs)}
             newWordsLeft={newWords}
@@ -139,60 +181,46 @@ export default function DashboardPage() {
           />
         )}
 
+        {dailySummary}
+
         {/* Overview stats; "due now" lives in the next-step card and daily progress instead of a card of its own.
             "Mastered" is split in two: recognising a word on sight and being able to produce it. */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:first-child]:col-span-2 xl:[&>*:first-child]:col-span-1">
           <StatCard
-            title="Total Vocabulary"
+            title="Total words"
             value={totalWords}
             subtitle="Words in your library"
             icon={BookOpen}
             color="blue"
           />
           <StatCard
-            title="New Words"
+            title="New words"
             value={newWords}
-            subtitle="Ready for initial study"
+            subtitle="Not yet studied"
             icon={Sparkles}
             color="amber"
           />
           <StatCard
-            title="Learning Words"
+            title="Learning"
             value={learningWords}
-            subtitle="In Spaced Repetition queue"
+            subtitle="In your review queue"
             icon={Clock}
             color="purple"
           />
           <StatCard
             title="Recognise"
             value={mastery.recognise}
-            subtitle="Scheduled 21+ days ahead"
+            subtitle="Review interval of 21+ days"
             icon={Eye}
             color="emerald"
           />
           <StatCard
-            title="Can use"
+            title="Can recall"
             value={mastery.canUse}
-            subtitle="Mastered: produced from memory too"
+            subtitle="Mastered through active recall"
             icon={CheckCircle}
             color="emerald"
           />
-        </div>
-
-        {/* Middle Grid: Daily Progress & Streak */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2">
-            <DailyProgress
-              dailyGoal={dailyPrefs.dailyGoal}
-              onChangeGoal={handleChangeGoal}
-              reviewsToday={activity.reviewsToday}
-              newToday={activity.newToday}
-              dueNow={dueWords}
-            />
-          </div>
-          <div>
-            <StreakBadge stats={stats} />
-          </div>
         </div>
 
         <DueForecast days={forecast} />

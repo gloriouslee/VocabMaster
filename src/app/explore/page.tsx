@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Compass, RefreshCw, Search } from 'lucide-react';
@@ -115,35 +116,29 @@ export default function ExplorePage() {
   return (
     <Shell>
       <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col gap-1">
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-slate-900">
-            <Compass className="h-6 w-6 text-blue-600" /> Explore
-          </h1>
-          <p className="text-xs text-slate-500">Study word collections shared by other learners, or share your own folders.</p>
-        </div>
-
-        <div role="tablist" aria-label="Explore sections" className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+        <PageHeader title="Explore" icon={Compass} illustrated description="Find collections to study or manage the ones you share.">
+          <div role="group" aria-label="Explore sections" className="inline-flex max-w-full items-stretch gap-1 rounded-xl border border-blue-100 bg-white p-1 text-xs font-semibold sm:text-sm">
           {TABS.map((item) => (
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={tab === item.id}
+              aria-pressed={tab === item.id}
               onClick={() => { setTab(item.id); setNotice(null); }}
-              className={`rounded-lg px-4 py-1.5 transition-colors ${tab === item.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              className={`min-h-10 rounded-lg px-2 py-1.5 transition-colors sm:px-4 ${tab === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-blue-50'}`}
             >
               {item.label}
             </button>
           ))}
-        </div>
+          </div>
+        </PageHeader>
 
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
         {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
         {tab === 'discover' && (
           <>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <label className="relative min-w-0 flex-1">
+            <div className="grid grid-cols-2 gap-2 lg:flex lg:gap-3">
+              <label className="relative col-span-2 min-w-0 flex-1">
                 <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
@@ -154,31 +149,33 @@ export default function ExplorePage() {
                   className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
                 />
               </label>
-              <select value={level} onChange={(event) => setLevel(event.target.value)} aria-label="Filter by level" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
+              <select value={level} onChange={(event) => setLevel(event.target.value)} aria-label="Filter by level" className="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
                 <option value="">All levels</option>
                 {COLLECTION_LEVELS.filter((value) => value !== 'All levels').map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
-              <select value={sort} onChange={(event) => setSort(event.target.value as CollectionSort)} aria-label="Sort collections" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
+              <select value={sort} onChange={(event) => setSort(event.target.value as CollectionSort)} aria-label="Sort collections" className="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
                 <option value="popular">Most popular</option>
                 <option value="new">Newest</option>
               </select>
             </div>
 
             {isLoading && items.length === 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
                 {[1, 2, 3].map((value) => <div key={value} className="h-44 animate-pulse rounded-2xl bg-slate-200" />)}
               </div>
             ) : items.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <div className="rounded-2xl border border-slate-200 bg-white px-5 py-10 shadow-sm text-center">
                 <p className="text-sm font-semibold text-slate-700">{query || level ? 'No collections match your search' : 'No shared collections yet'}</p>
                 <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
-                  {query || level ? 'Try a different word or clear the filters.' : 'Be the first: open your library, choose a folder and press Share.'}
+                  {query || level ? 'Try a different word or clear the filters.' : 'Choose a folder in your library and select Share to publish the first collection.'}
                 </p>
-                <Link href="/library" className="mt-4 inline-block text-xs font-bold text-blue-600 hover:underline">Go to my library</Link>
+                {query || level ? (
+                  <button type="button" className="study-secondary mt-4" onClick={() => { setSearch(''); setLevel(''); }}>Clear filters</button>
+                ) : <Link href="/library" className="study-primary mt-4">Open library</Link>}
               </div>
             ) : (
               <>
-                <div aria-busy={isLoading} className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${isLoading ? 'opacity-50' : ''}`}>
+                <div aria-busy={isLoading} className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${isLoading ? 'opacity-50' : ''}`}>
                   {items.map((collection) => <CollectionCard key={collection.id} collection={collection} />)}
                 </div>
                 {hasMore && (
@@ -197,7 +194,7 @@ export default function ExplorePage() {
           subscriptions === null ? (
             <div className="h-32 animate-pulse rounded-2xl bg-slate-200" aria-hidden="true" />
           ) : subscriptions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-600">
+            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-10 shadow-sm text-center text-sm text-slate-600">
               You have not subscribed to any collection yet. <button type="button" onClick={() => setTab('discover')} className="font-bold text-blue-600 hover:underline">Discover some</button>
             </div>
           ) : (
@@ -232,7 +229,7 @@ export default function ExplorePage() {
           mine === null ? (
             <div className="h-32 animate-pulse rounded-2xl bg-slate-200" aria-hidden="true" />
           ) : mine.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-600">
+            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-10 shadow-sm text-center text-sm text-slate-600">
               You have not shared a folder yet. Open your <Link href="/library" className="font-bold text-blue-600 hover:underline">library</Link>, hover a folder and press the share icon.
             </div>
           ) : (

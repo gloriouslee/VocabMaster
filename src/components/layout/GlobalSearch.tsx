@@ -76,7 +76,7 @@ export function GlobalSearch() {
   };
 
   return (
-    <div className="relative w-full">
+    <div className="relative w-full max-sm:focus-within:absolute max-sm:focus-within:inset-x-3 max-sm:focus-within:z-10 max-sm:focus-within:w-auto">
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
       <input
         ref={inputRef}
@@ -90,9 +90,10 @@ export function GlobalSearch() {
         onFocus={() => { ensureWords(); setOpen(true); }}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={onKeyDown}
-        placeholder="Search your words…  ( / )"
-        className="w-full rounded-xl border border-slate-200 bg-slate-100/70 py-2 pl-9 pr-4 text-sm text-slate-800 placeholder-slate-400 transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        placeholder="Search"
+        className="w-full rounded-xl border border-slate-200 bg-slate-100/70 py-2 pl-9 pr-4 text-base sm:text-sm text-slate-800 placeholder-slate-500 max-[360px]:placeholder:text-transparent transition-shadow focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
+      {!term && <kbd aria-hidden="true" className="hide-on-touch pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 text-xs text-slate-500 sm:block">/</kbd>}
       {open && query && (
         <ul id="global-search-results" role="listbox" className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
           {!words ? (
