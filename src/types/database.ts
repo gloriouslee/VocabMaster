@@ -51,6 +51,7 @@ export type Database = {
       }
       mistake_logs: {
         Row: {
+          question_type: string | null
           correct_answer: string
           created_at: string
           id: string
@@ -63,6 +64,7 @@ export type Database = {
           word: string
         }
         Insert: {
+          question_type?: string | null
           correct_answer: string
           created_at?: string
           id?: string
@@ -75,6 +77,7 @@ export type Database = {
           word: string
         }
         Update: {
+          question_type?: string | null
           correct_answer?: string
           created_at?: string
           id?: string
@@ -131,6 +134,8 @@ export type Database = {
       }
       quiz_results: {
         Row: {
+          attempt_id: string | null
+          answer_details: Json
           correct_count: number
           created_at: string
           id: string
@@ -142,6 +147,8 @@ export type Database = {
           wrong_count: number
         }
         Insert: {
+          attempt_id?: string | null
+          answer_details?: Json
           correct_count: number
           created_at?: string
           id?: string
@@ -153,6 +160,8 @@ export type Database = {
           wrong_count: number
         }
         Update: {
+          attempt_id?: string | null
+          answer_details?: Json
           correct_count?: number
           created_at?: string
           id?: string
@@ -711,6 +720,17 @@ export type Database = {
       report_collection: {
         Args: { p_collection_id: string; p_details?: string; p_reason: string }
         Returns: undefined
+      }
+      save_quiz_once: {
+        Args: {
+          p_attempt_id: string
+          p_folder_ids: string[]
+          p_quiz_source: string
+          p_quiz_format: string
+          p_answers: Json
+          p_reviews: Json
+        }
+        Returns: Database["public"]["Tables"]["quiz_results"]["Row"]
       }
       record_quiz_attempt: {
         Args: {

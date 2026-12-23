@@ -5,7 +5,7 @@ import { EmptyLibrary } from '@/components/common/EmptyLibrary';
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight, Layers, Play } from 'lucide-react';
-import { Folder, Vocabulary } from '@/types';
+import { Folder, StudyWord } from '@/types';
 import { FolderPicker } from '@/components/common/FolderPicker';
 import { getFolderScopeIds } from '@/lib/folderScope';
 import {
@@ -37,7 +37,7 @@ export interface StudyOptions {
 
 interface ScopeSelectorProps {
   folders: Folder[];
-  vocabularies: Vocabulary[];
+  vocabularies: StudyWord[];
   isLoading?: boolean;
   message?: string | null;
   initialMode: StudyMode;
@@ -102,10 +102,10 @@ export function ScopeSelector({
   }, [folders, activeFolderIds]);
 
   const now = Date.now();
-  const inScope = (word: Vocabulary) => !scopeIds || (word.folderId !== null && scopeIds.has(word.folderId));
-  const isDue = (word: Vocabulary) => word.status === 'new' || new Date(word.nextReviewAt).getTime() <= now;
+  const inScope = (word: StudyWord) => !scopeIds || (word.folderId !== null && scopeIds.has(word.folderId));
+  const isDue = (word: StudyWord) => word.status === 'new' || new Date(word.nextReviewAt).getTime() <= now;
   // Paused (leech) cards are left out of every count here, as they are out of the queue.
-  const isActive = (word: Vocabulary) => !word.suspendedAt;
+  const isActive = (word: StudyWord) => !word.suspendedAt;
 
   const active = vocabularies.filter(isActive);
   const pausedCount = vocabularies.length - active.length;

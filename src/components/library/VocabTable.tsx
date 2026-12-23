@@ -18,18 +18,18 @@ import {
 } from 'lucide-react';
 import { getFolderScopeIds } from '@/lib/folderScope';
 import { looseKey, matchesLoose } from '@/lib/normalizeWord';
-import { Vocabulary, Folder, VocabStatus } from '@/types';
+import { DashboardWord, Folder, VocabStatus } from '@/types';
 import { speak } from '@/lib/speech';
 
 interface VocabTableProps {
-  vocabularies: Vocabulary[];
+  vocabularies: DashboardWord[];
   folders: Folder[];
   selectedFolderId?: string | null;
   onClearFolder: () => void;
   /** Search text pushed in from outside, e.g. the header search. */
   externalSearch?: string;
   onAddWord: () => void;
-  onEditWord: (vocab: Vocabulary) => void;
+  onEditWord: (vocab: DashboardWord) => void;
   onDeleteWord: (id: string) => void;
 }
 
@@ -41,7 +41,7 @@ const statusLabels: Record<VocabStatus, string> = {
 
 const PAGE_SIZE = 50;
 
-function formatDue(vocab: Vocabulary): string {
+function formatDue(vocab: DashboardWord): string {
   // A new word's review date is just its creation time; it is not "due" until it has been studied.
   if (vocab.status === 'new') return 'Not studied yet';
   // A paused leech keeps its date but is never due until it is resumed from Weak Words.
@@ -87,7 +87,7 @@ export function VocabTable({
   const [sortBy, setSortBy] = useState<'newest' | 'az' | 'due'>('newest');
   const [page, setPage] = useState(0);
 
-  const filtered = vocabularies.filter((vocab) => {
+  const filtered = useMemo(() => vocabularies.filter((vocab) => {
     const matchesSearch = !query || [
       vocab.word,
       vocab.meaning,
@@ -96,15 +96,15 @@ export function VocabTable({
       vocab.level || '',
     ].some((value) => matchesLoose(value, query));
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'due'
-      ? vocab.status !== 'new' && new Date(vocab.nextReviewAt).getTime() <= Date.now()
+      ? !vocab.suspendedAt && vocab.status !== 'new' && new Date(vocab.nextReviewAt).getTime() <= Date.now()
       : vocab.status === statusFilter);
     return matchesSearch && matchesStatus &&
       (!folderScope || (vocab.folderId !== null && folderScope.has(vocab.folderId)));
   }).sort((a, b) => {
     if (sortBy === 'az') return a.word.localeCompare(b.word);
     if (sortBy === 'due') return new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime();
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
+    return 0; // The query already returns newest first.
+  }), [vocabularies, query, statusFilter, folderScope, sortBy]);
 
   useEffect(() => { setPage(0); }, [selectedFolderId, sortBy, statusFilter, query]);
   useEffect(() => { setPage((current) => Math.min(current, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1))); }, [filtered.length]);
@@ -304,7 +304,7 @@ export function VocabTable({
 
           <ul className="divide-y divide-slate-100 lg:hidden">
             {visible.map((vocab) => (
-              <li key={vocab.id} className="space-y-3 p-4">
+              <li key={vocab.id} className="space-y-3 p-4 [overflow-wrap:anywhere]">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-1">
                     <button onClick={() => handleSpeak(vocab.word)} aria-label={`Pronounce ${vocab.word}`} className="tap-target -ml-2 -mt-2 inline-flex items-center justify-center rounded-md text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Volume2 className="h-4 w-4" /></button>

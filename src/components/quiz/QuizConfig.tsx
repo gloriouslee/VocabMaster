@@ -2,12 +2,15 @@
 
 import { EmptyLibrary } from '@/components/common/EmptyLibrary';
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Play, History, RotateCcw } from 'lucide-react';
-import { Folder, QuizResult, Vocabulary } from '@/types';
+import { Folder, QuizResult, DashboardWord } from '@/types';
 import { getFolderScopeIds } from '@/lib/folderScope';
 import { FolderPicker } from '@/components/common/FolderPicker';
 import {
   COUNT_OPTIONS,
+  TYPE_LABELS,
+  QuizQuestionType,
   FORMAT_LABELS,
   QuizFormat,
   QuizSource,
@@ -43,7 +46,7 @@ export interface QuizPrefs {
 
 interface QuizConfigProps {
   folders: Folder[];
-  vocabularies: Vocabulary[];
+  vocabularies: DashboardWord[];
   isLoading?: boolean;
   message?: string | null;
   history: QuizResult[];
@@ -153,6 +156,9 @@ export function QuizConfig({
   }
 
   const recent = history.slice(0, 5);
+  const performance = recent.flatMap(result => result.answers ?? []);
+  const flagged = new Set(performance.filter(a => a.flagged).map(a => a.vocabularyId));
+  const modes = [...new Set(performance.filter(a => !a.flagged).map(a => a.mode))];
   const requestedCount = count === 0 ? available : Math.min(count, available ?? count);
   const summaryLine = `${requestedCount === 0 ? 'No' : requestedCount} ${SOURCE_LABELS[source].toLowerCase()} available · ${FORMAT_LABELS[format].split(' (')[0].toLowerCase()}`;
 
@@ -303,6 +309,27 @@ export function QuizConfig({
 
       {recent.length > 0 && (
         <div className="border-t border-slate-100 pt-4">
+          {performance.length > 0 && (
+            <details className="mb-4 rounded-xl border border-slate-200 px-4 text-sm">
+              <summary className="min-h-11 cursor-pointer py-3 font-semibold text-slate-800">Recall by question type</summary>
+              <p className="mb-3 text-xs text-slate-600">Based on available data from your last {recent.length} {recent.length === 1 ? 'quiz' : 'quizzes'}. Unaided accuracy excludes hints and flagged questions.</p>
+              {modes.filter(mode => Object.hasOwn(TYPE_LABELS, mode)).map(mode => {
+                const group = performance.filter(a => a.mode === mode && !a.flagged);
+                const independent = group.filter(a => !a.hinted);
+                return (
+                  <div key={mode} className="mb-3 flex flex-wrap justify-between gap-1 text-sm">
+                    <span className="font-semibold">{TYPE_LABELS[mode as QuizQuestionType]}</span>
+                    <span>{independent.length ? independent.filter(a => a.correct).length + '/' + independent.length : '—'} unaided · {group.length - independent.length} with hints</span>
+                  </div>
+                );
+              })}
+              {flagged.size > 0 && <p className="text-xs font-semibold text-amber-800">Flagged words to check in your library</p>}
+              {flagged.size > 0 && vocabularies.filter(word => flagged.has(word.id)).map(word => (
+                <Link className="inline-flex min-h-11 items-center pr-4 font-semibold text-blue-700 underline" key={word.id}
+                  href={'/library?q=' + encodeURIComponent(word.word)}>{word.word}</Link>
+              ))}
+            </details>
+          )}
           <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500"><History className="h-3.5 w-3.5" /> Recent results</p>
           <ul className="space-y-1.5">
             {recent.map((result) => (

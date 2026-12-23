@@ -5,7 +5,7 @@ import { StarterPreview } from '@/components/common/StarterPreview';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { GraduationCap, Mail, Lock, User, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { clearAuthTokensFromUrl, isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { recoveryLink, clearAuthTokensFromUrl, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { safeNextPath } from '@/lib/authRedirect';
 
 /** Where the shell asked us to send the learner after signing in (`?next=`), defaulting to the dashboard. */
@@ -16,6 +16,7 @@ function nextFromUrl(): string {
 export default function AuthPage() {
   const router = useRouter();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [forgot, setForgot] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -26,7 +27,7 @@ export default function AuthPage() {
   const [isError, setIsError] = useState(false);
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase || recoveryLink) return;
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
         clearAuthTokensFromUrl();
@@ -53,6 +54,14 @@ export default function AuthPage() {
     }
     setIsLoading(true);
     try {
+      if (forgot) {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: window.location.origin + '/auth?reset=1',
+        });
+        if (error) throw error;
+        setMessage('If you have an account, check your email for a password reset link.');
+        return;
+      }
       if (mode === 'signin') {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -152,10 +161,10 @@ export default function AuthPage() {
         <div className="w-full max-w-[400px] space-y-5 lg:space-y-6">
           <header className="pb-1">
             <h1 className="text-3xl font-bold tracking-[-0.04em] text-slate-900 sm:text-4xl">
-              {signingIn ? 'Welcome back' : 'Create your account'}
+              {forgot ? 'Reset your password' : signingIn ? 'Welcome back' : 'Create your account'}
             </h1>
             <p className="mt-2 text-base text-slate-600">
-              {signingIn ? 'Sign in to continue learning.' : 'Save your words and track your progress.'}
+              {forgot ? 'Enter your email to receive a reset link.' : signingIn ? 'Sign in to continue learning.' : 'Save your words and track your progress.'}
             </p>
           </header>
 
@@ -166,6 +175,7 @@ export default function AuthPage() {
             </div>
           )}
 
+          {!forgot && <>
           <button
             type="button"
             onClick={handleGoogleLogin}
@@ -196,6 +206,7 @@ export default function AuthPage() {
           <div className="flex items-center gap-4 text-sm text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">
             or use email
           </div>
+          </>}
 
           <form onSubmit={handleSubmit} className="space-y-4 text-sm font-semibold text-slate-800 lg:space-y-5">
             {!signingIn && (
@@ -224,8 +235,14 @@ export default function AuthPage() {
               </div>
             </div>
 
-            <div>
-              <label htmlFor="auth-password">Password</label>
+            {!forgot && <div>
+              <div className="flex items-center justify-between">
+                <label htmlFor="auth-password">Password</label>
+                {signingIn && <button type="button" className="min-h-11 text-blue-700 hover:underline" disabled={isLoading}
+                  onClick={() => { setForgot(true); setMessage(null); setPassword(''); setShowPassword(false); }}>
+                  Forgot password?
+                </button>}
+              </div>
               <div className="relative mt-2 font-normal">
                 <Lock aria-hidden="true" className={iconStyle} />
                 <input
@@ -246,32 +263,33 @@ export default function AuthPage() {
                   {showPassword ? <EyeOff aria-hidden="true" size={19} /> : <Eye aria-hidden="true" size={19} />}
                 </button>
               </div>
-            </div>
+            </div>}
 
             <div className="pt-1">
               <button
                 type="submit" disabled={isLoading}
                 className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-base font-semibold text-white shadow-md shadow-blue-500/20 transition-colors hover:bg-blue-700 disabled:opacity-60"
               >
-                {isLoading ? 'Processing…' : signingIn ? 'Sign in' : 'Create account'}
+                {isLoading ? 'Processing…' : forgot ? 'Send reset link' : signingIn ? 'Sign in' : 'Create account'}
                 <ArrowRight aria-hidden="true" size={18} />
               </button>
             </div>
           </form>
 
           <p className="text-center text-sm text-slate-600">
-            {signingIn ? 'Don’t have an account?' : 'Already have an account?'}{' '}
+            {forgot ? '' : signingIn ? 'Don’t have an account?' : 'Already have an account?'}{' '}
             <button
               type="button" disabled={isLoading}
               onClick={() => {
-                setMode(signingIn ? 'signup' : 'signin');
+                setMode(forgot || !signingIn ? 'signin' : 'signup');
+                setForgot(false);
                 setShowPassword(false);
                 setPassword('');
                 setMessage(null);
               }}
               className="min-h-11 font-semibold text-blue-700 hover:underline"
             >
-              {signingIn ? 'Sign up for free' : 'Sign in'}
+              {forgot ? 'Back to sign in' : signingIn ? 'Sign up for free' : 'Sign in'}
             </button>
           </p>
         </div>

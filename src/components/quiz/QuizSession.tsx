@@ -29,6 +29,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
   // Id of the question whose hint the learner opened; a new question starts hidden again.
   const [hintFor, setHintFor] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [flagged, setFlagged] = useState(Boolean(lastSaved?.flagged));
   const [error, setError] = useState<string | null>(null);
   const pendingRef = useRef<QuizAnswer[] | null>(resumedComplete ? initialAnswers.slice(0, questions.length) : null);
 
@@ -51,11 +52,20 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
   const submitAnswer = (value: string) => {
     if (!question || isAnswered) return;
     setSelected(value);
-    const record: QuizAnswer = { question, selectedAnswer: value, isCorrect: isAnswerCorrect(question, value) };
+    const record: QuizAnswer = { question, selectedAnswer: value, isCorrect: isAnswerCorrect(question, value), hinted: hintShown };
     const next = [...answers, record];
     // Hold the answer in `selected` until "Next"; progress is persisted right away.
     onProgress(next);
     pendingRef.current = next;
+  };
+
+  const toggleFlag = () => {
+    const pending = pendingRef.current;
+    if (!pending || isSaving || error) return;
+    const next = pending.map(answer => answer.question.id === question.id ? { ...answer, flagged: !flagged } : answer);
+    setFlagged(!flagged);
+    pendingRef.current = next;
+    onProgress(next);
   };
 
   const handleNext = async () => {
@@ -75,6 +85,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
       }
       return;
     }
+    setFlagged(false);
     setAnswers(next);
     setSelected(null);
     setTyped('');
@@ -199,6 +210,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
               disabled={isAnswered}
+              enterKeyHint="done"
               autoFocus
               autoComplete="off"
               autoCapitalize="off"
@@ -214,7 +226,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
             )}
           </form>
         ) : (
-          <div role="radiogroup" aria-label="Answer options" className="grid grid-cols-1 gap-2.5">
+          <div role="radiogroup" aria-label="Answer options" className="grid grid-cols-1 gap-2.5 [overflow-wrap:anywhere]">
             {question.options.map((option, index) => {
               const isChosen = selected === option;
               const isRight = option === question.correctAnswer;
@@ -270,7 +282,15 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
                   </button>
                 </p>
               )}
-              {!isCorrect && question.vocab.status !== 'new' && (
+              {isSentence && isTyped && !isCorrect && selected?.trim().toLowerCase() === question.vocab.word.toLowerCase() && (
+                <p>You found the base word. This sentence needs the form “{question.correctAnswer}”.</p>
+              )}
+              <button type="button" aria-pressed={flagged} onClick={toggleFlag} disabled={isSaving || Boolean(error)}
+                className="min-h-11 text-left text-sm font-semibold text-blue-800 underline underline-offset-4">
+                {flagged ? 'Undo exclusion' : 'Flag a problem and exclude this question'}
+              </button>
+              {flagged && <p role="status">Excluded from your score, mistakes and review schedule.</p>}
+              {!flagged && !isCorrect && question.vocab.status !== 'new' && (
                 <p className="text-xs text-slate-500">Review this word again. Its schedule changes only if schedule updates are enabled.</p>
               )}
             </div>
@@ -286,7 +306,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
               type="button"
               onClick={() => void handleNext()}
               disabled={isSaving}
-              className="ml-auto flex min-h-[44px] touch-manipulation items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-slate-800 disabled:opacity-60"
+              className="ml-auto flex w-full sm:w-auto min-h-[44px] touch-manipulation items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-slate-800 disabled:opacity-60"
             >
               <span>{isSaving ? 'Saving…' : isLast ? 'View results' : 'Next question'}</span>
               <ArrowRight className="h-4 w-4" />

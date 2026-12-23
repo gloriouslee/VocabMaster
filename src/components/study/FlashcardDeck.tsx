@@ -15,6 +15,7 @@ import {
   sessionRequeueGap,
 } from '@/lib/spacedRepetition';
 import { StudySession } from '@/lib/storage';
+import { stageReview, removeReview, waitForConnection } from '@/lib/pendingReviews';
 import { SETTINGS_UPDATED_EVENT, persistSetting } from '@/lib/settings';
 import { ACCENT_KEY, AUTO_SPEAK_KEY, HAN_SCRIPT, SLOW_RATE, SpokenText, autoSpeakEnabled, isRepeatTap, loadVoices, speak } from '@/lib/speech';
 import {
@@ -145,6 +146,10 @@ export function FlashcardDeck({
   const [showAnswer, setShowAnswer] = useState(false);
   const [typed, setTyped] = useState('');
   const [typedResult, setTypedResult] = useState<TypedOutcome | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [savingCount, setSavingCount] = useState(0);
+  const [localUnavailable, setLocalUnavailable] = useState(false);
+  const [syncFailed, setSyncFailed] = useState(false);
   const [undoable, setUndoable] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
@@ -285,6 +290,8 @@ export function FlashcardDeck({
     clearUndoTimer();
     pendingRef.current = null;
     lastSnapshotRef.current = null;
+    setSavingCount(0);
+    setSyncFailed(true);
     setItems(failed.snapshot.items);
     setIndex(failed.snapshot.index);
     setStats(failed.snapshot.stats);
@@ -296,13 +303,14 @@ export function FlashcardDeck({
     setUndoable(false);
     setEndedEarly(false);
     setSummary(null);
-    setError(`${cause instanceof Error ? cause.message : 'Unable to save review.'} Your last card was restored — try rating it again.`);
+    setError((cause instanceof Error ? cause.message : 'The session could not sync.') + ' Reload to check the saved position before continuing.');
   }, []);
 
   // One queue for the life of the deck: ratings go out in order while the learner keeps going.
   if (!queueRef.current) {
     queueRef.current = createSendQueue<Pending>(
       async (job) => {
+        await waitForConnection();
         const saved = await onRecordRef.current(job.vocabId, job.rating, job.snapshot.index, job.cardMode);
         if (job.pauseAs) {
           // The rating is saved either way; a failed pause can still be done from Weak words.
@@ -313,6 +321,8 @@ export function FlashcardDeck({
             // Nothing to roll back: the server never auto-pauses, so the card simply stays in rotation.
           }
         }
+        removeReview(session.id, job.snapshot.index);
+        setSavingCount(count => Math.max(0, count - 1));
         return saved;
       },
       (job, cause) => rewindTo(job, cause),
@@ -326,6 +336,7 @@ export function FlashcardDeck({
     const pending = pendingRef.current;
     if (!pending) return;
     pendingRef.current = null;
+    setSavingCount(count => count + 1);
     queue.push(pending);
     setUndoable(false);
   }, [queue]);
@@ -339,6 +350,19 @@ export function FlashcardDeck({
   useEffect(() => () => {
     // Do not lose a rating that is still inside its undo window when leaving the page; the queue outlives the deck.
     commitPending();
+  }, [commitPending]);
+
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    update();
+    window.addEventListener('offline', update);
+    window.addEventListener('online', update);
+    window.addEventListener('pagehide', commitPending);
+    return () => {
+      window.removeEventListener('offline', update);
+      window.removeEventListener('online', update);
+      window.removeEventListener('pagehide', commitPending);
+    };
   }, [commitPending]);
 
   // The timer only counts time with the tab in front; a finished summary freezes it.
@@ -405,7 +429,7 @@ export function FlashcardDeck({
   }, [menuOpen]);
 
   const handleRating = (rating: Rating) => {
-    if (!current || isBusy || cardMode === null || lockedRatings(typedResult).has(rating)) return;
+    if (!current || isBusy || syncFailed || cardMode === null || lockedRatings(typedResult).has(rating)) return;
     setError(null);
     // The previous card's rating is sent now; this one gets the undo window. Nothing waits for the server.
     commitPending();
@@ -425,6 +449,8 @@ export function FlashcardDeck({
       : null;
 
     if (!relearn) setStats({ ...stats, [rating]: stats[rating] + 1 });
+    const stored = stageReview(session.id, { index, vocabId: vocab.id, rating, cardMode, pause: Boolean(pauseAs) });
+    setLocalUnavailable(!stored);
     pendingRef.current = { vocabId: vocab.id, rating, cardMode, snapshot, pauseAs };
     undoTimerRef.current = setTimeout(commitPending, UNDO_WINDOW_MS);
     lastSnapshotRef.current = snapshot;
@@ -447,6 +473,7 @@ export function FlashcardDeck({
     clearUndoTimer();
     pendingRef.current = null;
     lastSnapshotRef.current = null;
+    removeReview(session.id, snapshot.index);
     setItems(snapshot.items);
     setIndex(snapshot.index);
     setStats(snapshot.stats);
@@ -485,7 +512,7 @@ export function FlashcardDeck({
   const handlePause = async () => {
     setMenuOpen(false);
     setIsBusy(true);
-    if (await settle()) onPauseSession();
+    if (syncFailed || await settle()) onPauseSession();
     else setIsBusy(false);
   };
 
@@ -596,6 +623,14 @@ export function FlashcardDeck({
     </p>
   );
 
+  const syncStatus = (
+    <p role="status" className={`text-xs font-medium ${offline || localUnavailable || syncFailed ? 'text-amber-800' : 'text-slate-600'}`}>
+      {syncFailed ? 'Sync interrupted' : localUnavailable ? 'Local backup unavailable. Keep this tab open until saved.'
+        : offline ? 'Offline · keep studying here. Ratings sync when you reconnect.'
+        : savingCount > 0 || undoable ? 'Saving your ratings…' : 'Progress saved'}
+    </p>
+  );
+
   if (isFinished || items.length === 0 || !current || cardMode === null) {
     const total = sumCounts(stats);
     const accuracy = total > 0 ? Math.round(((stats.good + stats.easy) / total) * 100) : 0;
@@ -614,6 +649,7 @@ export function FlashcardDeck({
           <Award className="h-8 w-8" />
         </div>
         <div>
+          {syncStatus}
           <h2 className="text-2xl font-extrabold text-slate-900">{endedEarly ? 'Session ended' : 'Study session complete!'}</h2>
           <p className="mt-1 text-sm text-slate-500">You reviewed {total} {total === 1 ? 'card' : 'cards'} · {accuracy}% recalled · about {minutes} min</p>
           {endedEarly && leftover > 0 && (
@@ -749,7 +785,8 @@ export function FlashcardDeck({
   );
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3 pb-10 md:space-y-4 md:pb-0">
+    <div className={`mx-auto max-w-2xl space-y-3 [overflow-wrap:anywhere] md:space-y-4 md:pb-0 ${showAnswer ? 'pb-[calc(6rem+env(safe-area-inset-bottom))]' : 'pb-10'}`}>
+      {syncStatus}
       {practiceOnly && <p className="text-sm text-slate-600">Extra practice · your review schedule will not change.</p>}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Card {index + 1} of {items.length}</span>
@@ -811,7 +848,8 @@ export function FlashcardDeck({
       {error && (
         <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> <span className="flex-1">{error}</span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="text-rose-500 hover:text-rose-800"><X className="h-4 w-4" /></button>
+          {syncFailed ? <button type="button" className="min-h-11 font-bold underline" onClick={() => window.location.reload()}>Reload</button> :
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="text-rose-500 hover:text-rose-800"><X className="h-4 w-4" /></button>}
         </p>
       )}
       {leechBanner}
@@ -997,7 +1035,7 @@ export function FlashcardDeck({
               key={rating}
               type="button"
               onClick={() => handleRating(rating)}
-              disabled={!showAnswer || isBusy || locked.has(rating)}
+              disabled={!showAnswer || isBusy || syncFailed || locked.has(rating)}
               aria-disabled={locked.has(rating) || undefined}
               title={locked.has(rating) ? 'Locked by your typed answer' : undefined}
               className={`flex min-h-[56px] touch-manipulation flex-col items-center justify-center rounded-xl px-1 py-2 text-xs font-bold text-white shadow-sm transition-all active:scale-95 disabled:cursor-not-allowed ${RATING_STYLES[rating].className} ${suggested === rating ? 'ring-4 ring-offset-2 ring-blue-300' : ''} ${showAnswer && locked.has(rating) ? 'opacity-35 saturate-50' : ''}`}

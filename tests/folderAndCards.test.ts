@@ -55,6 +55,18 @@ describe('cards', () => {
     expect(() => maskExample(makeWord({ id: '4', word: 'c++ (x)', example: 'Safe with c++ (x) here' }))).not.toThrow();
   });
 
+  it('recognises common irregular forms, avoids prefixes and preserves repeated words', () => {
+    const mask = (word: string, example: string) => maskExample(makeWord({ id: 'test', word, example }));
+    expect(mask('go', 'We went home.')).toBe('We _____ home.');
+    expect(mask('write', 'She has written twice.')).toBe('She has _____ twice.');
+    expect(mask('study', 'He studies every day.')).toBe('He _____ every day.');
+    expect(mask('art', 'The artist loves art and art history.')).toBe('The artist loves _____ and art history.');
+    expect(mask('car', 'They are careful.')).toBeNull();
+    expect(mask('cat', 'A catch.')).toBeNull();
+    expect(mask('run', 'Running helps.')).toBe('_____ helps.');
+    expect(mask('visit', 'She visited yesterday.')).toBe('She _____ yesterday.');
+  });
+
   it('keeps new words simple in mixed mode and falls back from cloze without an example', () => {
     expect(pickCardMode(makeWord({ id: '1', repetitions: 0 }), 'mixed')).toBe('classic');
     expect(pickCardMode(makeWord({ id: '1', repetitions: 1 }), 'mixed')).toBe('classic');

@@ -1,7 +1,7 @@
-import { Vocabulary } from '@/types';
+import { StudyWord, Vocabulary } from '@/types';
 
-export interface StudyQueue {
-  queue: Vocabulary[];
+export interface StudyQueue<T extends StudyWord = Vocabulary> {
+  queue: T[];
   /** Reviews left out because of the per-session cap; they stay due for next time. */
   deferredReviews: number;
 }
@@ -13,7 +13,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * interval. A 1-day card that is 2 days late (2.0) is at more risk than a
  * 120-day card that is 10 days late (0.08), even though the latter is "more overdue".
  */
-export function forgettingRisk(word: Vocabulary, now = Date.now()): number {
+export function forgettingRisk(word: StudyWord, now = Date.now()): number {
   const overdueDays = (now - new Date(word.nextReviewAt).getTime()) / DAY_MS;
   return overdueDays / Math.max(1, word.intervalDays);
 }
@@ -54,7 +54,7 @@ export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
  * with a per-day seed so the order is stable across reloads on the same day.
  * Paused (leech) cards are left out until the learner resumes them.
  */
-export function buildStudyQueue(allWords: Vocabulary[], newLimit: number | null, maxReviews = 0, now = Date.now()): StudyQueue {
+export function buildStudyQueue<T extends StudyWord>(allWords: T[], newLimit: number | null, maxReviews = 0, now = Date.now()): StudyQueue<T> {
   const words = allWords.filter((word) => !word.suspendedAt);
   const allReviews = words
     .filter((word) => word.status !== 'new')
@@ -66,7 +66,7 @@ export function buildStudyQueue(allWords: Vocabulary[], newLimit: number | null,
   const fresh = seededShuffle(words.filter((word) => word.status === 'new'), daySeed(now));
   const newCards = newLimit === null ? fresh : fresh.slice(0, newLimit);
 
-  const queue: Vocabulary[] = [];
+  const queue: T[] = [];
   let newIndex = 0;
   reviews.forEach((word, index) => {
     queue.push(word);

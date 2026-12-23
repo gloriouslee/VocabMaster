@@ -1,4 +1,4 @@
-import { DashboardWord, Vocabulary } from '@/types';
+import { DashboardWord, StudyWord } from '@/types';
 import { persistSetting } from './settings';
 import { SchedulingState, scheduleReview } from './spacedRepetition';
 
@@ -117,7 +117,7 @@ const RECENT_DAYS = 14;
  * the ones most likely to fail on the day; recently learned cards are the ones
  * that have not had enough repetitions yet. Everything else keeps its risk order.
  */
-export function finalWeekPriority(word: Vocabulary, lapses = 0, now = Date.now()): number {
+export function finalWeekPriority(word: StudyWord, lapses = 0, now = Date.now()): number {
   if (word.status === 'new') return 0;
   const weak = lapses > 0 || (word.easeFactor || 2.5) < WEAK_EASE;
   const learnedAt = word.lastReviewedAt ? new Date(word.lastReviewedAt).getTime() : new Date(word.createdAt).getTime();

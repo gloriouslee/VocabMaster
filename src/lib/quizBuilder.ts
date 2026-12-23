@@ -1,4 +1,4 @@
-import { Vocabulary, WeakWordStats } from '@/types';
+import { DashboardWord, WeakWordStats } from '@/types';
 import type { QuizReviewOutcome } from './storage';
 import { shuffle } from './shuffle';
 import { exampleGap, maskExample } from './cards';
@@ -21,7 +21,7 @@ export interface QuizQuestion {
   correctAnswer: string;
   /** Empty for typed questions. */
   options: string[];
-  vocab: Vocabulary;
+  vocab: DashboardWord;
 }
 
 /** Question types answered by typing instead of choosing an option. */
@@ -42,6 +42,8 @@ export interface QuizAnswer {
   question: QuizQuestion;
   selectedAnswer: string;
   isCorrect: boolean;
+  hinted?: boolean;
+  flagged?: boolean;
 }
 
 export const FORMAT_LABELS: Record<QuizFormat, string> = {
@@ -97,7 +99,7 @@ const RECALL_TYPES: QuizQuestionType[] = ['typing', 'clozeTyping'];
 export type RecallStage = 'recognise' | 'produce' | 'recall';
 
 /** How far along the learner is with a word, which decides how demanding its question may be. */
-export function recallStage(vocab: Vocabulary): RecallStage {
+export function recallStage(vocab: DashboardWord): RecallStage {
   if (vocab.status === 'mastered' || vocab.intervalDays >= 7) return 'recall';
   if (vocab.status === 'new' || vocab.repetitions < 2) return 'recognise';
   return 'produce';
@@ -134,9 +136,9 @@ export function isNearSpelling(question: QuizQuestion, selected: string): boolea
   return edits === 1;
 }
 
-const isDue = (vocab: Vocabulary, now: number) => vocab.status !== 'new' && new Date(vocab.nextReviewAt).getTime() <= now;
+const isDue = (vocab: DashboardWord, now: number) => vocab.status !== 'new' && new Date(vocab.nextReviewAt).getTime() <= now;
 
-export function dedupeWords(words: Vocabulary[]): Vocabulary[] {
+export function dedupeWords(words: DashboardWord[]): DashboardWord[] {
   const seen = new Set<string>();
   return words.filter((word) => {
     if (word.suspendedAt) return false;
@@ -159,7 +161,7 @@ export function effectiveLapses(stats: WeakWordStats | undefined): number {
  * one, so an old slip does not keep a word on the list. Being overdue only adds to a
  * word that has slipped at least once; on its own it is a scheduling matter, not weakness.
  */
-export function weaknessScore(word: Vocabulary, info: WeaknessInfo, now = Date.now()): number {
+export function weaknessScore(word: DashboardWord, info: WeaknessInfo, now = Date.now()): number {
   const stats = info.get(word.id);
   const lapses = effectiveLapses(stats);
   const mistakes = stats?.openMistakes || 0;
@@ -173,19 +175,19 @@ export function weaknessScore(word: Vocabulary, info: WeaknessInfo, now = Date.n
 export const WEAK_THRESHOLD = 0.5;
 
 /** Weak-word criteria for a quiz; a paused (leech) word is out of the weak list until it is resumed. */
-export function isWeakForQuiz(word: Vocabulary, info: WeaknessInfo, now = Date.now()): boolean {
+export function isWeakForQuiz(word: DashboardWord, info: WeaknessInfo, now = Date.now()): boolean {
   return !word.suspendedAt && weaknessScore(word, info, now) > WEAK_THRESHOLD;
 }
 
 /** Due for a quiz: scheduled, overdue and not paused, the same rule the study side uses. */
-export function isDueForQuiz(word: Vocabulary, now = Date.now()): boolean {
+export function isDueForQuiz(word: DashboardWord, now = Date.now()): boolean {
   return !word.suspendedAt && isDue(word, now);
 }
 
-export function selectTargets(pool: Vocabulary[], source: QuizSource, count: number, info: WeaknessInfo): Vocabulary[] {
+export function selectTargets(pool: DashboardWord[], source: QuizSource, count: number, info: WeaknessInfo): DashboardWord[] {
   const now = Date.now();
   const shuffled = shuffle(pool.filter((word) => !word.suspendedAt));
-  let ordered: Vocabulary[];
+  let ordered: DashboardWord[];
   switch (source) {
     case 'weak': {
       const scored = shuffled.filter((word) => isWeakForQuiz(word, info, now)).map((word) => ({ word, score: weaknessScore(word, info, now) }));
@@ -232,7 +234,7 @@ function phoneticKey(phonetic: string): string {
 }
 
 /** How alike two words sound, judged by their phonetics when both have one, else by spelling. */
-function soundSimilarity(a: Vocabulary, b: Vocabulary): number {
+function soundSimilarity(a: DashboardWord, b: DashboardWord): number {
   const first = a.phonetic ? phoneticKey(a.phonetic) : '';
   const second = b.phonetic ? phoneticKey(b.phonetic) : '';
   return first && second ? diceSimilarity(first, second) : spellingSimilarity(a.word, b.word);
@@ -268,8 +270,8 @@ function bandAffinity(a: number | null, b: number | null): number {
  * another sense) would be a second correct answer, so it is never offered.
  */
 export function pickDistractors(
-  vocab: Vocabulary,
-  pool: Vocabulary[],
+  vocab: DashboardWord,
+  pool: DashboardWord[],
   field: 'meaning' | 'word',
   count = 3,
   options: { /** Rank word options by how they sound (listening) instead of how they are spelt. */ bySound?: boolean } = {},
@@ -310,7 +312,7 @@ export interface TypeForOptions {
  * through the types of a stage so a quiz does not repeat one format back to back.
  * A cloze without a usable example falls back to its choice/typed counterpart.
  */
-export function typeFor(vocab: Vocabulary, format: QuizFormat, slot = 0, { speech = true }: TypeForOptions = {}): QuizQuestionType {
+export function typeFor(vocab: DashboardWord, format: QuizFormat, slot = 0, { speech = true }: TypeForOptions = {}): QuizQuestionType {
   let type = format === 'mixed' ? mixedTypeFor(vocab, slot) : format;
   if (!speech && type === 'listening') type = 'mcq';
   if (!speech && type === 'dictation') type = 'typing';
@@ -319,14 +321,14 @@ export function typeFor(vocab: Vocabulary, format: QuizFormat, slot = 0, { speec
   return type;
 }
 
-function mixedTypeFor(vocab: Vocabulary, slot: number): QuizQuestionType {
+function mixedTypeFor(vocab: DashboardWord, slot: number): QuizQuestionType {
   const stage = recallStage(vocab);
   const ladder = stage === 'recall' ? RECALL_TYPES : stage === 'produce' ? PRODUCTION_TYPES : RECOGNITION_TYPES;
   return ladder[slot % ladder.length];
 }
 
 /** The next rung up the recognise → produce → recall ladder, for retrying a word just missed. */
-export function harderType(type: QuizQuestionType, vocab: Vocabulary): QuizQuestionType {
+export function harderType(type: QuizQuestionType, vocab: DashboardWord): QuizQuestionType {
   switch (type) {
     case 'mcq':
     case 'listening':
@@ -341,7 +343,7 @@ export function harderType(type: QuizQuestionType, vocab: Vocabulary): QuizQuest
   }
 }
 
-export function buildQuestion(vocab: Vocabulary, type: QuizQuestionType, pool: Vocabulary[], id: string): QuizQuestion {
+export function buildQuestion(vocab: DashboardWord, type: QuizQuestionType, pool: DashboardWord[], id: string): QuizQuestion {
   switch (type) {
     case 'mcq':
       return {
@@ -377,7 +379,7 @@ export function buildQuestion(vocab: Vocabulary, type: QuizQuestionType, pool: V
 }
 
 export function buildQuiz(
-  scope: Vocabulary[],
+  scope: DashboardWord[],
   options: {
     count: number;
     source: QuizSource;
@@ -391,7 +393,7 @@ export function buildQuiz(
 ): QuizQuestion[] {
   const pool = dedupeWords(scope);
   const only = options.onlyIds;
-  const candidates = only ? pool.filter((word) => only.has(word.id)) : pool;
+  const candidates = only ? dedupeWords(scope.filter(word => only.has(word.id))) : pool;
   const targets = selectTargets(candidates, options.source, options.count, info);
   const offset = Math.floor(Math.random() * 2);
   const speech = options.speech ?? canSpeak();
@@ -399,9 +401,9 @@ export function buildQuiz(
 }
 
 /** Rebuilds every missed question one rung harder, with distractors drawn afresh from `pool`. */
-export function buildRetryQuestions(answers: QuizAnswer[], pool: Vocabulary[]): QuizQuestion[] {
+export function buildRetryQuestions(answers: QuizAnswer[], pool: DashboardWord[]): QuizQuestion[] {
   return answers
-    .filter((answer) => !answer.isCorrect && !answer.question.vocab.suspendedAt)
+    .filter((answer) => !answer.flagged && !answer.isCorrect && !answer.question.vocab.suspendedAt)
     .map((answer, index) => buildQuestion(answer.question.vocab, harderType(answer.question.type, answer.question.vocab), pool, `retry-${index}`));
 }
 
@@ -432,6 +434,7 @@ const RATING_SEVERITY: readonly QuizRating[] = ['forgot', 'hard', 'recheck', 'go
  *   and ease untouched); on a new or due word it is a lapse (Forgot).
  */
 export function quizReviewOutcome(answer: QuizAnswer, now = Date.now()): QuizReviewOutcome | null {
+  if (answer.flagged || (answer.isCorrect && answer.hinted)) return null;
   const { question, isCorrect, selectedAnswer } = answer;
   const vocab = question.vocab;
   const outcome = (rating: QuizRating): QuizReviewOutcome => ({ vocabularyId: vocab.id, rating, cardMode: question.type });

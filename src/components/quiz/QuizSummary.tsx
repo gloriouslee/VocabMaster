@@ -20,8 +20,10 @@ interface QuizSummaryProps {
 }
 
 export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, isPractice, scheduleNote, onRetakeQuiz, onRetryWrong }: QuizSummaryProps) {
-  const total = userAnswers.length;
-  const correctCount = userAnswers.filter((a) => a.isCorrect).length;
+  const scored = useMemo(() => userAnswers.filter(answer => !answer.flagged), [userAnswers]);
+  const flagged = userAnswers.filter(answer => answer.flagged);
+  const total = scored.length;
+  const correctCount = scored.filter((a) => a.isCorrect).length;
   const wrongCount = total - correctCount;
   const scorePercent = total > 0 ? Math.round((correctCount / total) * 100) : 0;
   const minutes = Math.max(1, Math.round(elapsedMs / 60000));
@@ -42,7 +44,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
   const byTopic = useMemo(() => {
     const names = new Map(folders.map((folder) => [folder.id, folder.name]));
     const groups = new Map<string, { name: string; total: number; correct: number }>();
-    for (const answer of userAnswers) {
+    for (const answer of scored) {
       const key = answer.question.vocab.folderId || 'none';
       const name = (answer.question.vocab.folderId && names.get(answer.question.vocab.folderId)) || 'Uncategorized';
       const group = groups.get(key) || { name, total: 0, correct: 0 };
@@ -51,7 +53,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
       groups.set(key, group);
     }
     return [...groups.values()].sort((a, b) => a.correct / a.total - b.correct / b.total);
-  }, [userAnswers, folders]);
+  }, [scored, folders]);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -61,13 +63,13 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
             scorePercent >= 80 ? 'bg-emerald-100 text-emerald-600' : scorePercent >= 60 ? 'bg-amber-100 text-amber-600' : 'bg-rose-100 text-rose-600'
           }`}
         >
-          {scorePercent}%
+          {total ? scorePercent + '%' : '—'}
         </div>
 
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900">{isPractice ? 'Retry round complete' : 'Quiz completed!'}</h2>
           <p className="mt-1 text-sm text-slate-500">
-            {scorePercent >= 80
+            {!total ? 'All questions were excluded.' : scorePercent >= 80
               ? 'Outstanding! You have strong recall of these words.'
               : scorePercent >= 60
                 ? 'Good effort. Review the missed words below to lock them in.'
@@ -82,7 +84,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
         </div>
 
         <div className="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className="block text-[11px] font-bold uppercase text-slate-500">Score</span><span className="text-xl font-extrabold text-slate-900">{scorePercent}%</span></div>
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className="block text-[11px] font-bold uppercase text-slate-500">Score</span><span className="text-xl font-extrabold text-slate-900">{total ? scorePercent + '%' : '—'}</span></div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3"><span className="block text-[11px] font-bold uppercase text-emerald-700">Correct</span><span className="text-xl font-extrabold text-emerald-900">{correctCount}</span></div>
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3"><span className="block text-[11px] font-bold uppercase text-rose-700">Wrong</span><span className="text-xl font-extrabold text-rose-900">{wrongCount}</span></div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className="block text-[11px] font-bold uppercase text-slate-500">Time</span><span className="text-xl font-extrabold text-slate-900">{minutes}m</span></div>
@@ -112,6 +114,31 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
         )}
       </div>
 
+      {flagged.length > 0 && (
+        <section className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm">
+          <h3 className="font-bold">Flagged for review · {flagged.length} excluded</h3>
+          <p>Check the word or its example in your library.</p>
+          {flagged.map(({ question }) => (
+            <Link key={question.id} className="inline-flex min-h-11 items-center pr-4 font-semibold text-blue-800 underline"
+              href={'/library?q=' + encodeURIComponent(question.vocab.word)}>{question.vocab.word}</Link>
+          ))}
+        </section>
+      )}
+
+      {total > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 text-sm">
+          <h3 className="mb-2 font-bold">Accuracy by question type</h3>
+          {Array.from(new Set(scored.map(a => a.question.type))).map(type => {
+            const group = scored.filter(a => a.question.type === type);
+            const independent = group.filter(a => !a.hinted);
+            return <p key={type} className="flex flex-wrap justify-between gap-2 py-1">
+              <span>{TYPE_LABELS[type]}</span>
+              <span>{independent.length ? independent.filter(a => a.isCorrect).length + '/' + independent.length : '—'} unaided · {group.length - independent.length} with hints</span>
+            </p>;
+          })}
+        </section>
+      )}
+
       {byTopic.length > 1 && (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h3 className="border-b border-slate-100 pb-3 text-sm font-bold text-slate-900">Accuracy by topic <span className="ml-1 font-normal text-slate-500">(small samples are only a hint)</span></h3>
@@ -135,7 +162,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 className="border-b border-slate-100 pb-3 text-sm font-bold text-slate-900">Question breakdown</h3>
         <div className="space-y-3">
-          {userAnswers.map((answer, index) => (
+          {scored.map((answer, index) => (
             <div key={answer.question.id} className={`space-y-1 rounded-2xl border p-4 text-xs ${answer.isCorrect ? 'border-emerald-200 bg-emerald-50/50' : 'border-rose-200 bg-rose-50/50'}`}>
               <div className="flex items-center justify-between gap-3">
                 <span className="font-bold text-slate-900">#{index + 1}. {answer.question.vocab.word} <span className="font-normal text-slate-500">· {TYPE_LABELS[answer.question.type]}</span></span>

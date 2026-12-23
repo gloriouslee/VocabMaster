@@ -3,7 +3,7 @@ import { Vocabulary } from '@/types';
 import { splitExample } from '@/lib/cards';
 
 /** The example sentence with the target word highlighted in place; shared by the flashcard deck and the quiz. */
-export function ExampleText({ vocab }: { vocab: Vocabulary }) {
+export function ExampleText({ vocab }: { vocab: Pick<Vocabulary, 'word' | 'example'> }) {
   return (
     <>
       {splitExample(vocab).map((part, position) =>

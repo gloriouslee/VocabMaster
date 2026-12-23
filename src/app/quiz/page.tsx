@@ -9,7 +9,7 @@ import { QuizConfig, QuizOptions, QuizPrefs } from '@/components/quiz/QuizConfig
 import { QuizSession } from '@/components/quiz/QuizSession';
 import { QuizSummary } from '@/components/quiz/QuizSummary';
 import { StorageService } from '@/lib/storage';
-import { Folder, MistakeLog, QuizResult, Vocabulary, WeakWordStats } from '@/types';
+import { Folder, QuizResult, DashboardWord, WeakWordStats } from '@/types';
 import {
   NO_WEAKNESS_INFO,
   QuizAnswer,
@@ -37,8 +37,9 @@ const FORMATS: QuizFormat[] = ['mixed', 'mcq', 'reverse', 'cloze', 'typing', 'li
 type QuizSettings = Pick<QuizPrefs, 'source' | 'format' | 'applyToSchedule'>;
 
 interface QuizSnapshot {
+  attemptId: string;
   questions: QuizQuestion[];
-  answers: Array<{ questionId: string; selectedAnswer: string; isCorrect: boolean }>;
+  answers: Array<{ questionId: string; selectedAnswer: string; isCorrect: boolean; hinted?: boolean; flagged?: boolean }>;
   folderIds: string[];
   startedAt: number;
   /** Time already spent answering when the quiz was last saved, so breaks are not counted. */
@@ -53,6 +54,7 @@ interface QuizParams {
   ids: string[];
   folder: string | null;
   source: QuizSource | null;
+  format: QuizFormat | null;
 }
 
 /** Saved quiz preferences, or the defaults when nothing valid is stored. */
@@ -70,20 +72,28 @@ function readQuizPrefs(): QuizPrefs {
 }
 
 const toSnapshotAnswers = (answers: QuizAnswer[]) =>
-  answers.map((answer) => ({ questionId: answer.question.id, selectedAnswer: answer.selectedAnswer, isCorrect: answer.isCorrect }));
+  answers.map((answer) => ({ questionId: answer.question.id, selectedAnswer: answer.selectedAnswer, isCorrect: answer.isCorrect, hinted: answer.hinted, flagged: answer.flagged }));
 
-function readSnapshot(words: Vocabulary[]): QuizSnapshot | null {
+function readSnapshot(words: DashboardWord[], key: string): QuizSnapshot | null {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(SESSION_KEY) || 'null') as QuizSnapshot | null;
+    // Adopt an old unscoped snapshot only when all targets belong to this account.
+    const local = window.localStorage.getItem(key);
+    const saved = JSON.parse(local || window.localStorage.getItem(SESSION_KEY) || 'null') as QuizSnapshot | null;
     if (!saved || !Array.isArray(saved.questions) || !Array.isArray(saved.answers)) return null;
     // Do not resume questions about deleted or paused words.
     const existing = new Set(words.filter((word) => !word.suspendedAt).map((word) => word.id));
+    if (!local) {
+      if (saved.questions.some(q => !existing.has(q.vocab.id))) return null;
+      saved.attemptId ||= crypto.randomUUID();
+      window.localStorage.setItem(key, JSON.stringify(saved));
+      window.localStorage.removeItem(SESSION_KEY);
+    }
     const questions = saved.questions.filter((question) => existing.has(question.vocab.id));
     const keptIds = new Set(questions.map((question) => question.id));
     const answers = saved.answers.filter((answer) => keptIds.has(answer.questionId));
     // A quiz whose last question was answered is kept so its results can still be viewed.
     if (questions.length === 0 || answers.length > questions.length) return null;
-    return { ...saved, questions, answers };
+    return { ...saved, attemptId: saved.attemptId || crypto.randomUUID(), questions, answers };
   } catch {
     return null;
   }
@@ -95,22 +105,26 @@ function QuizParamBridge({ onChange }: { onChange: (params: QuizParams) => void 
   const ids = params.get('ids') || '';
   const folder = params.get('folder') || '';
   const source = params.get('source') || '';
+  const format = params.get('format') as QuizFormat;
   useEffect(() => {
     onChange({
       ids: ids.split(',').map((id) => id.trim()).filter(Boolean),
       folder: folder || null,
+      format: FORMATS.includes(format) ? format : null,
       source: SOURCES.includes(source as QuizSource) ? (source as QuizSource) : null,
     });
-  }, [ids, folder, source, onChange]);
+  }, [ids, folder, source, format, onChange]);
   return null;
 }
 
 export default function QuizPage() {
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
+  const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
   const [history, setHistory] = useState<QuizResult[]>([]);
-  const [mistakes, setMistakes] = useState<MistakeLog[]>([]);
+  const sessionKey = useRef('');
+  const attemptId = useRef('');
+  const [storageWarning, setStorageWarning] = useState(false);
   const [weakStats, setWeakStats] = useState<Map<string, WeakWordStats>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -125,7 +139,7 @@ export default function QuizPage() {
   const [initialAnswers, setInitialAnswers] = useState<QuizAnswer[]>([]);
   const [folderIds, setFolderIds] = useState<string[]>([]);
   // Words in the quiz's scope, so a retry round can draw fresh distractors from the same topics.
-  const [scopePool, setScopePool] = useState<Vocabulary[]>([]);
+  const [scopePool, setScopePool] = useState<DashboardWord[]>([]);
   const [quizSettings, setQuizSettings] = useState<QuizSettings>(DEFAULT_PREFS);
   const [isPractice, setIsPractice] = useState(false);
   const [startedAt, setStartedAt] = useState(Date.now());
@@ -156,18 +170,18 @@ export default function QuizPage() {
 
     void Promise.all([
       StorageService.getFolders(),
-      StorageService.getVocabularies(),
-      StorageService.getQuizResults().catch(() => [] as QuizResult[]),
-      StorageService.getMistakeLogs().catch(() => [] as MistakeLog[]),
+      StorageService.getDashboardWords(),
+      StorageService.getQuizResults(50).catch(() => [] as QuizResult[]),
+      StorageService.currentUserId(),
       StorageService.getWeakWordStats().catch(() => new Map<string, WeakWordStats>()),
     ])
-      .then(([nextFolders, words, results, mistakeLogs, stats]) => {
+      .then(([nextFolders, words, results, ownerId, stats]) => {
         setFolders(nextFolders);
         setVocabularies(words);
         setHistory(results);
-        setMistakes(mistakeLogs);
+        sessionKey.current = SESSION_KEY + '.' + ownerId;
         setWeakStats(stats);
-        setSnapshot(readSnapshot(words));
+        setSnapshot(readSnapshot(words, sessionKey.current));
       })
       .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load quiz data.'))
       .finally(() => setIsLoading(false));
@@ -176,8 +190,13 @@ export default function QuizPage() {
 
   const persistSnapshot = (next: QuizSnapshot | null) => {
     setSnapshot(next);
-    if (next) window.localStorage.setItem(SESSION_KEY, JSON.stringify(next));
-    else window.localStorage.removeItem(SESSION_KEY);
+    try {
+      if (next) window.localStorage.setItem(sessionKey.current, JSON.stringify(next));
+      else window.localStorage.removeItem(sessionKey.current);
+      setStorageWarning(false);
+    } catch {
+      setStorageWarning(true);
+    }
   };
 
   /** Time spent answering so far: earlier sittings of a resumed quiz plus this one. */
@@ -211,8 +230,8 @@ export default function QuizPage() {
     const settings = { source: options.source, format: options.format, applyToSchedule: options.applyToSchedule };
 
     const scopeSet = options.scopeFolderIds ? new Set(options.scopeFolderIds) : null;
-    const scope = dedupeWords(vocabularies.filter((word) => !scopeSet || (word.folderId !== null && scopeSet.has(word.folderId))));
-    if (scope.length < minimumWords(options.format)) {
+    const scope = vocabularies.filter((word) => !scopeSet || (word.folderId !== null && scopeSet.has(word.folderId)));
+    if (dedupeWords(scope).length < minimumWords(options.format)) {
       setMessage('You need at least 4 unique words in the selected scope for multiple-choice questions.');
       return;
     }
@@ -232,7 +251,8 @@ export default function QuizPage() {
     }
 
     const started = Date.now();
-    persistSnapshot({ questions: generated, answers: [], folderIds: options.folderIds, startedAt: started, elapsedMs: 0, ...settings });
+    attemptId.current = crypto.randomUUID();
+    persistSnapshot({ attemptId: attemptId.current, questions: generated, answers: [], folderIds: options.folderIds, startedAt: started, elapsedMs: 0, ...settings });
     setScopePool(scope);
     beginSession(generated, [], false, options.folderIds, started, settings);
   };
@@ -258,8 +278,8 @@ export default function QuizPage() {
       scopeFolderIds: null,
       count: 0,
       source: 'random',
-      format: prefs.format,
-      applyToSchedule: prefs.applyToSchedule,
+      format: params.format || prefs.format,
+      applyToSchedule: params.format ? false : prefs.applyToSchedule,
       onlyIds: new Set(params.ids),
     });
   }, [params, isLoading, prefsReady, loadError, prefs, router]);
@@ -273,10 +293,11 @@ export default function QuizPage() {
 
   const handleResume = () => {
     if (!snapshot) return;
+    attemptId.current = snapshot.attemptId;
     const byId = new Map(snapshot.questions.map((question) => [question.id, question]));
     const answers = snapshot.answers.flatMap((answer) => {
       const question = byId.get(answer.questionId);
-      return question ? [{ question, selectedAnswer: answer.selectedAnswer, isCorrect: answer.isCorrect }] : [];
+      return question ? [{ ...answer, question }] : [];
     });
     setScopePool(scopeWords(snapshot.folderIds));
     beginSession(snapshot.questions, answers, false, snapshot.folderIds, snapshot.startedAt, {
@@ -289,7 +310,7 @@ export default function QuizPage() {
 
   const handleProgress = (answers: QuizAnswer[]) => {
     if (isPractice) return;
-    persistSnapshot({ questions, answers: toSnapshotAnswers(answers), folderIds, startedAt, elapsedMs: activeElapsed(), ...quizSettings });
+    persistSnapshot({ attemptId: attemptId.current, questions, answers: toSnapshotAnswers(answers), folderIds, startedAt, elapsedMs: activeElapsed(), ...quizSettings });
   };
 
   const handleExit = () => {
@@ -309,9 +330,8 @@ export default function QuizPage() {
     return `Schedule updated. ${parts.join('; ')}. Listening and dictation misses are logged as mistakes only.`;
   };
 
-  const handleCompleteQuiz = async (answers: QuizAnswer[]): Promise<void> => {
-    const correctCount = answers.filter((answer) => answer.isCorrect).length;
-    const wrong = answers.filter((answer) => !answer.isCorrect);
+  const handleCompleteQuiz = async (allAnswers: QuizAnswer[]): Promise<void> => {
+    const answers = allAnswers.filter(answer => !answer.flagged);
     setElapsedMs(activeElapsed());
     const comparableHistory = history.find((result) =>
       result.quizSource === quizSettings.source && result.quizFormat === quizSettings.format &&
@@ -319,44 +339,24 @@ export default function QuizPage() {
       [...(result.folderIds || [])].sort().join(',') === [...folderIds].sort().join(','));
     setPreviousScore(comparableHistory?.scorePercent ?? null);
 
-    if (!isPractice) {
+    if (!isPractice && !answers.length) {
+      persistSnapshot(null);
+      setScheduleNote('All questions were excluded. No result or review changes were saved.');
+    } else if (!isPractice) {
       const reviewOutcomes = quizSettings.applyToSchedule ? quizReviewOutcomes(answers) : [];
-      const result = await StorageService.saveQuizResult({
-        scorePercent: answers.length > 0 ? Math.round((correctCount / answers.length) * 100) : 0,
-        totalQuestions: answers.length,
-        correctCount,
-        wrongCount: wrong.length,
-        folderIds,
-        quizSource: quizSettings.source,
-        quizFormat: quizSettings.format,
-      }, wrong.map((answer) => ({
-        vocabularyId: answer.question.vocab.id,
-        word: answer.question.vocab.word,
-        meaning: answer.question.vocab.meaning,
-        userAnswer: answer.selectedAnswer,
-        correctAnswer: answer.question.correctAnswer,
-      })), reviewOutcomes);
+      const result = await StorageService.saveQuizResult(attemptId.current, {
+        folderIds, quizSource: quizSettings.source, quizFormat: quizSettings.format,
+      }, allAnswers, reviewOutcomes);
       persistSnapshot(null);
       setHistory((current) => [result, ...current]);
       // A saved quiz counts toward the streak and today's activity whatever the schedule setting.
       window.dispatchEvent(new Event(STUDY_ACTIVITY_EVENT));
 
-      // A previously missed word answered correctly leaves the weak list, as the Weak Words page promises.
-      const correctIds = new Set(answers.filter((answer) => answer.isCorrect).map((answer) => answer.question.vocab.id));
-      const toResolve = mistakes.filter((log) => !log.resolved && log.vocabularyId && correctIds.has(log.vocabularyId));
-      void Promise.all(toResolve.map((log) => StorageService.resolveMistakeLog(log.id)))
-        .catch(() => undefined)
-        // This quiz also logged new mistakes, so the weak-word pool is reloaded for the next quiz.
-        .then(async () => {
-          const [logs, stats] = await Promise.all([StorageService.getMistakeLogs(), StorageService.getWeakWordStats()]);
-          setMistakes(logs);
-          setWeakStats(stats);
-        })
-        .catch(() => undefined);
+      void StorageService.getWeakWordStats().then(setWeakStats).catch(() => undefined);
 
       if (quizSettings.applyToSchedule) {
         try {
-          setVocabularies(await StorageService.getVocabularies());
+          setVocabularies(await StorageService.getDashboardWords());
           setScheduleNote(describeOutcomes(reviewOutcomes));
         } catch {
           setScheduleNote('Your quiz result and review schedule were saved. Reload the quiz to refresh the updated word list.');
@@ -368,7 +368,7 @@ export default function QuizPage() {
       setScheduleNote(null);
     }
 
-    setFinalAnswers(answers);
+    setFinalAnswers(allAnswers);
     setStep('summary');
   };
 
@@ -386,6 +386,7 @@ export default function QuizPage() {
         <QuizParamBridge onChange={handleParams} />
       </Suspense>
       <div className="space-y-6">
+        {storageWarning && <p role="alert" className="text-sm text-amber-900">This browser could not save your progress. Keep this tab open until you finish.</p>}
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
         {step === 'config' ? (
           <div className="mx-auto max-w-3xl">

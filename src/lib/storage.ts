@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/types/database';
-import { DashboardWord, Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
+import { DashboardWord, StudyWord, Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
+import type { QuizAnswer } from './quizBuilder';
 import { Rating } from './spacedRepetition';
 import type { ReviewChange, TodayActivity } from './dailyPlan';
 import { normalizeWord } from './normalizeWord';
@@ -161,7 +162,7 @@ function mapFolder(row: FolderRow): Folder {
 
 type DashboardRow = Pick<VocabularyRow,
   'id' | 'folder_id' | 'word' | 'meaning' | 'word_type' | 'phonetic' | 'level' | 'example' |
-  'status' | 'next_review_at' | 'interval_days' | 'repetitions' | 'ease_factor' | 'suspended_at'>;
+  'status' | 'next_review_at' | 'interval_days' | 'repetitions' | 'ease_factor' | 'suspended_at' | 'created_at'>;
 
 function mapDashboardWord(row: DashboardRow): DashboardWord {
   return {
@@ -179,6 +180,7 @@ function mapDashboardWord(row: DashboardRow): DashboardWord {
     repetitions: row.repetitions,
     easeFactor: row.ease_factor,
     suspendedAt: row.suspended_at,
+    createdAt: row.created_at,
   };
 }
 
@@ -193,7 +195,6 @@ function mapVocabulary(row: VocabularyRow): Vocabulary {
     collocations: row.collocations,
     wordFamily: row.word_family,
     synonyms: row.synonyms,
-    createdAt: row.created_at,
     lastReviewedAt: row.last_reviewed_at || undefined,
   };
 }
@@ -209,6 +210,14 @@ function mapQuizResult(row: QuizResultRow, folderIds: string[] = []): QuizResult
     folderIds,
     quizSource: row.quiz_source,
     quizFormat: row.quiz_format,
+    answers: Array.isArray(row.answer_details) ? row.answer_details.flatMap(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)
+        || typeof item.mode !== 'string' || typeof item.vocabulary_id !== 'string') return [];
+      return [{
+        mode: item.mode, vocabularyId: item.vocabulary_id, correct: item.correct === true,
+        hinted: item.hinted === true, flagged: item.flagged === true,
+      }];
+    }) : [],
   };
 }
 
@@ -222,6 +231,7 @@ function mapMistake(row: MistakeRow): MistakeLog {
     correctAnswer: row.correct_answer,
     createdAt: row.created_at,
     resolved: row.resolved,
+    questionType: row.question_type,
   };
 }
 
@@ -342,6 +352,7 @@ function mapVocabularyInput(vocab: VocabularyInput, userId: string): TablesInser
 }
 
 export const StorageService = {
+  currentUserId,
   async getFolders(): Promise<Folder[]> {
     const userId = await currentUserId();
     const { data, error } = await client().from('folders').select('*').eq('user_id', userId).order('name');
@@ -375,11 +386,39 @@ export const StorageService = {
 
   async getDashboardWords(): Promise<DashboardWord[]> {
     const userId = await currentUserId();
-    const columns = 'id,folder_id,word,meaning,word_type,phonetic,level,example,status,next_review_at,interval_days,repetitions,ease_factor,suspended_at';
+    const columns = 'id,folder_id,word,meaning,word_type,phonetic,level,example,status,next_review_at,interval_days,repetitions,ease_factor,suspended_at,created_at';
     const rows = await fetchLibrary((from, to) =>
       client().from('vocabularies').select(columns, from === 0 ? { count: 'exact' } : {})
         .eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to));
     return rows.map(mapDashboardWord);
+  },
+
+  async getStudyWords(): Promise<StudyWord[]> {
+    const userId = await currentUserId();
+    const columns = 'id,folder_id,status,suspended_at,next_review_at,interval_days,ease_factor,lapses,created_at,last_reviewed_at';
+    const rows = await fetchLibrary((from, to) =>
+      client().from('vocabularies').select(columns, from === 0 ? { count: 'exact' } : {})
+        .eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to));
+    return rows.map(row => ({
+      id: row.id, folderId: row.folder_id, status: row.status, suspendedAt: row.suspended_at,
+      nextReviewAt: row.next_review_at, intervalDays: row.interval_days, easeFactor: row.ease_factor,
+      lapses: row.lapses, createdAt: row.created_at, lastReviewedAt: row.last_reviewed_at || undefined,
+    }));
+  },
+
+  async getWordDetails(ids: string[]): Promise<Vocabulary[]> {
+    if (!ids.length) return [];
+    const userId = await currentUserId();
+    const words = new Map<string, Vocabulary>();
+    for (const group of chunk(chunk([...new Set(ids)], 80), 3)) {
+      const pages = await Promise.all(group.map(batch =>
+        client().from('vocabularies').select('*').eq('user_id', userId).in('id', batch)));
+      for (const { data, error } of pages) {
+        if (error) throw error;
+        for (const row of data ?? []) words.set(row.id, mapVocabulary(row));
+      }
+    }
+    return ids.flatMap(id => words.get(id) ?? []);
   },
 
   async getVocabularies(): Promise<Vocabulary[]> {
@@ -641,8 +680,15 @@ export const StorageService = {
     if (error) throw error;
   },
 
-  async getQuizResults(): Promise<QuizResult[]> {
+  async getQuizResults(limit?: number): Promise<QuizResult[]> {
     const userId = await currentUserId();
+    if (limit) {
+      const { data, error } = await client().from('quiz_results')
+        .select('*,quiz_result_folders(folder_id)').eq('user_id', userId)
+        .order('created_at', { ascending: false }).order('id').limit(limit);
+      if (error) throw error;
+      return data.map(row => mapQuizResult(row, row.quiz_result_folders.map(scope => scope.folder_id)));
+    }
     const [resultRows, scopeRows] = await Promise.all([
       fetchAll((from, to) =>
         client().from('quiz_results').select('*').eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to)),
@@ -658,36 +704,31 @@ export const StorageService = {
   },
 
   async saveQuizResult(
-    result: Omit<QuizResult, 'id' | 'createdAt'>,
-    mistakes: Array<Omit<MistakeLog, 'id' | 'createdAt' | 'resolved'>> = [],
-    reviews: QuizReviewOutcome[] = [],
+    attemptId: string,
+    result: Pick<QuizResult, 'quizSource' | 'quizFormat' | 'folderIds'>,
+    answers: QuizAnswer[],
+    reviews: QuizReviewOutcome[],
   ): Promise<QuizResult> {
-    const { data, error } = await client().rpc('record_quiz_attempt', {
-      p_score_percent: result.scorePercent,
-      p_total_questions: result.totalQuestions,
-      p_correct_count: result.correctCount,
-      p_wrong_count: result.wrongCount,
+    const { data, error } = await client().rpc('save_quiz_once', {
+      p_attempt_id: attemptId,
       p_quiz_source: result.quizSource || 'random',
       p_quiz_format: result.quizFormat || 'mixed',
-      p_apply_reviews: reviews.length > 0,
       p_folder_ids: result.folderIds || [],
-      p_mistakes: mistakes.map((mistake) => ({
-        vocabulary_id: mistake.vocabularyId,
-        word: mistake.word,
-        meaning: mistake.meaning,
-        user_answer: mistake.userAnswer,
-        correct_answer: mistake.correctAnswer,
+      p_answers: answers.map(({ question, selectedAnswer, isCorrect, hinted, flagged }) => ({
+        vocabulary_id: question.vocab.id, mode: question.type, correct: isCorrect,
+        hinted: Boolean(hinted), flagged: Boolean(flagged),
+        response: selectedAnswer, answer: question.correctAnswer,
       })),
       p_reviews: reviews.map((review) => ({ vocabulary_id: review.vocabularyId, rating: review.rating, card_mode: review.cardMode ?? null })),
     });
-    if (error) throw error;
+    if (error) throw new Error(error.message);
     return mapQuizResult(data, result.folderIds || []);
   },
 
   async getMistakeLogs(): Promise<MistakeLog[]> {
     const userId = await currentUserId();
     const rows = await fetchAll((from, to) =>
-      client().from('mistake_logs').select('*').eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to));
+      client().from('mistake_logs').select('*').eq('user_id', userId).eq('resolved', false).order('created_at', { ascending: false }).order('id').range(from, to));
     return rows.map(mapMistake);
   },
 

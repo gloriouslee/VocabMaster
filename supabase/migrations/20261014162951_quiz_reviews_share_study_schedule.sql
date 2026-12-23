@@ -1,0 +1,2 @@
+-- Historical hosted migration identifier, retained for Supabase CLI alignment.
+-- Fresh installations already run 20261014162648_quiz_reviews_share_study_schedule.sql.

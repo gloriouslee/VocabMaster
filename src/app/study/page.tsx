@@ -6,7 +6,8 @@ import { Shell } from '@/components/layout/Shell';
 import { ScopeSelector, StudyOptions } from '@/components/study/ScopeSelector';
 import { FlashcardDeck, StudySummaryStats } from '@/components/study/FlashcardDeck';
 import { StorageService } from '@/lib/storage';
-import { Folder, Vocabulary } from '@/types';
+import { recoverReviews } from '@/lib/pendingReviews';
+import { Folder, StudyWord, Vocabulary } from '@/types';
 import { Rating } from '@/lib/spacedRepetition';
 import { buildStudyQueue } from '@/lib/studyQueue';
 import { DEFAULT_DAILY_PREFS, DEFAULT_LEECH_THRESHOLD, DailyPrefs, TimeBudget, TodayActivity, ReviewChange, spreadPlan, cardsForMinutes, dueForecast, loadDailyPrefs, loadLeechThreshold, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
@@ -21,7 +22,7 @@ const PREFS_KEY = 'vocabmaster.studyPrefs';
 const STUDY_MODES: StudyMode[] = ['mixed', 'classic', 'reverse', 'cloze', 'collocationCloze', 'typing'];
 
 /** Paused (leech) cards stay out of every queue and count until the learner resumes them. */
-const isActive = (word: Vocabulary) => !word.suspendedAt;
+const isActive = (word: StudyWord) => !word.suspendedAt;
 
 /** What the learner picked last time, so one tap from the dashboard can repeat it. */
 interface StudyPrefs {
@@ -59,7 +60,7 @@ function StartParamBridge({ onChange }: { onChange: (params: { start: boolean; f
 export default function StudyPage() {
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
+  const [vocabularies, setVocabularies] = useState<StudyWord[]>([]);
   const [sessionQueue, setSessionQueue] = useState<Vocabulary[] | null>(null);
   const [studySession, setStudySession] = useState<Awaited<ReturnType<typeof StorageService.getActiveStudySession>>>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -100,17 +101,28 @@ export default function StudyPage() {
   useEffect(() => {
     void Promise.all([
       StorageService.getFolders(),
-      StorageService.getVocabularies(),
+      StorageService.getStudyWords(),
       StorageService.getActiveStudySession(),
       StorageService.getTodayActivity().catch(() => ({ reviewsToday: 0, newToday: 0 })),
     ])
       .then(async ([nextFolders, words, savedSession, todayActivity]) => {
+        if (savedSession) {
+          const sessionId = savedSession.id;
+          const recovered = await recoverReviews(savedSession,
+            job => StorageService.recordStudySessionReview(sessionId, job.vocabId, job.rating, job.index, job.cardMode),
+            id => StorageService.setVocabularySuspended(id, true));
+          if (recovered !== savedSession) {
+            savedSession = recovered;
+            [words, todayActivity] = await Promise.all([StorageService.getStudyWords(), StorageService.getTodayActivity()]);
+          }
+        }
         setFolders(nextFolders);
         setActivity(todayActivity);
         setVocabularies(words);
         if (!savedSession) return;
 
-        const wordById = new Map(words.filter(isActive).map((word) => [word.id, word]));
+        const details = await StorageService.getWordDetails(savedSession.vocabularyIds);
+        const wordById = new Map(details.filter(isActive).map((word) => [word.id, word]));
         const sessionWords = savedSession.vocabularyIds.map((id) => wordById.get(id));
         const remainingWords = sessionWords
           .slice(savedSession.currentIndex)
@@ -140,13 +152,17 @@ export default function StudyPage() {
   // The exam's final week locks new words and puts weak cards first; the day before is a light review.
   const finalWeek = finalWeekQueueOptions(examPhase(examGoal));
 
-  const saveAndStart = (queue: Vocabulary[], practiceOnly: boolean) => {
+  const saveAndStart = (queue: StudyWord[], practiceOnly: boolean) => {
     setIsStarting(true);
     const ids = queue.map((word) => word.id);
-    StorageService.startStudySession(ids, practiceOnly)
-      .then((session) => {
+    StorageService.getWordDetails(ids)
+      .then(async details => {
+        if (details.length !== ids.length || details.some(word => word.suspendedAt)) {
+          throw new Error('Your library changed. Reload to start with the latest words.');
+        }
+        const session = await StorageService.startStudySession(ids, practiceOnly);
         setStudySession(session);
-        setSessionQueue(queue);
+        setSessionQueue(details);
       })
       .catch((error) => setMessage(error instanceof Error ? error.message : 'Unable to save study session.'))
       .finally(() => setIsStarting(false));
@@ -303,7 +319,7 @@ export default function StudyPage() {
     }
     // Reload so statuses and due dates reflect the session that just finished.
     const [words, todayActivity] = await Promise.all([
-      StorageService.getVocabularies(),
+      StorageService.getStudyWords(),
       StorageService.getTodayActivity().catch(() => activity),
     ]);
     setVocabularies(words);
@@ -316,7 +332,7 @@ export default function StudyPage() {
 
   /** Read after the deck's last rating is saved, so the streak and tomorrow's pile include this session. */
   const handleLoadSummary = async (): Promise<StudySummaryStats> => {
-    const [stats, words] = await Promise.all([StorageService.getUserStats(), StorageService.getVocabularies()]);
+    const [stats, words] = await Promise.all([StorageService.getUserStats(), StorageService.getStudyWords()]);
     // The refreshed statuses also serve "Study more" without another fetch.
     setVocabularies(words);
     // Everything due by the end of tomorrow: today's leftovers plus the cards this session scheduled.
@@ -332,7 +348,7 @@ export default function StudyPage() {
         <StartParamBridge onChange={handleAutoStartParam} />
       </Suspense>
       <div className="space-y-6">
-        {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
+        {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError} <button className="min-h-11 font-bold underline" onClick={() => window.location.reload()}>Retry</button></p>}
         {inSession && <h1 className="sr-only">Flashcard study</h1>}
 
         {!sessionQueue || !studySession ? (

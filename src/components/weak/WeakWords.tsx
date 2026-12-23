@@ -5,7 +5,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, HelpCircle, Layers, PauseCircle, Pencil, PlayCircle } from 'lucide-react';
 import { Folder, MistakeLog, Vocabulary, WeakWordStats } from '@/types';
-import { WEAK_THRESHOLD, WeaknessInfo, effectiveLapses, weaknessScore } from '@/lib/quizBuilder';
+import { WEAK_THRESHOLD, TYPE_LABELS, QuizQuestionType, WeaknessInfo, effectiveLapses, weaknessScore } from '@/lib/quizBuilder';
 
 interface WeakWordsProps {
   vocabularies: Vocabulary[];
@@ -14,6 +14,7 @@ interface WeakWordsProps {
   /** From `StorageService.getWeakWordStats()`: only words with a recent lapse or an open mistake. */
   stats: Map<string, WeakWordStats>;
   onPracticeQuiz: (wordCount: number) => void;
+  onResolveLegacy: (id: string) => void;
   onEditWord: (word: Vocabulary) => void;
   /** Puts a paused word back into the study queues; resolves once the server confirmed it. */
   onResumeWord: (word: Vocabulary) => Promise<void>;
@@ -42,7 +43,7 @@ export function weakWordSummary(stats: WeakWordStats | undefined, word: Vocabula
   return parts.join(' · ');
 }
 
-export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQuiz, onEditWord, onResumeWord }: WeakWordsProps) {
+export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQuiz, onResolveLegacy, onEditWord, onResumeWord }: WeakWordsProps) {
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [resuming, setResuming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,10 +51,10 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
   const folderNames = useMemo(() => new Map(folders.map((folder) => [folder.id, folder.name])), [folders]);
 
   const rows = useMemo(() => {
-    const lastWrong = new Map<string, string>();
+    const lastWrong = new Map<string, MistakeLog>();
     for (const log of mistakes) {
       if (log.resolved || !log.vocabularyId || lastWrong.has(log.vocabularyId)) continue;
-      lastWrong.set(log.vocabularyId, log.userAnswer);
+      lastWrong.set(log.vocabularyId, log);
     }
     const info: WeaknessInfo = stats;
     return vocabularies
@@ -99,7 +100,7 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
       {rows.length > 0 && (
         <details className="text-sm text-slate-600">
           <summary className="cursor-pointer py-2 font-semibold text-blue-700">How does this list work?</summary>
-          <p className="max-w-2xl leading-6">We count forgotten flashcards from the last 60 days and unresolved quiz mistakes. Each Good rating offsets one lapse. A correct quiz answer or a Good rating clears a quiz mistake.</p>
+          <p className="max-w-2xl leading-6">We count forgotten flashcards from the last 60 days and unresolved quiz mistakes. Each Good rating offsets one lapse. Retry the same question type without a hint to clear a quiz mistake. Older mistakes without a recorded type need a manual review.</p>
         </details>
       )}
 
@@ -131,7 +132,22 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
                       {misses > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Missed in quizzes</span>}
                       {overdue && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">Overdue</span>}
                     </div>
-                    {lastWrong && <p className="text-xs text-slate-500">Last wrong answer: <span className="font-semibold text-rose-600">{lastWrong}</span></p>}
+                    {lastWrong && (
+                      <div className="text-xs text-slate-600 [overflow-wrap:anywhere]">
+                        <p>Last answer · <span className="font-semibold text-rose-700">{lastWrong.userAnswer}</span></p>
+                        {!lastWrong.questionType && (
+                          <button className="min-h-11 text-sm font-semibold text-blue-700 underline" onClick={() => onResolveLegacy(lastWrong.id)}>
+                            Mark this older mistake as reviewed
+                          </button>
+                        )}
+                        {lastWrong.questionType && Object.hasOwn(TYPE_LABELS, lastWrong.questionType) && (
+                          <Link className="inline-flex min-h-11 items-center font-semibold text-blue-700 underline"
+                            href={`/quiz?ids=${word.id}&format=${encodeURIComponent(lastWrong.questionType)}`}>
+                            Retry {TYPE_LABELS[lastWrong.questionType as QuizQuestionType]} · no schedule changes
+                          </Link>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-3 text-xs text-slate-500 md:flex-col md:items-end md:gap-1 md:text-right">
                     <div>

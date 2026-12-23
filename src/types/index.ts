@@ -44,7 +44,10 @@ export interface Vocabulary {
 /** Columns needed for the study plan, progress and word of the day. */
 export type DashboardWord = Pick<Vocabulary,
   'id' | 'folderId' | 'word' | 'meaning' | 'wordType' | 'phonetic' | 'level' | 'example' |
-  'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor' | 'suspendedAt'>;
+  'status' | 'nextReviewAt' | 'intervalDays' | 'repetitions' | 'easeFactor' | 'suspendedAt' | 'createdAt'>;
+
+export type StudyWord = Pick<Vocabulary, 'id' | 'folderId' | 'status' | 'suspendedAt' | 'nextReviewAt' |
+  'intervalDays' | 'easeFactor' | 'lapses' | 'createdAt' | 'lastReviewedAt'>;
 
 /** Per-word signals behind the Weak Words list (RPC `weak_word_stats`). */
 export interface WeakWordStats {
@@ -89,6 +92,7 @@ export interface ReviewLog {
 }
 
 export interface QuizResult {
+  answers?: { mode: string; correct: boolean; hinted: boolean; flagged: boolean; vocabularyId: string }[];
   id: string;
   createdAt: string;
   scorePercent: number;
@@ -101,6 +105,7 @@ export interface QuizResult {
 }
 
 export interface MistakeLog {
+  questionType?: string | null;
   id: string;
   vocabularyId: string | null;
   word: string;

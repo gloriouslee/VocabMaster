@@ -40,6 +40,31 @@ in pages, which may be slower for long-running accounts.
 adds transactional rescheduling. Repeats saved before the upgrade retain their
 previous behaviour. Spreading a backlog requires the new function.
 
+### Quiz skills and recovery (2026-12-22)
+
+Deploy `20261222123937_skill_reviews.sql` before the web app. It keeps the old
+quiz RPC for clients already open and adds `save_quiz_once`. A client-generated
+attempt ID prevents retries from duplicating results or applying a review twice.
+The last five results supply question-type and hint breakdowns when available.
+Legacy mistakes have no reliable question type and can be marked reviewed on
+the Weak Words page. Flagging a question is private. An entirely excluded quiz
+does not create a result.
+
+The four October migration files marked as historical identifiers are no-ops.
+Three map alternative hosted timestamps to the original local migrations. The
+fourth documents a legacy hosted-only table that this app does not use. The
+hosted migration history was aligned without rerunning the October DDL.
+Run `supabase db push --linked --dry-run` to check pending changes before release.
+
+Password reset uses Supabase Auth. Allow the deployed origin followed by
+`/auth?reset=1` in Auth redirect URLs and check mail delivery on a test account.
+A valid recovery event is required even when the user is already signed in.
+
+An open deck can continue during a network outage. Ratings are staged in local
+storage by session ID and replayed in order against the server's current index.
+Reopen Study online after an interrupted session. Loading a fresh deck requires
+a connection. Browsers that block local storage show a warning.
+
 ## Authentication and data
 
 The sign-in page uses Supabase Auth (email/password and Google OAuth). Vocabulary,
@@ -67,6 +92,27 @@ All cross-user access goes through the `SECURITY DEFINER` functions in
 Reports are stored in `collection_reports`; review them in the Supabase dashboard.
 
 ## Tests
+
+The optional Chromium check uses a local build and intercepted Supabase requests.
+It does not send mail or require real accounts. In PowerShell run the following
+in one terminal, then repeat the first two environment settings in a second
+terminal and run `node tests/browser-smoke.cjs`. Set `RUNS=20` for a larger sample.
+
+```powershell
+$env:NODE_PATH = "$PWD\build\vm-browser-check\node_modules"
+$env:PLAYWRIGHT_BROWSERS_PATH = "$PWD\build\vm-browser-check\browsers"
+npm install --prefix build/vm-browser-check playwright --no-audit --no-fund
+node build/vm-browser-check/node_modules/playwright/cli.js install chromium --only-shell
+$env:NEXT_PUBLIC_SUPABASE_URL = 'https://vm-test.supabase.co'
+$env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'test-key'
+npm run build
+node node_modules/next/dist/bin/next start -p 43197 -H 127.0.0.1
+```
+
+Use a fresh shell and rebuild with the normal configuration after this check.
+Timing starts on navigation to the study page and ends when Show answer is
+visible. The measurements include rendering and fixture handling on the test
+machine and exclude production network latency.
 
 `npm test` runs the unit tests and the database test; `npm run typecheck` runs TypeScript and
 `npm run lint` runs ESLint with the Next.js rules (`.eslintrc.json`). CI runs all three plus the build.

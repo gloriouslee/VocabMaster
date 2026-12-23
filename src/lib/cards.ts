@@ -27,15 +27,47 @@ export const CARD_MODE_DIRECTION: Record<CardMode, string> = {
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const BLANK = '_____';
 
-/** Matches the word (and simple inflections for single words) inside its example. */
+// Bound matches to known forms. An arbitrary suffix can turn "art" into "artist".
+const IRREGULAR: Record<string, string> = {
+  be: 'am is are was were been being', have: 'has had having', do: 'does did done doing',
+  go: 'goes went gone going', make: 'makes made making', take: 'takes took taken taking',
+  get: 'gets got gotten getting', give: 'gives gave given giving', come: 'comes came coming',
+  see: 'sees saw seen seeing', say: 'says said saying', tell: 'tells told telling',
+  write: 'writes wrote written writing', read: 'reads reading', know: 'knows knew known knowing',
+  think: 'thinks thought thinking', speak: 'speaks spoke spoken speaking', buy: 'buys bought buying',
+  bring: 'brings brought bringing', teach: 'teaches taught teaching', learn: 'learns learnt learned learning',
+  find: 'finds found finding', leave: 'leaves left leaving', feel: 'feels felt feeling',
+  run: 'runs ran running', grow: 'grows grew grown growing', become: 'becomes became becoming',
+  build: 'builds built building', lead: 'leads led leading', choose: 'chooses chose chosen choosing',
+  rise: 'rises rose risen rising', drive: 'drives drove driven driving', break: 'breaks broke broken breaking',
+  eat: 'eats ate eaten eating', drink: 'drinks drank drunk drinking', begin: 'begins began begun beginning',
+  person: 'people persons', child: 'children', woman: 'women', man: 'men', foot: 'feet', tooth: 'teeth',
+  analysis: 'analyses', crisis: 'crises', criterion: 'criteria', phenomenon: 'phenomena', mouse: 'mice',
+};
+
+function forms(base: string): string[] {
+  if (!/^[a-z]+$/.test(base)) return [base];
+  if (Object.hasOwn(IRREGULAR, base)) return [base, ...IRREGULAR[base].split(' ')];
+  const y = /[^aeiou]y$/.test(base);
+  const doubled = /^[^aeiou]*[aeiou][bdgmnprt]$/.test(base) || /(?:admit|commit|occur|prefer|regret|refer|submit)$/.test(base);
+  const stem = doubled ? base + base.slice(-1) : base;
+  return [
+    base,
+    y ? base.slice(0, -1) + 'ies' : base + (/(?:s|x|z|ch|sh)$/.test(base) ? 'es' : 's'),
+    y ? base.slice(0, -1) + 'ied' : base.endsWith('e') ? base + 'd' : stem + 'ed',
+    (base.endsWith('ie') ? base.slice(0, -2) + 'y' : stem.replace(/([^e])e$/, '$1')) + 'ing',
+  ];
+}
+
 function wordPattern(word: string): RegExp {
-  const parts = word.trim().split(/\s+/).map(escapeRegExp);
-  const body = parts.length === 1 ? `${parts[0]}\\w{0,3}` : parts.join('\\s+');
-  return new RegExp(`\\b${body}\\b`, 'i');
+  const parts = word.trim().toLowerCase().split(/\s+/);
+  const variants = parts.length === 1 ? forms(parts[0]) : [parts.join(' ')];
+  const body = variants.map(value => value.split(' ').map(escapeRegExp).join('\\s+')).join('|');
+  return new RegExp('(?<![\\p{L}\\p{N}_])(?:' + body + ')(?![\\p{L}\\p{N}_])', 'iu');
 }
 
 /** Keep the actual span so a blank for "peers" cannot be graded against "peer". */
-export function exampleGap(vocab: Vocabulary): { prompt: string; answer: string } | null {
+export function exampleGap(vocab: Pick<Vocabulary, 'word' | 'example'>): { prompt: string; answer: string } | null {
   if (!vocab.example || !vocab.word.trim()) return null;
   const match = wordPattern(vocab.word).exec(vocab.example);
   if (!match) return null;
@@ -46,7 +78,7 @@ export function exampleGap(vocab: Vocabulary): { prompt: string; answer: string 
   };
 }
 
-export function maskExample(vocab: Vocabulary): string | null {
+export function maskExample(vocab: Pick<Vocabulary, 'word' | 'example'>): string | null {
   return exampleGap(vocab)?.prompt ?? null;
 }
 
@@ -91,7 +123,7 @@ export interface ExamplePart {
 export function splitByWord(text: string | undefined, word: string): ExamplePart[] {
   const trimmed = text?.trim();
   if (!trimmed) return [];
-  const pattern = new RegExp(wordPattern(word).source, 'gi');
+  const pattern = new RegExp(wordPattern(word).source, 'giu');
   const parts: ExamplePart[] = [];
   let cursor = 0;
   for (const match of trimmed.matchAll(pattern)) {

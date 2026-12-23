@@ -86,15 +86,15 @@ describe('Phase 2 learning engine (real Postgres)', () => {
       expect(regraduated.interval_days).toBeGreaterThanOrEqual(Math.max(1, Math.floor(keptInterval * 0.93)));
       expect(regraduated.interval_days).toBeLessThanOrEqual(Math.ceil(keptInterval * 1.07));
 
-      // --- A flashcard success resolves open quiz mistakes for that word ---
+      // --- Only a flashcard in the same skill can settle a quiz mistake ---
       const missed = await add('missed', { interval_days: 3, repetitions: 2, status: 'learning' });
-      await as(A, `insert into public.mistake_logs (user_id, vocabulary_id, word, meaning, user_answer, correct_answer) values ('${A}', $1, 'missed', 'nghia', 'wrong', 'missed')`, [missed.id]);
+      await as(A, `insert into public.mistake_logs (user_id, vocabulary_id, word, meaning, user_answer, correct_answer, question_type) values ('${A}', $1, 'missed', 'nghia', 'wrong', 'missed', 'mcq')`, [missed.id]);
       await review(missed.id, 'hard');
       expect((await as(A, 'select resolved from public.mistake_logs where vocabulary_id=$1', [missed.id]))[0].resolved).toBe(false);
       await review(missed.id, 'good', null, 'quiz');
       expect((await as(A, 'select resolved from public.mistake_logs where vocabulary_id=$1', [missed.id]))[0].resolved).toBe(false);
       await as(A, 'update public.vocabularies set next_review_at = now() where id=$1', [missed.id]);
-      await review(missed.id, 'good');
+      await review(missed.id, 'good', 'classic');
       const [resolved] = await as(A, 'select resolved, resolved_at from public.mistake_logs where vocabulary_id=$1', [missed.id]);
       expect(resolved.resolved).toBe(true);
       expect(resolved.resolved_at).not.toBeNull();
@@ -190,6 +190,28 @@ describe('Phase 2 learning engine (real Postgres)', () => {
       await as(B, `insert into public.quiz_results (user_id, score_percent, total_questions, correct_count, wrong_count, quiz_source, quiz_format)
         values ('${B}', 100, 1, 1, 0, 'random', 'typing')`);
       expect((await as(B, summarySql))[0]).toMatchObject({ current_streak: 2, best_streak: 2, answers_today: 1, reviews_today: 1, new_today: 0, due_now: 0 });
+
+      // --- Quiz retries, hints, flags and per-skill resolution ---
+      const skill = await add('skills');
+      const save = async (id: number, mode: string, correct: boolean, hinted = false) => {
+        const answer = { vocabulary_id: skill.id, mode, correct, hinted, flagged: false, response: 'test', answer: 'skills' };
+        const flagged = { ...answer, mode: 'typing', flagged: true, correct: false };
+        return as(A, "select * from public.save_quiz_once($1, '{}', 'random', 'mixed', $2, $3)", [
+          '10000000-0000-0000-0000-00000000000' + id, JSON.stringify([answer, flagged]),
+          JSON.stringify([{ vocabulary_id: skill.id, card_mode: 'typing', rating: 'forgot' }]),
+        ]);
+      };
+      const [once] = await save(1, 'dictation', false);
+      expect(once).toMatchObject({ total_questions: 1, wrong_count: 1 });
+      expect((await save(1, 'dictation', false))[0].id).toBe(once.id);
+      expect(await as(A, 'select status from public.vocabularies where id=$1', [skill.id])).toEqual([{ status: 'new' }]);
+      const open = () => as(A, 'select question_type from public.mistake_logs where vocabulary_id=$1 and not resolved', [skill.id]);
+      await review(skill.id, 'good', 'classic');
+      await save(2, 'mcq', true);
+      await save(3, 'dictation', true, true);
+      expect(await open()).toEqual([{ question_type: 'dictation' }]);
+      await save(4, 'dictation', true);
+      expect(await open()).toEqual([]);
 
       // --- Content columns on words ---
       const first = await add('first-step');

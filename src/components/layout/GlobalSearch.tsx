@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { StorageService } from '@/lib/storage';
 import { looseKey, matchesLoose } from '@/lib/normalizeWord';
-import { Vocabulary } from '@/types';
+import { DashboardWord } from '@/types';
 
 const MAX_RESULTS = 6;
 
@@ -17,12 +17,12 @@ export function GlobalSearch() {
   const [term, setTerm] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [words, setWords] = useState<Vocabulary[] | null>(null);
+  const [words, setWords] = useState<DashboardWord[] | null>(null);
 
   const ensureWords = () => {
     if (words || loadingRef.current) return;
     loadingRef.current = true;
-    void StorageService.getVocabularies()
+    void StorageService.getDashboardWords()
       .then(setWords)
       .catch(() => setWords([]))
       .finally(() => { loadingRef.current = false; });

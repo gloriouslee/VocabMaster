@@ -13,7 +13,7 @@ import { loadDailyPrefs } from '@/lib/dailyPlan';
 import { daysUntil, loadExamGoal } from '@/lib/examGoal';
 import { StorageService } from '@/lib/storage';
 import { UserStats } from '@/types';
-import { clearAuthTokensFromUrl, supabase } from '@/lib/supabase';
+import { clearAuthTokensFromUrl, recoveryLink, supabase } from '@/lib/supabase';
 import { SETTINGS_UPDATED_EVENT, clearLocalSettings, syncSettingsFromServer } from '@/lib/settings';
 import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 import { authPathFor } from '@/lib/authRedirect';
@@ -64,6 +64,7 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
   const [today, setToday] = useState<TodaySummary | null>(null);
 
   useEffect(() => {
+    if (recoveryLink) return;
     if (!supabase) {
       setAuthError('Supabase is not configured. Add the project URL and publishable key to .env.local.');
       setAuthReady(true);

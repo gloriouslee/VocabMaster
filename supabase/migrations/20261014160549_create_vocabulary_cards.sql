@@ -1,0 +1,3 @@
+-- Historical hosted migration identifier, retained for Supabase CLI alignment.
+-- The hosted vocabulary_cards table predates the current library.
+-- It is unused by this app. Do not recreate it on new databases or drop it on existing ones.

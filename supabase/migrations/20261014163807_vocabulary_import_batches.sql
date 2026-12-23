@@ -1,0 +1,2 @@
+-- Historical hosted migration identifier, retained for Supabase CLI alignment.
+-- Fresh installations already run 20261014163404_vocabulary_import_batches.sql.

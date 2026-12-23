@@ -24,13 +24,14 @@ export default function WeakWordsPage() {
     setIsLoading(true);
     setLoadError(null);
     void Promise.all([
-      StorageService.getVocabularies(),
+      StorageService.getStudyWords(),
       StorageService.getFolders(),
       StorageService.getMistakeLogs(),
       StorageService.getWeakWordStats(),
     ])
-      .then(([words, nextFolders, logs, weakStats]) => {
-        setVocabularies(words);
+      .then(async ([words, nextFolders, logs, weakStats]) => {
+        const ids = words.filter(word => word.suspendedAt || weakStats.has(word.id)).map(word => word.id);
+        setVocabularies(await StorageService.getWordDetails(ids));
         setFolders(nextFolders);
         setMistakes(logs);
         setStats(weakStats);
@@ -88,6 +89,9 @@ export default function WeakWordsPage() {
             mistakes={mistakes}
             stats={stats}
             onPracticeQuiz={handlePracticeQuiz}
+            onResolveLegacy={(id) => {
+              void StorageService.resolveMistakeLog(id).then(load).catch(() => setLoadError('Unable to clear this mistake. Try again.'));
+            }}
             onEditWord={setEditingWord}
             onResumeWord={handleResumeWord}
           />

@@ -17,7 +17,7 @@ import { ExploreService, MyCollection, MySubscription } from '@/lib/explore';
 import { normalizeWord } from '@/lib/normalizeWord';
 import { countDueReviews } from '@/lib/dailyPlan';
 import { masteryCounts } from '@/lib/progress';
-import { Folder, Vocabulary } from '@/types';
+import { DashboardWord, Folder, Vocabulary } from '@/types';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 
 /** Reads ?q= from the URL (set by the header search) and reports it to the page. */
@@ -33,7 +33,7 @@ function SearchParamBridge({ onChange, onFolder }: { onChange: (query: string) =
 export default function LibraryPage() {
   const [mounted, setMounted] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
+  const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [externalSearch, setExternalSearch] = useState('');
@@ -70,7 +70,7 @@ export default function LibraryPage() {
     // Sharing is optional: if it is unavailable the library keeps working without it.
     const [nextFolders, nextVocabularies, nextCollections, nextSubscriptions] = await Promise.all([
       StorageService.getFolders(),
-      StorageService.getVocabularies(),
+      StorageService.getDashboardWords(),
       ExploreService.myCollections().catch(() => [] as MyCollection[]),
       ExploreService.mySubscriptions().catch(() => [] as MySubscription[]),
     ]);
@@ -216,12 +216,18 @@ export default function LibraryPage() {
     }
   };
 
-  const handleDeleteVocab = (id: string) => {
-    const word = vocabularies.find((item) => item.id === id);
-    if (!word) return;
-    // Studied words carry review history that cannot be brought back, so ask first.
-    if (word.status === 'new') void deleteVocab(word);
-    else setWordPendingDelete(word);
+  const loadWord = async (id: string, action: 'edit' | 'delete') => {
+    try {
+      const [word] = await StorageService.getWordDetails([id]);
+      if (!word) throw new Error('This word is no longer available. Reload your library.');
+      if (action === 'edit') {
+        setEditingVocab(word);
+        setIsModalOpen(true);
+      } else if (word.status === 'new') await deleteVocab(word);
+      else setWordPendingDelete(word);
+    } catch (cause) {
+      setToast({ id: Date.now(), message: cause instanceof Error ? cause.message : 'Unable to load this word.' });
+    }
   };
 
   const confirmDeleteWord = async () => {
@@ -342,11 +348,8 @@ export default function LibraryPage() {
                 setEditingVocab(null);
                 setIsModalOpen(true);
               }}
-              onEditWord={(vocab) => {
-                setEditingVocab(vocab);
-                setIsModalOpen(true);
-              }}
-              onDeleteWord={handleDeleteVocab}
+              onEditWord={vocab => void loadWord(vocab.id, 'edit')}
+              onDeleteWord={id => void loadWord(id, 'delete')}
             />
           </div>
         </div>
