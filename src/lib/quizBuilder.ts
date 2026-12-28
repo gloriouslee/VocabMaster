@@ -366,7 +366,7 @@ export function buildQuestion(vocab: DashboardWord, type: QuizQuestionType, pool
       return { id, type, prompt, correctAnswer, subPrompt: vocab.meaning, options: shuffle([correctAnswer, ...distractors]), vocab };
     }
     case 'typing':
-      return { id, type, prompt: vocab.meaning, subPrompt: vocab.phonetic || undefined, correctAnswer: vocab.word, options: [], vocab };
+      return { id, type, prompt: vocab.meaning, hint: vocab.phonetic || undefined, correctAnswer: vocab.word, options: [], vocab };
     case 'listening':
       return {
         id, type, prompt: 'Listen and choose the word you hear', audioText: vocab.word, correctAnswer: vocab.word, vocab,
@@ -376,6 +376,14 @@ export function buildQuestion(vocab: DashboardWord, type: QuizQuestionType, pool
       // The meaning is only a hint: the learner should spell what they hear, not translate.
       return { id, type, prompt: 'Listen and type the word you hear', audioText: vocab.word, hint: vocab.meaning, correctAnswer: vocab.word, options: [], vocab };
   }
+}
+
+/** A one-option question gives the answer away. Small mixed decks can still test recall. */
+function playableQuestion(vocab: DashboardWord, type: QuizQuestionType, pool: DashboardWord[], id: string) {
+  const question = buildQuestion(vocab, type, pool, id);
+  if (isTypedType(type) || question.options.length >= 2) return question;
+  const fallback = type === 'listening' ? 'dictation' : type === 'cloze' ? 'clozeTyping' : 'typing';
+  return buildQuestion(vocab, fallback, pool, id);
 }
 
 export function buildQuiz(
@@ -397,19 +405,23 @@ export function buildQuiz(
   const targets = selectTargets(candidates, options.source, options.count, info);
   const offset = Math.floor(Math.random() * 2);
   const speech = options.speech ?? canSpeak();
-  return targets.map((vocab, index) => buildQuestion(vocab, typeFor(vocab, options.format, index + offset, { speech }), pool, `q-${index}`));
+  return targets.map((vocab, index) => {
+    const type = options.format === 'mixed' && pool.length < 4
+      ? 'typing' : typeFor(vocab, options.format, index + offset, { speech });
+    return playableQuestion(vocab, type, pool, `q-${index}`);
+  });
 }
 
 /** Rebuilds every missed question one rung harder, with distractors drawn afresh from `pool`. */
 export function buildRetryQuestions(answers: QuizAnswer[], pool: DashboardWord[]): QuizQuestion[] {
   return answers
     .filter((answer) => !answer.flagged && !answer.isCorrect && !answer.question.vocab.suspendedAt)
-    .map((answer, index) => buildQuestion(answer.question.vocab, harderType(answer.question.type, answer.question.vocab), pool, `retry-${index}`));
+    .map((answer, index) => playableQuestion(answer.question.vocab, harderType(answer.question.type, answer.question.vocab), pool, `retry-${index}`));
 }
 
-/** Minimum scope size: choice questions need three wrong options, typed ones do not. */
+/** Mixed can switch to typing. Explicit choice formats still request a full pool. */
 export function minimumWords(format: QuizFormat): number {
-  return format !== 'mixed' && isTypedType(format) ? 1 : 4;
+  return format === 'mixed' || isTypedType(format) ? 1 : 4;
 }
 
 export type { QuizReviewOutcome };
@@ -434,17 +446,18 @@ const RATING_SEVERITY: readonly QuizRating[] = ['forgot', 'hard', 'recheck', 'go
  *   and ease untouched); on a new or due word it is a lapse (Forgot).
  */
 export function quizReviewOutcome(answer: QuizAnswer, now = Date.now()): QuizReviewOutcome | null {
-  if (answer.flagged || (answer.isCorrect && answer.hinted)) return null;
+  if (answer.flagged || answer.question.vocab.suspendedAt || (answer.isCorrect && answer.hinted)) return null;
   const { question, isCorrect, selectedAnswer } = answer;
   const vocab = question.vocab;
+  const eligible = vocab.status === 'new' || isDue(vocab, now);
   const outcome = (rating: QuizRating): QuizReviewOutcome => ({ vocabularyId: vocab.id, rating, cardMode: question.type });
   if (isCorrect) {
-    if (isTypedType(question.type)) return outcome('good');
+    if (isTypedType(question.type)) return eligible ? outcome('good') : null;
     return isDue(vocab, now) ? outcome('hard') : null;
   }
   if (AUDIO_TYPES.has(question.type)) return null;
-  if (isNearSpelling(question, selectedAnswer)) return outcome('hard');
-  if (vocab.status !== 'new' && !isDue(vocab, now)) return outcome('recheck');
+  if (isNearSpelling(question, selectedAnswer)) return eligible ? outcome('hard') : null;
+  if (!eligible) return outcome('recheck');
   return outcome('forgot');
 }
 

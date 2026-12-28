@@ -6,12 +6,12 @@ const origin = 'http://127.0.0.1:43197';
 const user = { id: '00000000-0000-4000-8000-000000000001', email: 'learner@example.test', user_metadata: {} };
 const auth = { access_token: 'fixture', refresh_token: 'fixture', expires_at: Math.floor(Date.now()/1000)+3600, user };
 const counts = { current_streak: 0, best_streak: 0, answers_today: 0, new_today: 0, reviews_today: 0, due_now: 0 };
-let size = 40, session, writes = 0, reset = 0, updated = 0, quiz;
+let size = 40, session, writes = 0, reset = 0, updated = 0, quiz, quizWrites = 0;
 const row = i => ({
   id: 'word-' + i, word: 'example' + i, word_type: 'noun', meaning: 'meaning ' + i, example: 'An example' + i + ' sentence.',
   interval_days: 0, ease_factor: 2.5, lapses: 0, repetitions: 0, productive_successes: 0,
   folder_id: null, suspended_at: null, created_at: '2026-01-01', next_review_at: '2026-01-01', status: 'new',
-  notes: 'private', collocations: [], word_family: [], synonyms: [],
+  phonetic: '/sample/', notes: 'private', collocations: [], word_family: [], synonyms: [],
 });
 
 async function api(route) {
@@ -25,6 +25,11 @@ async function api(route) {
   if (action === 'recover') { reset++; return send({}); }
   if (action === 'user') { if(req.method() === 'PUT') updated++; return send(user); }
   if (action === 'activity_summary') return send(counts);
+  if (action === 'learning_rewards') {
+    const complete = quizWrites !== 3;
+    return send({total_credits: complete ? 26 : 23, today_credits: complete ? 6 : 3,
+      best_quiz_day: 10, active_days: 3, challenge_ids: complete ? [] : ['word-4','word-5']});
+  }
   if (action === 'study_sessions') return send(session ? [session] : []);
   if (action === 'user_settings') return send([]);
   if (action === 'vocabularies') {
@@ -47,6 +52,7 @@ async function api(route) {
   }
   if (action === 'save_quiz_once') {
     quiz = body;
+    quizWrites++;
     return send({ id:'result', created_at:new Date().toISOString(), total_questions:1, correct_count:1, wrong_count:0, score_percent:100 });
   }
   return send([]);
@@ -103,6 +109,67 @@ async function main() {
     assert.equal(quiz.p_reviews.length,0);
     await checkWidth();
     console.log('Quiz flagging and quick check passed');
+    await page.getByText('30 XP today').waitFor();
+    await page.goto(origin+'/quiz?ids=word-2&format=typing');
+    await button(/Show hint/).click();
+    await button(/Save & exit/).click();
+    await button(/Start scheduled review/).click();
+    await page.getByRole('dialog').waitFor();
+    await page.keyboard.press('Escape');
+    await button(/^Resume$/).click();
+    await page.getByText('/sample/', {exact:true}).waitFor();
+    await input.fill('example2');
+    await input.press('Enter');
+    await button(/View results/).click();
+    await page.getByText(/correct with hints/).waitFor();
+    assert.equal(quiz.p_answers[0].hinted,true);
+    assert.equal(quizWrites,2);
+    await page.goto(origin+'/quiz?ids=word-3&format=typing');
+    await input.fill('wrong');
+    await button(/^Check$/).click();
+    await button(/View results/).click();
+    await button(/Review missed cards/).click();
+    await page.getByText('example3', {exact:true}).waitFor();
+    await button(/Show meaning/).click();
+    await page.getByText('meaning 3', {exact:true}).waitFor();
+    await button(/Finish practice/).click();
+    await button(/Retry 1 missed/).click();
+    await button(/Back to results/).click();
+    await page.getByText('Quiz completed!').waitFor();
+    await button(/Retry 1 missed/).click();
+    await input.fill('example3');
+    await button(/^Check$/).click();
+    await button(/View results/).click();
+    await page.getByText('Retry round complete').waitFor();
+    assert.equal(quizWrites,3);
+    assert.equal(session,undefined);
+    assert.equal(await page.getByLabel('Learning rewards').count(),0);
+    console.log('Hint persistence, saved quiz protection and unsaved practice passed');
+    await page.goto(origin+'/');
+    await page.getByText('Level 2',{exact:true}).waitFor();
+    await page.getByText(/Achievements · 2\/3/).click();
+    await page.getByText('Sharp recall').waitFor();
+    for (const width of [320,375,1280]) {
+      await page.setViewportSize({width, height: 850});
+      await checkWidth();
+      if (process.env.CAPTURE) {
+        const rewards = page.getByLabel('Learning rewards');
+        await rewards.evaluate(el => el.scrollIntoView({block:'center'}));
+        await rewards.screenshot({path:'build/rewards-'+width+'.png'});
+      }
+    }
+    await page.getByRole('link',{name:/Quick check · 2 words/}).click();
+    for (let i=0; i<2; i++) {
+      await input.fill('example'+(await page.getByText(/^meaning [45]$/).first().innerText()).split(' ')[1]);
+      await input.press('Enter');
+      if (!i) await button(/Next question/).click();
+    }
+    await page.getByText('2 in a row without hints').waitFor();
+    await button(/View results/).click();
+    await page.getByText('Daily challenge complete').waitFor();
+    assert.deepEqual(quiz.p_answers.map(a=>a.vocabulary_id).sort(),['word-4','word-5']);
+    assert.equal(quiz.p_reviews.length,0);
+    console.log('Dashboard XP, daily challenge and achievements passed');
     for (const width of [320, 375, 768]) {
       await page.setViewportSize({width, height: 730});
       await page.goto(origin+'/library?q=example1');

@@ -54,6 +54,6 @@ it('lets the learner start a quick check without altering review dates', () => {
   }));
   expect(screen.getByRole<HTMLInputElement>('radio', { name: /Scheduled review/ }).checked).toBe(true);
   fireEvent.click(screen.getByRole('radio', { name: /Quick check/ }));
-  fireEvent.click(screen.getByRole('button', { name: /Start quiz/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Start quick check/ }));
   expect(onStartQuiz).toHaveBeenCalledWith(expect.objectContaining({ applyToSchedule: false }));
 });

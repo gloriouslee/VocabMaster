@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { QuizConfig, QuizOptions, QuizPrefs } from '@/components/quiz/QuizConfig';
 import { QuizSession } from '@/components/quiz/QuizSession';
 import { QuizSummary } from '@/components/quiz/QuizSummary';
@@ -38,6 +39,7 @@ type QuizSettings = Pick<QuizPrefs, 'source' | 'format' | 'applyToSchedule'>;
 
 interface QuizSnapshot {
   attemptId: string;
+  hintFor?: string;
   questions: QuizQuestion[];
   answers: Array<{ questionId: string; selectedAnswer: string; isCorrect: boolean; hinted?: boolean; flagged?: boolean }>;
   folderIds: string[];
@@ -147,6 +149,8 @@ export default function QuizPage() {
   const [priorElapsedMs, setPriorElapsedMs] = useState(0);
   const [sittingStartedAt, setSittingStartedAt] = useState(Date.now());
   const [snapshot, setSnapshot] = useState<QuizSnapshot | null>(null);
+  const [summaryPractice, setSummaryPractice] = useState(false);
+  const [replacement, setReplacement] = useState<QuizOptions | null>(null);
 
   const [finalAnswers, setFinalAnswers] = useState<QuizAnswer[]>([]);
   const [previousScore, setPreviousScore] = useState<number | null>(null);
@@ -220,7 +224,12 @@ export default function QuizPage() {
     setStep('session');
   };
 
-  const handleStartQuiz = async (options: QuizOptions) => {
+  const handleStartQuiz = (options: QuizOptions, replace = false) => {
+    if (snapshot && !replace) {
+      setReplacement(options);
+      return;
+    }
+    setReplacement(null);
     setMessage(null);
     // A deep-linked quiz on fixed words is a one-off; it does not become the learner's saved setup.
     if (!options.onlyIds) {
@@ -231,8 +240,10 @@ export default function QuizPage() {
 
     const scopeSet = options.scopeFolderIds ? new Set(options.scopeFolderIds) : null;
     const scope = vocabularies.filter((word) => !scopeSet || (word.folderId !== null && scopeSet.has(word.folderId)));
-    if (dedupeWords(scope).length < minimumWords(options.format)) {
-      setMessage('You need at least 4 unique words in the selected scope for multiple-choice questions.');
+    const poolSize = dedupeWords(scope).length;
+    if (poolSize < minimumWords(options.format)) {
+      setMessage(poolSize ? 'You need at least 4 unique words to retry this choice format. Choose typing for a smaller deck.'
+        : 'No active words in this selection. Add or resume a word to start.');
       return;
     }
 
@@ -273,16 +284,16 @@ export default function QuizPage() {
     // Drop the parameters from the address so a refresh or "back" shows the form instead of starting again.
     router.replace('/quiz');
     if (params.ids.length === 0 || loadError) return;
-    void startRef.current({
+    startRef.current({
       folderIds: [],
       scopeFolderIds: null,
       count: 0,
       source: 'random',
-      format: params.format || prefs.format,
-      applyToSchedule: params.format ? false : prefs.applyToSchedule,
+      format: params.format || (dedupeWords(vocabularies).length < minimumWords(prefs.format) ? 'typing' : prefs.format),
+      applyToSchedule: false,
       onlyIds: new Set(params.ids),
     });
-  }, [params, isLoading, prefsReady, loadError, prefs, router]);
+  }, [params, isLoading, prefsReady, loadError, prefs, router, vocabularies]);
 
   // ?folder= and ?source= (dashboard topic links, the Weak Words page) prefill the form.
   const configPrefs = useMemo<QuizPrefs>(() => (params?.source ? { ...prefs, source: params.source } : prefs), [prefs, params]);
@@ -308,13 +319,13 @@ export default function QuizPage() {
     }, snapshot.elapsedMs ?? 0);
   };
 
-  const handleProgress = (answers: QuizAnswer[]) => {
+  const handleProgress = (answers: QuizAnswer[], hintFor?: string) => {
     if (isPractice) return;
-    persistSnapshot({ attemptId: attemptId.current, questions, answers: toSnapshotAnswers(answers), folderIds, startedAt, elapsedMs: activeElapsed(), ...quizSettings });
+    persistSnapshot({ attemptId: attemptId.current, questions, answers: toSnapshotAnswers(answers), hintFor, folderIds, startedAt, elapsedMs: activeElapsed(), ...quizSettings });
   };
 
   const handleExit = () => {
-    setStep('config');
+    setStep(isPractice ? 'summary' : 'config');
   };
 
   /** Plain-language account of what the outcomes did to the schedule. */
@@ -326,8 +337,8 @@ export default function QuizPage() {
       count('forgot') > 0 && `${count('forgot')} missed: back to the start`,
       count('recheck') > 0 && `${count('recheck')} missed before they were due: back tomorrow`,
     ].filter(Boolean);
-    if (parts.length === 0) return 'Your schedule did not change: correct choices on words that are not due, and listening or dictation misses, only count towards your score and mistakes.';
-    return `Schedule updated. ${parts.join('; ')}. Listening and dictation misses are logged as mistakes only.`;
+    if (parts.length === 0) return 'Your result was saved. No answers required a schedule change.';
+    return `Scheduled review · ${parts.join(' · ')}. Listening and dictation misses are logged as mistakes only.`;
   };
 
   const handleCompleteQuiz = async (allAnswers: QuizAnswer[]): Promise<void> => {
@@ -348,7 +359,7 @@ export default function QuizPage() {
         folderIds, quizSource: quizSettings.source, quizFormat: quizSettings.format,
       }, allAnswers, reviewOutcomes);
       persistSnapshot(null);
-      setHistory((current) => [result, ...current]);
+      setHistory((current) => [result, ...current.filter(entry => entry.id !== result.id)]);
       // A saved quiz counts toward the streak and today's activity whatever the schedule setting.
       window.dispatchEvent(new Event(STUDY_ACTIVITY_EVENT));
 
@@ -365,10 +376,11 @@ export default function QuizPage() {
         setScheduleNote('Your score and mistakes were saved. Review schedules were not changed.');
       }
     } else {
-      setScheduleNote(null);
+      setScheduleNote('Practice only. Your saved score, mistakes, XP and review dates stay unchanged.');
     }
 
     setFinalAnswers(allAnswers);
+    setSummaryPractice(isPractice);
     setStep('summary');
   };
 
@@ -377,6 +389,7 @@ export default function QuizPage() {
     // retry tests the word rather than memory of which option was right last time.
     const pool = scopePool.length > 0 ? scopePool : scopeWords(folderIds);
     const missed = buildRetryQuestions(finalAnswers, pool);
+    if (!missed.length) return;
     beginSession(missed, [], true, folderIds, Date.now(), quizSettings);
   };
 
@@ -385,6 +398,12 @@ export default function QuizPage() {
       <Suspense fallback={null}>
         <QuizParamBridge onChange={handleParams} />
       </Suspense>
+      {replacement && (
+        <ConfirmDialog title="Replace your unfinished quiz?"
+          message="Starting a new quiz will discard the saved answers. Cancel to keep them and resume your quiz."
+          confirmLabel="Replace quiz" destructive
+          onConfirm={() => handleStartQuiz(replacement, true)} onCancel={() => setReplacement(null)} />
+      )}
       <div className="space-y-6">
         {storageWarning && <p role="alert" className="text-sm text-amber-900">This browser could not save your progress. Keep this tab open until you finish.</p>}
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
@@ -404,13 +423,13 @@ export default function QuizPage() {
             message={message}
             history={history}
             weaknessInfo={weaknessInfo}
-            resume={snapshot ? { answered: snapshot.answers.length, total: snapshot.questions.length } : null}
+            resume={snapshot ? { answered: snapshot.answers.length, total: snapshot.questions.length, scheduled: snapshot.applyToSchedule ?? true } : null}
             initialPrefs={configPrefs}
             initialFolderIds={configFolderIds}
             initialShowOptions={Boolean(params?.folder || params?.source)}
             onResume={handleResume}
             onDiscardResume={() => persistSnapshot(null)}
-            onStartQuiz={(options) => void handleStartQuiz(options)}
+            onStartQuiz={handleStartQuiz}
           />
         )}
 
@@ -419,6 +438,8 @@ export default function QuizPage() {
             key={`${isPractice}-${sittingStartedAt}`}
             questions={questions}
             initialAnswers={initialAnswers}
+            initialHint={snapshot?.hintFor}
+            mode={isPractice ? 'Retry round' : quizSettings.applyToSchedule ? 'Scheduled review' : 'Quick check'}
             onProgress={handleProgress}
             onComplete={handleCompleteQuiz}
             onExit={handleExit}
@@ -431,7 +452,7 @@ export default function QuizPage() {
             folders={folders}
             previousScore={previousScore}
             elapsedMs={elapsedMs}
-            isPractice={isPractice}
+            isPractice={summaryPractice}
             scheduleNote={scheduleNote}
             onRetakeQuiz={() => setStep('config')}
             onRetryWrong={handleRetryWrong}

@@ -598,6 +598,16 @@ export type Database = {
         Args: { p_changes: Json }
         Returns: number
       }
+      learning_rewards: {
+        Args: { p_timezone: string; p_goal: number }
+        Returns: {
+          challenge_ids: string[]
+          total_credits: number
+          today_credits: number
+          best_quiz_day: number
+          active_days: number
+        }[]
+      }
       activity_summary: {
         Args: { p_timezone: string }
         Returns: {

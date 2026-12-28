@@ -45,6 +45,7 @@ import {
 } from '@/lib/cards';
 import { ExampleText } from '@/components/common/ExampleText';
 import { ChineseWritingPractice } from './ChineseWritingPractice';
+import { LearningRewards } from '@/components/common/LearningRewards';
 
 type RatingCounts = StudySession['ratingCounts'];
 type DeckItem = QueuedCard;
@@ -63,6 +64,7 @@ type LeechNotice = { vocabId: string; word: string; lapses: number; busy: boolea
 /** Figures the summary can only show once every rating of the session has reached the server. */
 export interface StudySummaryStats {
   currentStreak: number;
+  reviewsToday: number;
   /** Cards that will be due by the end of tomorrow, including anything still overdue. */
   dueTomorrow: number;
 }
@@ -638,7 +640,7 @@ export function FlashcardDeck({
     const leftover = Math.max(0, items.length - index);
     // Practice sessions write no review log, so they do not move the daily goal.
     const addedToday = practiceOnly ? 0 : Math.max(0, total - ratedBeforeMount.current);
-    const goalAfter = reviewsToday + addedToday;
+    const goalAfter = summary?.reviewsToday ?? reviewsToday + addedToday;
     const goalPercent = Math.min(100, Math.round((goalAfter / Math.max(1, dailyGoal)) * 100));
     const goalMet = goalAfter >= dailyGoal;
     const revisit = wordsToRevisit(items);
@@ -671,7 +673,7 @@ export function FlashcardDeck({
           </div>
           <p className="text-xs text-slate-500">
             {goalMet ? 'Daily goal reached.' : `${dailyGoal - goalAfter} more ${dailyGoal - goalAfter === 1 ? 'card' : 'cards'} to reach today's goal.`}
-            {practiceOnly && ' Extra practice does not count towards it.'}
+            {practiceOnly && ' Extra practice does not change your goal or XP.'}
           </p>
           <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs font-semibold text-slate-600" aria-live="polite">
             {summary ? (
@@ -688,6 +690,7 @@ export function FlashcardDeck({
           </div>
         </section>
 
+        {summary && !practiceOnly && <LearningRewards />}
         <div className="grid grid-cols-4 gap-2">
           {RATING_KEYS.map((key) => (
             <div key={key} className={`rounded-2xl border p-3 ${key === 'forgot' ? 'border-rose-100 bg-rose-50' : key === 'hard' ? 'border-amber-100 bg-amber-50' : key === 'good' ? 'border-blue-100 bg-blue-50' : 'border-emerald-100 bg-emerald-50'}`}>

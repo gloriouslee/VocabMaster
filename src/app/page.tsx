@@ -9,6 +9,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
+import { LearningRewards } from '@/components/common/LearningRewards';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { DailyProgress } from '@/components/dashboard/DailyProgress';
 import { StreakBadge } from '@/components/dashboard/StreakBadge';
@@ -182,6 +183,7 @@ export default function DashboardPage() {
         )}
 
         {dailySummary}
+        <LearningRewards expanded />
 
         {/* Overview stats; "due now" lives in the next-step card and daily progress instead of a card of its own.
             "Mastered" is split in two: recognising a word on sight and being able to produce it. */}

@@ -23,6 +23,7 @@ import {
   needsSpeech,
 } from '@/lib/quizBuilder';
 import { canSpeak, loadVoices } from '@/lib/speech';
+import { XP_PER_WORD } from '@/lib/rewards';
 
 export interface QuizOptions {
   /** Folders the learner ticked (used for the saved result). Empty means the whole library. */
@@ -51,7 +52,7 @@ interface QuizConfigProps {
   message?: string | null;
   history: QuizResult[];
   weaknessInfo: WeaknessInfo;
-  resume: { answered: number; total: number } | null;
+  resume: { answered: number; total: number; scheduled: boolean } | null;
   initialPrefs: QuizPrefs;
   /** Topics ticked last time, so a new quiz keeps the same scope. */
   initialFolderIds?: string[];
@@ -160,7 +161,8 @@ export function QuizConfig({
   const flagged = new Set(performance.filter(a => a.flagged).map(a => a.vocabularyId));
   const modes = [...new Set(performance.filter(a => !a.flagged).map(a => a.mode))];
   const requestedCount = count === 0 ? available : Math.min(count, available ?? count);
-  const summaryLine = `${requestedCount === 0 ? 'No' : requestedCount} ${SOURCE_LABELS[source].toLowerCase()} available · ${FORMAT_LABELS[format].split(' (')[0].toLowerCase()}`;
+  const formatLabel = format === 'mixed' && scoped.length < 4 ? 'typing for small decks' : FORMAT_LABELS[format].split(' (')[0].toLowerCase();
+  const summaryLine = `${requestedCount} of ${available} · ${SOURCE_LABELS[source].toLowerCase()} · ${formatLabel}`;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -172,23 +174,24 @@ export function QuizConfig({
               <input type="radio" name="quiz-goal" checked={scheduled === applyToSchedule} onChange={() => setApplyToSchedule(scheduled)} className="mt-1 h-4 w-4 shrink-0 accent-blue-700" />
               <span>
                 <span className="block text-sm font-semibold text-slate-900">{scheduled ? 'Scheduled review' : 'Quick check'}</span>
-                <span className="mt-1 block text-xs leading-5 text-slate-600">{scheduled ? 'Answers can change review dates.' : 'Save results and mistakes. Keep review dates.'}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">{scheduled ? 'Save your score and mistakes. Adjust review dates based on recall.' : 'Save your score and mistakes. Keep review dates unchanged.'}</span>
               </span>
             </label>
           ))}
         </div>
       </fieldset>
+      <p className="text-sm leading-5 text-slate-600">Both modes earn {XP_PER_WORD} XP for each word you get right without a hint, once per day.</p>
       {applyToSchedule && (
         <details className="text-sm text-slate-600">
           <summary className="cursor-pointer font-medium text-blue-700">How answers affect your schedule</summary>
-          <p className="mt-2 leading-6">Correct typing advances new or due words. A correct choice on a due word counts as Hard. Missed words return for review. Listening and dictation misses only log a mistake.</p>
+          <p className="mt-2 leading-6">Correct typing without a hint advances new or due words. A correct choice on a due word counts as Hard. Missed words return for review. Listening and dictation misses only log a mistake.</p>
         </details>
       )}
 
       {resume && (
         <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-blue-900">
-            <span className="font-semibold">Unfinished quiz</span> · {resume.answered} of {resume.total} answered
+            <span className="font-semibold">Unfinished quiz</span> · {resume.scheduled ? 'Scheduled review' : 'Quick check'} · {resume.answered} of {resume.total} answered
           </p>
           <div className="flex gap-2">
             <button type="button" onClick={onResume} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
@@ -208,7 +211,7 @@ export function QuizConfig({
         className="study-primary min-h-12 w-full"
       >
         <Play className="h-4 w-4 fill-white" />
-        <span>{isLoading ? 'Loading vocabulary…' : 'Start quiz'}</span>
+        <span>{isLoading ? 'Loading vocabulary…' : applyToSchedule ? 'Start scheduled review' : 'Start quick check'}</span>
       </button>
       <p className="text-center text-sm text-slate-600">{summaryLine}{selectedFolderIds.length > 0 ? ` · ${selectedFolderIds.length} topic${selectedFolderIds.length === 1 ? '' : 's'}` : ' · whole library'}</p>
 

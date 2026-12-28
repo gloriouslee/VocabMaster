@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, XCircle, AlertCircle, RotateCcw, Layers, TrendingUp, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 import { Folder } from '@/types';
 import { QuizAnswer, TYPE_LABELS } from '@/lib/quizBuilder';
+import { LearningRewards } from '@/components/common/LearningRewards';
+import { quizCombo } from '@/lib/rewards';
 
 interface QuizSummaryProps {
   userAnswers: QuizAnswer[];
@@ -24,13 +26,18 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
   const flagged = userAnswers.filter(answer => answer.flagged);
   const total = scored.length;
   const correctCount = scored.filter((a) => a.isCorrect).length;
-  const wrongCount = total - correctCount;
+  const missed = scored.filter(answer => !answer.isCorrect);
+  const wrongCount = missed.length;
+  const [card, setCard] = useState<number | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const bestCombo = quizCombo(scored).best;
+  const unaided = scored.filter(answer => answer.isCorrect && !answer.hinted).length;
   const scorePercent = total > 0 ? Math.round((correctCount / total) * 100) : 0;
   const minutes = Math.max(1, Math.round(elapsedMs / 60000));
   const delta = previousScore === null ? null : scorePercent - previousScore;
 
   useEffect(() => {
-    if (scorePercent < 70 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!total || unaided / total < 0.7 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // The confetti library is only downloaded for a good score, keeping it out of the quiz bundle.
     let cancelled = false;
     void import('canvas-confetti')
@@ -39,7 +46,7 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [scorePercent]);
+  }, [total, unaided]);
 
   const byTopic = useMemo(() => {
     const names = new Map(folders.map((folder) => [folder.id, folder.name]));
@@ -55,6 +62,31 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
     return [...groups.values()].sort((a, b) => a.correct / a.total - b.correct / b.total);
   }, [scored, folders]);
 
+  // Keep these cards local so a learner's active Study session is never replaced.
+  if (card !== null && missed[card]) {
+    const { vocab } = missed[card].question;
+    const last = card === missed.length - 1;
+    return (
+      <section className="mx-auto max-w-lg space-y-5 rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm">
+        <h2 className="text-lg font-bold">Missed words · {card + 1} of {missed.length}</h2>
+        <p className="text-sm text-slate-600">Extra practice · No changes to XP or review dates</p>
+        <div aria-live="polite" className="grid min-h-48 content-center gap-3 rounded-xl bg-blue-50 p-5 [overflow-wrap:anywhere]">
+          <p className="text-2xl font-bold">{vocab.word}</p>
+          {revealed && <>
+            <p className="text-lg font-semibold text-blue-800">{vocab.meaning}</p>
+            {vocab.example && <p className="text-sm text-slate-700">{vocab.example}</p>}
+          </>}
+        </div>
+        <button type="button" className="study-primary w-full" onClick={() => {
+          if (!revealed) return setRevealed(true);
+          setRevealed(false);
+          setCard(last ? null : card + 1);
+        }}>{!revealed ? 'Show meaning' : last ? 'Finish practice' : 'Next card'}</button>
+        <button type="button" className="study-secondary w-full" onClick={() => setCard(null)}>Back to results</button>
+      </section>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm sm:p-7">
@@ -69,7 +101,9 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900">{isPractice ? 'Retry round complete' : 'Quiz completed!'}</h2>
           <p className="mt-1 text-sm text-slate-500">
-            {!total ? 'All questions were excluded.' : scorePercent >= 80
+            {!total ? 'All questions were excluded.' : unaided < correctCount
+              ? `${unaided} correct without hints · ${correctCount - unaided} correct with hints`
+              : scorePercent >= 80
               ? 'Outstanding! You have strong recall of these words.'
               : scorePercent >= 60
                 ? 'Good effort. Review the missed words below to lock them in.'
@@ -84,13 +118,14 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
         </div>
 
         <div className="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className="block text-[11px] font-bold uppercase text-slate-500">Score</span><span className="text-xl font-extrabold text-slate-900">{total ? scorePercent + '%' : '—'}</span></div>
+          <div className="rounded-2xl border border-blue-200 bg-blue-50 p-3" title="Consecutive correct answers without hints"><span className="block text-[11px] font-bold uppercase text-blue-700">Best combo</span><span className="text-xl font-extrabold text-blue-900">{bestCombo}</span></div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3"><span className="block text-[11px] font-bold uppercase text-emerald-700">Correct</span><span className="text-xl font-extrabold text-emerald-900">{correctCount}</span></div>
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3"><span className="block text-[11px] font-bold uppercase text-rose-700">Wrong</span><span className="text-xl font-extrabold text-rose-900">{wrongCount}</span></div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className="block text-[11px] font-bold uppercase text-slate-500">Time</span><span className="text-xl font-extrabold text-slate-900">{minutes}m</span></div>
         </div>
 
         {scheduleNote && <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">{scheduleNote}</p>}
+        {!isPractice && total > 0 && <LearningRewards />}
 
         <div className="flex flex-col items-stretch gap-3 pt-2 sm:flex-row">
           <button type="button" onClick={onRetakeQuiz} className="flex-1 rounded-2xl bg-slate-100 py-3 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-200">
@@ -101,9 +136,9 @@ export function QuizSummary({ userAnswers, folders, previousScore, elapsedMs, is
               <button type="button" onClick={onRetryWrong} title="Missed words come back in a harder format with new options" className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-700">
                 <RotateCcw className="h-4 w-4" /> Retry {wrongCount} missed
               </button>
-              <Link href="/study" className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-600 py-3 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700">
-                <Layers className="h-4 w-4" /> Study as flashcards
-              </Link>
+              <button type="button" onClick={() => { setRevealed(false); setCard(0); }} className="study-secondary flex-1">
+                <Layers className="h-4 w-4" /> Review missed cards
+              </button>
             </>
           )}
         </div>

@@ -40,6 +40,22 @@ in pages, which may be slower for long-running accounts.
 adds transactional rescheduling. Repeats saved before the upgrade retain their
 previous behaviour. Spreading a backlog requires the new function.
 
+### Quiz, practice and rewards (2026-12-28)
+
+Apply `20261228155334_learning_rewards.sql` before the web release. The read-only
+`learning_rewards` function uses the caller's history and browser time zone.
+An initial scheduled flashcard rating or a correct, unassisted, unflagged quiz
+answer earns 5 XP per vocabulary ID per local day across both modes. Each 100 XP
+adds a level. The daily challenge offers up to five words, prioritising due cards.
+Older quizzes without answer details cannot earn XP. Deleting review history or
+changing time zones can change totals. Rewards are personal feedback, calculated
+from the same self-reported study data as the rest of the app.
+
+Scheduled review and Quick check share quiz setup, scoring and history. Only
+Scheduled review sends review outcomes. Links to specific IDs use Quick check.
+Retry rounds and missed-word flashcards are local, leave saved sessions alone,
+and never award XP. Flagged answers are skipped in combos. Hints and misses end a run.
+
 ### Quiz skills and recovery (2026-12-22)
 
 Deploy `20261222123937_skill_reviews.sql` before the web app. It keeps the old

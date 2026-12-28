@@ -8,6 +8,7 @@ import { normalizeWord } from './normalizeWord';
 import { DEFAULT_LEVEL } from './vocabDefaults';
 import { Backup, orderFoldersParentFirst } from './backup';
 import { STARTER_PACK } from './starterPack';
+import { DAILY_CHALLENGE } from './rewards';
 
 type FolderRow = Tables<'folders'>;
 type VocabularyRow = Tables<'vocabularies'>;
@@ -751,6 +752,15 @@ export const StorageService = {
     const userId = await currentUserId();
     const { error } = await client().from('mistake_logs').update({ resolved: true }).eq('id', id).eq('user_id', userId);
     if (error) throw error;
+  },
+
+  async getLearningRewards() {
+    const { data, error } = await client().rpc('learning_rewards', {
+      p_goal: DAILY_CHALLENGE,
+      p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    }).single();
+    if (error) throw error;
+    return data;
   },
 
   async getUserStats(): Promise<UserStats> {

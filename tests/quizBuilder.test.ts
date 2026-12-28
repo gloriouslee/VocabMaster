@@ -232,9 +232,19 @@ describe('quiz building', () => {
     expect(minimumWords('typing')).toBe(1);
     expect(minimumWords('dictation')).toBe(1);
     expect(minimumWords('clozeTyping')).toBe(1);
-    expect(minimumWords('mixed')).toBe(4);
+    expect(minimumWords('mixed')).toBe(1);
     expect(minimumWords('listening')).toBe(4);
     expect(minimumWords('cloze')).toBe(4);
+  });
+
+  it('keeps tiny mixed decks playable and never hands out a single correct option', () => {
+    const options = { count: 0, source: 'random', format: 'mixed' } as const;
+    const [small] = buildQuiz([pool[0]], options, noInfo);
+    expect(small.type).toBe('typing');
+    const sameMeaning = pool.map(word => ({ ...word, meaning: 'shared' }));
+    expect(buildQuiz(sameMeaning, { ...options, format: 'mcq' }, noInfo).every(q => q.type === 'typing')).toBe(true);
+    const missed = { question: buildQuestion(pool[0], 'mcq', pool, 'q'), selectedAnswer: 'bad', isCorrect: false };
+    expect(buildRetryQuestions([missed], [pool[0]])[0].type).toBe('typing');
   });
 
   it('rebuilds missed questions one rung harder with fresh options', () => {
@@ -376,7 +386,10 @@ describe('quiz review outcomes', () => {
 
   it('counts a correct typed answer as Good and records the format', () => {
     expect(quizReviewOutcome(ask(due, 'typing', 'collapse'), now)).toEqual({ vocabularyId: 'due', rating: 'good', cardMode: 'typing' });
-    expect(rating(ask(notDue, 'dictation', 'collapse'))).toBe('good');
+    expect(rating(ask(notDue, 'dictation', 'collapse'))).toBeNull();
+    expect(rating(ask(notDue, 'typing', 'colapse'))).toBeNull();
+    expect(rating({ ...ask(due, 'typing', 'collapse'), hinted: true })).toBeNull();
+    expect(rating({ ...ask(fresh, 'typing', 'xyz'), flagged: true })).toBeNull();
     expect(rating(ask(due, 'clozeTyping', 'collapse'))).toBe('good');
     expect(quizReviewOutcome(ask(fresh, 'clozeTyping', 'collapse'), now)?.cardMode).toBe('clozeTyping');
   });

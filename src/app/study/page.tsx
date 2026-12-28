@@ -337,7 +337,7 @@ export default function StudyPage() {
     setVocabularies(words);
     // Everything due by the end of tomorrow: today's leftovers plus the cards this session scheduled.
     const dueTomorrow = dueForecast(words, 1).reduce((sum, day) => sum + day.count, 0);
-    return { currentStreak: stats.currentStreak, dueTomorrow };
+    return { currentStreak: stats.currentStreak, reviewsToday: stats.reviewsCompletedToday, dueTomorrow };
   };
 
   const inSession = Boolean(sessionQueue && studySession);

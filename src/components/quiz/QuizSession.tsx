@@ -5,20 +5,24 @@ import { Volume2, CheckCircle2, XCircle, ArrowRight, LogOut, AlertTriangle, Ligh
 import { QuizAnswer, QuizQuestion, TYPE_LABELS, isAnswerCorrect, isNearSpelling, isTypedType } from '@/lib/quizBuilder';
 import { speak as speakAloud } from '@/lib/speech';
 import { ExampleText } from '@/components/common/ExampleText';
+import { quizCombo } from '@/lib/rewards';
 
 export type { QuizQuestion, QuizAnswer };
 
 interface QuizSessionProps {
   questions: QuizQuestion[];
   initialAnswers?: QuizAnswer[];
+  initialHint?: string;
+  mode: 'Scheduled review' | 'Quick check' | 'Retry round';
   /** Called after every answer so the quiz can be resumed after a reload. */
-  onProgress: (answers: QuizAnswer[]) => void;
+  onProgress: (answers: QuizAnswer[], hintFor?: string) => void;
   onComplete: (answers: QuizAnswer[]) => Promise<void>;
   onExit: () => void;
 }
 
 
-export function QuizSession({ questions, initialAnswers = [], onProgress, onComplete, onExit }: QuizSessionProps) {
+export function QuizSession({ questions, initialAnswers = [], initialHint, mode, onProgress, onComplete, onExit }: QuizSessionProps) {
+  const practice = mode === 'Retry round';
   // A saved quiz whose last question was already answered resumes on that question,
   // shown in its answered state, so the learner can still open the results.
   const resumedComplete = questions.length > 0 && initialAnswers.length >= questions.length;
@@ -27,7 +31,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
   const [selected, setSelected] = useState<string | null>(lastSaved ? lastSaved.selectedAnswer : null);
   const [typed, setTyped] = useState(lastSaved && isTypedType(lastSaved.question.type) ? lastSaved.selectedAnswer : '');
   // Id of the question whose hint the learner opened; a new question starts hidden again.
-  const [hintFor, setHintFor] = useState<string | null>(null);
+  const [hintFor, setHintFor] = useState<string | undefined>(lastSaved?.hinted ? lastSaved.question.id : initialHint);
   const [isSaving, setIsSaving] = useState(false);
   const [flagged, setFlagged] = useState(Boolean(lastSaved?.flagged));
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +54,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
   }, [question, speak]);
 
   const submitAnswer = (value: string) => {
-    if (!question || isAnswered) return;
+    if (!question || isAnswered || pendingRef.current) return;
     setSelected(value);
     const record: QuizAnswer = { question, selectedAnswer: value, isCorrect: isAnswerCorrect(question, value), hinted: hintShown };
     const next = [...answers, record];
@@ -99,10 +103,10 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
       const state = latest.current;
-      if (!state.question || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!state.question || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if (state.isAnswered) {
         if (event.key === 'Enter' || event.key === ' ') {
-          if (target?.tagName === 'BUTTON' && event.key === 'Enter') return;
+          if (target?.closest('button, a, summary')) return;
           event.preventDefault();
           void state.handleNext();
         }
@@ -123,7 +127,10 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
 
   if (!question) return null;
 
-  const progressPercent = Math.round((currentIndex / questions.length) * 100);
+  const progressPercent = Math.round(((currentIndex + Number(isAnswered)) / questions.length) * 100);
+  const currentCombo = quizCombo(selected === null ? answers : [
+    ...answers, { question, selectedAnswer: selected, isCorrect, hinted: hintShown, flagged },
+  ]).current;
   const isLast = currentIndex + 1 >= questions.length;
   const promptLabel: Record<QuizQuestion['type'], string> = {
     mcq: 'What is the Vietnamese meaning of:',
@@ -137,12 +144,16 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
 
   return (
     <div className="mx-auto max-w-2xl space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+        <span className="font-semibold text-slate-700">{mode}{practice && ' · No saves, XP or schedule changes'}</span>
+        <span role="status" className="font-bold text-emerald-700">{currentCombo >= 2 && `${currentCombo} in a row without hints`}</span>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-1">
         <span className="text-sm font-semibold text-slate-600">Question {currentIndex + 1} of {questions.length}</span>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{TYPE_LABELS[question.type]}</span>
-          <button type="button" onClick={onExit} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="Your progress is saved">
-            <LogOut className="h-3.5 w-3.5" /> Save &amp; exit
+          <button type="button" onClick={onExit} disabled={isSaving} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+            <LogOut className="h-3.5 w-3.5" /> {practice ? 'Back to results' : 'Save & exit'}
           </button>
         </div>
       </div>
@@ -181,7 +192,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
           )}
           {question.subPrompt && (
             <p className={isSentence ? 'text-sm text-slate-600' : 'font-mono text-sm font-semibold text-blue-600'}>
-              {isSentence ? `Hint: ${question.subPrompt}` : question.subPrompt}
+              {isSentence ? `Meaning · ${question.subPrompt}` : question.subPrompt}
             </p>
           )}
           {/* Typed questions keep their extra clue (phonetic or meaning) behind a button, so it costs a deliberate choice. */}
@@ -189,7 +200,7 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
             hintShown ? (
               <p className={`animate-fade-in text-sm ${question.type === 'clozeTyping' ? 'font-mono font-semibold text-blue-600' : 'text-slate-600'}`}>{question.hint}</p>
             ) : (
-              <button type="button" onClick={() => setHintFor(question.id)} className="mx-auto inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/50 hover:text-blue-600">
+              <button type="button" onClick={() => { setHintFor(question.id); onProgress(answers, question.id); }} className="mx-auto inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-500 hover:bg-slate-200/50 hover:text-blue-600">
                 <Lightbulb className="h-3.5 w-3.5" /> Show hint
               </button>
             )
@@ -290,8 +301,8 @@ export function QuizSession({ questions, initialAnswers = [], onProgress, onComp
                 {flagged ? 'Undo exclusion' : 'Flag a problem and exclude this question'}
               </button>
               {flagged && <p role="status">Excluded from your score, mistakes and review schedule.</p>}
-              {!flagged && !isCorrect && question.vocab.status !== 'new' && (
-                <p className="text-xs text-slate-500">Review this word again. Its schedule changes only if schedule updates are enabled.</p>
+              {!flagged && !practice && isCorrect && hintShown && (
+                <p className="text-xs text-slate-600">With a hint, this counts toward your score only. No XP or schedule change.</p>
               )}
             </div>
           )}
