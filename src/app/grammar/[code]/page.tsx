@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { ArrowLeft, Check, BookOpen } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
-import { byCode, lessons } from '@/lib/grammar/catalog';
+import { byCode, topics } from '@/lib/grammar/catalog';
+import { lessons } from '@/lib/grammar/lessons';
 import { topicStats } from '@/lib/grammar/model';
 import { grammar, grammarEnabled } from '@/lib/grammar/api';
 import { link, panel, practice, upload, useAction, useGrammar, Notice } from '@/components/grammar/shared';
@@ -14,6 +15,7 @@ export default function Lesson({ params }: { params: { code: string } }) {
     t = byCode.get(code),
     lesson = lessons[code];
   if (!t || !grammarEnabled) notFound();
+  const next = topics[topics.indexOf(t) + 1];
   const stats = topicStats(data, code);
   const sets = data.sets.filter((s) => data.items.some((q) => q.topic === code && q.sets.includes(s.id)));
   const href = practice + '&topic=' + code;
@@ -39,44 +41,32 @@ export default function Lesson({ params }: { params: { code: string } }) {
         <Notice message={error || warning} />
         <div className="grid items-start gap-5 xl:grid-cols-[1fr_18rem]">
           <article lang="vi" className={panel + ' space-y-5 leading-7'}>
-            {lesson ? (
-              <>
-                <h2 className="flex items-center gap-2 text-lg font-bold">
-                  <BookOpen size={20} className="text-blue-700" />
-                  Cách dùng
-                </h2>
-                <p>{lesson.rule}</p>
-                <div className="divide-y divide-blue-100 rounded-xl bg-blue-50 px-4">
-                  {lesson.pair.map(([example, note]) => (
-                    <div className="py-4" key={example}>
-                      <p lang="en" className="font-semibold text-blue-950">
-                        {example}
-                      </p>
-                      <p className="mt-1 text-sm leading-6 text-slate-700">{note}</p>
-                    </div>
-                  ))}
-                </div>
-                <h2 className="text-lg font-bold">Lỗi thường gặp</h2>
-                <div lang="en">
-                  <p className="text-rose-800">
-                    <del>{lesson.mistake}</del>
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <BookOpen size={20} className="text-blue-700" />
+              Cách dùng
+            </h2>
+            <p>{lesson.rule}</p>
+            <div className="divide-y divide-blue-100 rounded-xl bg-blue-50 px-4">
+              {lesson.pair.map(([example, note]) => (
+                <div className="py-4" key={example}>
+                  <p lang="en" className="font-semibold text-blue-950">
+                    {example}
                   </p>
-                  <p className="mt-2 font-semibold text-emerald-800">{lesson.fix}</p>
+                  <p className="mt-1 text-sm leading-6 text-slate-700">{note}</p>
                 </div>
-                <p>{lesson.note}</p>
-                <Link className={link} href={'/grammar/' + lesson.next}>
-                  Xem tiếp · {byCode.get(lesson.next)?.title}
-                </Link>
-              </>
-            ) : (
-              <>
-                <h2 className="font-bold">Ví dụ</h2>
-                <p lang="en" className="rounded-xl bg-blue-50 p-4 font-medium">
-                  {t.example}
-                </p>
-                <p>Bài giảng chi tiết đang được biên soạn. Bạn vẫn có thể làm các bài tập đã xuất bản.</p>
-              </>
-            )}
+              ))}
+            </div>
+            <h2 className="text-lg font-bold">Lỗi thường gặp</h2>
+            <div lang="en">
+              <p className="text-rose-800">
+                <del>{lesson.mistake}</del>
+              </p>
+              <p className="mt-2 font-semibold text-emerald-800">{lesson.fix}</p>
+            </div>
+            <p>{lesson.note}</p>
+            <Link className={link} href={next ? '/grammar/' + next.code : '/grammar'}>
+              {next ? 'Xem tiếp · ' + next.title : 'Về danh sách bài học'}
+            </Link>
             {t.prior.length > 0 && (
               <div>
                 Gợi ý học trước
@@ -87,7 +77,7 @@ export default function Lesson({ params }: { params: { code: string } }) {
                 ))}
               </div>
             )}
-            {lesson && !error && (
+            {!error && (
               <button
                 lang="en"
                 disabled={busy || read || loading}

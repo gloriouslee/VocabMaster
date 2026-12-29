@@ -2,17 +2,28 @@ import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as x from 'xlsx';
 import { columns, mapHeaders, parseFile, preview, type Table } from '@/lib/grammar/import';
-import { topics, groups, lessons, byCode } from '@/lib/grammar/catalog';
+import { topics, groups, byCode } from '@/lib/grammar/catalog';
+import { lessons } from '@/lib/grammar/lessons';
 import { matches, selectItems, type Item, type Revision, type Release } from '@/lib/grammar/model';
 const file = readFileSync('public/Grammar-Import-v1.xlsx');
 const book = x.read(file);
 const examples = x.utils.sheet_to_json<string[]>(book.Sheets.Examples, { header: 1, blankrows: false });
 const rows = (lines: string[][]) => preview({ rows: [columns, ...lines], formulas: new Map() }, columns, '', []);
+it('provides a complete lesson for every import topic', () => {
+  expect(Object.keys(lessons).sort()).toEqual(topics.map((t) => t.code).sort());
+  for (const { code } of topics) {
+    const { rule, pair, mistake, fix, note } = lessons[code];
+    expect(new Set(pair.map(([example]) => example.trim())).size, code).toBeGreaterThanOrEqual(2);
+    for (const text of [rule, ...pair.flat(), mistake, fix, note]) {
+      expect(text.trim(), code).not.toBe('');
+    }
+    expect(fix.trim(), code).not.toEqual(mistake.trim());
+  }
+});
 it('matches the Topics sheet and reads Exercises only, ignoring Examples and Guide', async () => {
   expect(topics.length).toBe(48);
   expect(byCode.size).toBe(48);
   expect(groups).toHaveLength(8);
-  expect(Object.keys(lessons)).toHaveLength(6);
   for (const t of topics) for (const code of t.prior) expect(byCode.has(code)).toBe(true);
   await expect(parseFile('empty.xlsx', Uint8Array.from(file).buffer)).rejects.toThrow('Examples');
   const wb = x.utils.book_new();

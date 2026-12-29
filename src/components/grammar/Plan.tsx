@@ -27,7 +27,7 @@ export function GrammarToday({ home, noWords = false }: { home?: Home; noWords?:
           Grammar
         </h2>
         <p className="text-sm leading-relaxed text-slate-600">
-          Explore 48 topics and six lessons in Vietnamese with English examples.
+          Explore 48 grammar lessons in Vietnamese with English examples.
         </p>
         <div className="flex flex-wrap gap-x-4">
           <Link className="study-secondary" href="/grammar">

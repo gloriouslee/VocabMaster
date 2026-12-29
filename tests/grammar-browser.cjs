@@ -109,6 +109,18 @@ async function main() {
     await page.goto(origin + '/grammar');
     await page.getByText('Full lesson', { exact: true }).first().waitFor();
     await check('topics');
+    await page.getByRole('link', { name: /H03/ }).click();
+    await page.getByText(/If I had accepted the job, I would live in/).waitFor();
+    await button('Mark as read').click();
+    await button('Lesson read').waitFor();
+    await page.getByRole('link', { name: /Xem tiếp/ }).click();
+    await page.waitForURL('**/grammar/H04');
+    await page.goto(origin + '/grammar');
+    await page.getByText(/1\/48 read/).waitFor();
+    await page.getByLabel('Topic status').selectOption('unread');
+    assert.equal(await page.locator('li a[href^="/grammar/"]').count(), 47);
+    assert.equal(await page.locator('a[href="/grammar/H03"]').count(), 0);
+    await page.getByLabel('Topic status').selectOption('');
     await page.getByRole('combobox',{ name:'Search vocabulary and grammar' }).fill('T03');
     await page.getByRole('option',{name:/T03/}).waitFor();
     await page.keyboard.press('Escape');

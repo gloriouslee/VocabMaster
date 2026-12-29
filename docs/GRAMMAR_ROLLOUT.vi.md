@@ -18,7 +18,7 @@ Thẻ có thể trở lại trong một phiên. Bài kiểm tra cần giữ nguy
 ## Phạm vi bản thử
 
 - Một bộ đã xuất bản hiển thị cho **mọi tài khoản đăng nhập trong cùng dự án**. Chưa phân lớp, mời học viên hay chia sẻ công khai. Mỗi tác giả có không gian ExerciseID riêng. Quyền biên soạn không bao gồm quyền xem câu trả lời của người khác.
-- Có 48 mã nhận bài, 8 nhóm và 6 bài chi tiết S03, N02, T03, V03, C02, C04. 42 chủ đề còn lại có mục tiêu, ví dụ và gợi ý học trước.
+- Cả 48 chủ đề thuộc 8 nhóm đều có lý thuyết tiếng Việt, ví dụ tiếng Anh kèm giải thích và lỗi thường gặp kèm cách sửa. Người học có thể đánh dấu đã đọc và lọc bài chưa đọc trước khi có bài tập.
 - Mẫu tải từ Import có 4 câu trong Examples. Muốn thử, chép 4 dòng dữ liệu đó vào Exercises từ dòng 2. Chỉ trang Exercises được nhập. Mỗi lần nhập tối đa 5 MB và 1.000 câu. Dùng CSV UTF-8 nếu cần.
 - Khi cập nhật, tải CSV có ID của bộ đã nhập. Giữ mã cho câu cần sửa. Kiểm tra từng xung đột rồi lưu nháp. Khi một mã nằm trong nhiều bộ, bản xuất bản mới nhất có hiệu lực ở tất cả các bộ. Lưu trữ một bản phát hành sẽ đưa bản còn hiệu lực trước đó trở lại nếu có. Câu đã dùng được giữ cho lịch sử. Lượt đang làm vẫn chấm theo đề cũ.
 - Scheduled review cập nhật lịch khi hoàn tất. Quick check giữ ngày ôn. Retry chỉ chạy trong trình duyệt. Bản nháp câu đang gõ chưa nộp không được đồng bộ. Bài luyện cần mạng để lưu. Dữ liệu cá nhân được sao lưu về JSON v2. Khôi phục bổ sung lịch và kết quả vào chính tài khoản đã xuất trên cùng cơ sở dữ liệu, cần còn các phiên bản câu gốc. Không tự xuất bản lại nội dung hoặc cấp quyền từ JSON. Dùng CSV có ID để nhập lại nội dung bộ đề. Bản sao lưu từ vựng v1 vẫn đọc được.

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { BookOpen, ChevronRight, Check, Search } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
-import { topics, groups, fold, lessons } from '@/lib/grammar/catalog';
+import { topics, groups, fold } from '@/lib/grammar/catalog';
 import { topicStats } from '@/lib/grammar/model';
 import { field, link, practice, upload, useGrammar, Notice } from '@/components/grammar/shared';
 import { grammarEnabled } from '@/lib/grammar/api';
@@ -22,8 +22,8 @@ export default function Grammar() {
     .filter(
       (t) =>
         !status ||
-        (status === 'lesson'
-          ? lessons[t.code]
+        (status === 'unread'
+          ? !data.plan.readings.includes(t.code)
           : status === 'due'
             ? t.due
             : status === 'started'
@@ -42,7 +42,10 @@ export default function Grammar() {
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Grammar</h1>
-            <p className="mt-1 text-slate-600">48 topics · 8 units · 6 full lessons</p>
+            <p className="mt-1 text-slate-600">
+              {topics.length} lessons · {groups.length} units
+              {!loading && !error && ' · ' + data.plan.readings.length + '/' + topics.length + ' read'}
+            </p>
           </div>
           <div className="flex flex-wrap gap-3">
             {data.publisher && (
@@ -82,7 +85,7 @@ export default function Grammar() {
             onChange={(e) => setStatus(e.target.value)}
           >
             <option value="">All topics</option>
-            <option value="lesson">Full lessons</option>
+            <option value="unread" disabled={loading || !!error}>Unread lessons</option>
             <option value="has">With exercises</option>
             <option value="due">Due for review</option>
             <option value="started">In progress</option>
@@ -130,10 +133,8 @@ export default function Grammar() {
                           <span className="inline-flex items-center gap-1 text-emerald-700">
                             <Check size={14} /> Read
                           </span>
-                        ) : lessons[t.code] ? (
-                          <strong className="text-blue-700">Full lesson</strong>
                         ) : (
-                          'Overview'
+                          <strong className="text-blue-700">Full lesson</strong>
                         )}
                         {!loading && !error && (
                           <span className="ml-2 sm:ml-0 sm:block">

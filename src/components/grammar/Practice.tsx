@@ -8,7 +8,8 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { LearningRewards } from '@/components/common/LearningRewards';
 import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 import { grammar } from '@/lib/grammar/api';
-import { topics, lessons, byCode } from '@/lib/grammar/catalog';
+import { topics, byCode } from '@/lib/grammar/catalog';
+import { lessons } from '@/lib/grammar/lessons';
 import {
   type Feedback,
   type Session,
