@@ -1,6 +1,6 @@
 'use client';
 
-import { useLabel } from '@/components/Appearance';
+import { useLabel, useText } from '@/components/Appearance';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { grammarEnabled } from '@/lib/grammar/api';
@@ -15,6 +15,7 @@ const MAX_RESULTS = 6;
 /** Header search: finds words as you type and opens the library filtered to the choice. Press / or Ctrl+K to focus. */
 export function GlobalSearch() {
   const translate = useLabel();
+  const t = useText();
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const loadingRef = useRef(false);
@@ -59,7 +60,7 @@ export function GlobalSearch() {
           .map((t) => ({
             id: 'topic-' + t.code,
             word: t.code + ' · ' + t.english,
-            meaning: 'Grammar',
+            meaning: translate('Grammar'),
             href: '/grammar/' + t.code,
           }))
       : [];
@@ -78,7 +79,14 @@ export function GlobalSearch() {
         href: '/library?q=' + encodeURIComponent(w.word),
       }));
     return [...grammar, ...vocabulary];
-  }, [query, words]);
+  }, [query, words, translate]);
+
+  const expanded = open && !!query;
+  const libraryHref = '/library?q=' + encodeURIComponent(term.trim());
+  const selected = Math.min(active, results.length);
+  useEffect(() => {
+    if (expanded) document.getElementById('result-' + selected)?.scrollIntoView({ block: 'nearest' });
+  }, [expanded, selected]);
 
   const go = (href: string) => {
     setOpen(false);
@@ -90,12 +98,12 @@ export function GlobalSearch() {
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActive((value) => Math.max(0, Math.min(value + 1, results.length - 1)));
+      setActive((value) => Math.max(0, Math.min(value + 1, results.length)));
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setActive((value) => Math.max(value - 1, 0));
-    } else if (event.key === 'Enter' && term.trim()) {
-      go(results[active]?.href || '/library?q=' + encodeURIComponent(term.trim()));
+    } else if (event.key === 'Enter' && query && !event.nativeEvent.isComposing) {
+      go(results[selected]?.href || libraryHref);
     } else if (event.key === 'Escape') {
       setOpen(false);
       inputRef.current?.blur();
@@ -114,10 +122,11 @@ export function GlobalSearch() {
         ref={inputRef}
         type="text"
         role="combobox"
-        aria-expanded={open && query.length > 0}
-        aria-controls="global-search-results"
+        aria-expanded={expanded}
+        aria-autocomplete="list"
+        aria-controls={expanded ? "global-search-results" : undefined}
         aria-label={grammarEnabled ? translate("Search vocabulary and grammar") : translate("Search vocabulary")}
-        aria-activedescendant={open && results[active] ? 'result-' + active : undefined}
+        aria-activedescendant={expanded ? 'result-' + selected : undefined}
         value={term}
         onChange={(event) => {
           setTerm(event.target.value);
@@ -131,7 +140,7 @@ export function GlobalSearch() {
         onBlur={() => setTimeout(() => { if (document.activeElement !== inputRef.current) setOpen(false); }, 150)}
         onKeyDown={onKeyDown}
         placeholder={grammarEnabled ? translate("Search words and grammar") : translate("Search words")}
-        className="peer w-full rounded-xl border border-slate-200 bg-slate-100/70 py-2 pl-9 pr-4 text-base sm:text-sm text-slate-800 placeholder-slate-500 max-sm:placeholder:text-transparent max-sm:focus:placeholder:text-slate-500 transition-shadow focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="peer w-full rounded-xl border border-slate-200 bg-slate-100/70 min-h-11 py-2 pl-9 pr-10 text-base sm:text-sm text-slate-800 placeholder-slate-500 max-sm:placeholder:text-transparent max-sm:focus:placeholder:text-slate-500 transition-shadow focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
       {!term && (
         <span aria-hidden="true" className="pointer-events-none absolute left-9 top-1/2 -translate-y-1/2 text-sm text-slate-600 peer-focus:hidden max-[360px]:hidden sm:hidden">
@@ -146,45 +155,25 @@ export function GlobalSearch() {
           /
         </kbd>
       )}
-      {open && query && (
-        <ul
-          id="global-search-results"
-          role="listbox"
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[60svh] overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
-        >
-          {!words && !results.length ? (
-            <li className="px-3 py-2 text-xs text-slate-500">{translate("Searching…")}</li>
-          ) : results.length === 0 ? (
-            <li className="px-3 py-2 text-xs text-slate-500">No matches for “{term.trim()}”</li>
-          ) : (
-            results.map((word, index) => (
-              <li id={'result-' + index} key={word.id} role="option" aria-selected={index === active}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => go(word.href)}
-                  onMouseEnter={() => setActive(index)}
-                  className={`flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-sm ${index === active ? 'bg-blue-50' : ''}`}
-                >
-                  <span className="min-w-0 break-words font-semibold text-slate-900">{word.word}</span>
-                  <span className="truncate text-xs text-slate-500">{word.meaning}</span>
-                </button>
+      {expanded && (
+        <div className="search-results absolute inset-x-0 top-full z-50 mt-1 max-h-[60svh] overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+          {!results.length && (
+            <p role="status" className="break-words px-3 py-2 text-sm text-slate-600">
+              {words ? t('No matches for', 'Không tìm thấy kết quả cho') + ' “' + term.trim() + '”' : translate("Searching…")}
+            </p>
+          )}
+          <ul id="global-search-results" role="listbox" aria-label={t('Search results','Kết quả tìm kiếm')}>
+            {[...results, { id: 'all', href: libraryHref, word: t('Search vocabulary for', 'Tìm trong thư viện') + ' “' + term.trim() + '”', meaning: '' }].map((word, index) => (
+              <li id={'result-' + index} key={word.id} aria-label={index === results.length ? t("Search in library","Tìm trong thư viện") : undefined} role="option" aria-selected={index === selected}
+                onMouseDown={e => e.preventDefault()} onClick={() => go(word.href)}
+                onMouseMove={() => setActive(index)}
+                className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm last:border-t last:border-slate-100 ${index === selected ? 'bg-blue-100' : ''}`}>
+                <span className="min-w-0 break-words font-semibold text-slate-900">{word.word}</span>
+                {word.meaning && <span className="max-w-[45%] truncate text-xs text-slate-600">{word.meaning}</span>}
               </li>
-            ))
-          )}
-          {words && results.length > 0 && (
-            <li>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => go('/library?q=' + encodeURIComponent(term.trim()))}
-                className="w-full border-t border-slate-100 px-3 py-2 text-left text-xs font-semibold text-blue-600 hover:bg-slate-50"
-              >
-                Search vocabulary for “{term.trim()}”
-              </button>
-            </li>
-          )}
-        </ul>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

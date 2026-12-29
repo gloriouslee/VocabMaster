@@ -27,7 +27,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {ITEMS.map(({ label, href, icon: Icon }) => {
         const active = current === href;
@@ -36,7 +36,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
             key={href}
             href={href}
             aria-current={active ? 'page' : undefined}
-            className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] min-[370px]:text-[11px] font-semibold ${active ? 'text-blue-700 bg-blue-50' : 'text-slate-500'}`}
+            className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] min-[370px]:text-xs font-semibold ${active ? 'text-blue-700 bg-blue-50' : 'text-slate-500'}`}
           >
             <Icon className={href === '/study' ? 'h-7 w-11 rounded-full bg-blue-600 p-1 text-white' : 'h-5 w-5'} />
             {translate(label)}
@@ -47,7 +47,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
         type="button"
         onClick={onMore}
         aria-haspopup="dialog"
-        className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${moreActive ? 'text-blue-600' : 'text-slate-500'}`}
+        className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] min-[370px]:text-xs font-semibold ${moreActive ? 'text-blue-600' : 'text-slate-500'}`}
       >
         <Menu className="h-5 w-5" />
         {translate("More")}

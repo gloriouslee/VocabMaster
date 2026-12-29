@@ -1,4 +1,4 @@
-import { useLabel } from '@/components/Appearance';
+import { useLabel, useText } from '@/components/Appearance';
 import React from 'react';
 import Link from 'next/link';
 import { grammarEnabled } from '@/lib/grammar/api';
@@ -24,6 +24,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /** Sidebar card: today's progress at a glance, one tap to keep studying, and the exam countdown. */
 export function TodayCard({ today, onNavigate }: TodayCardProps) {
+  const t = useText();
   const translate = useLabel();
   if (!today) {
     return (
@@ -67,19 +68,19 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">{translate('Vocabulary today')}</p>
           <p className="text-sm font-bold text-slate-900">
-            {today.reviewsToday} / {today.dailyGoal} cards
+            {today.reviewsToday} / {today.dailyGoal} {t('cards','thẻ')}
           </p>
-          <p className="text-xs text-slate-600">{today.dueNow > 0 ? `${today.dueNow} due now` : 'Nothing due'}</p>
+          <p className="text-xs text-slate-600">{today.dueNow > 0 ? `${today.dueNow} ${t('due now','đến hạn')}` : t('Nothing due','Chưa có thẻ đến hạn')}</p>
         </div>
       </div>
 
       <Link
         href={showOptions ? '/study' : '/study?start=1'}
         onClick={onNavigate}
-        className="flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-500"
+        className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700"
       >
         <Play className="h-3.5 w-3.5 fill-white" />
-        {showOptions ? 'Study options' : today.reviewsToday > 0 ? 'Continue learning' : translate("Learn & Practice")}
+        {showOptions ? t('Study options','Tùy chỉnh phiên học') : today.reviewsToday > 0 ? t('Continue learning','Tiếp tục học') : translate("Learn & Practice")}
       </Link>
 
       {grammarEnabled && (

@@ -1,5 +1,6 @@
 'use client';
 
+import { LanguageSwitch, useText } from '@/components/Appearance';
 import React, { useEffect, useState } from 'react';
 import { StarterPreview } from '@/components/common/StarterPreview';
 import Image from 'next/image';
@@ -15,6 +16,7 @@ function nextFromUrl(): string {
 }
 
 export default function AuthPage() {
+  const t = useText();
   const router = useRouter();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [forgot, setForgot] = useState(false);
@@ -60,7 +62,7 @@ export default function AuthPage() {
           redirectTo: window.location.origin + '/auth?reset=1',
         });
         if (error) throw error;
-        setMessage('If you have an account, check your email for a password reset link.');
+        setMessage(t('If you have an account, check your email for a password reset link.', 'Nếu đã có tài khoản, hãy kiểm tra email để đặt lại mật khẩu.'));
         return;
       }
       if (mode === 'signin') {
@@ -79,7 +81,7 @@ export default function AuthPage() {
       if (data.session) {
         router.replace(nextFromUrl());
       } else {
-        setMessage('Check your email for the confirmation link, then sign in.');
+        setMessage(t('Check your email for the confirmation link, then sign in.', 'Hãy xác nhận tài khoản qua email rồi đăng nhập.'));
       }
     } catch (error) {
       setIsError(true);
@@ -117,24 +119,24 @@ export default function AuthPage() {
   return (
     <main data-drawn className="grid min-h-svh bg-white lg:grid-cols-2 max-lg:grid-rows-[auto_1fr]">
       <section aria-label="LinguaDesk" className="relative flex flex-col justify-center overflow-hidden bg-blue-100 px-[7%] py-5 lg:min-h-[660px] lg:px-[10%] lg:py-24">
-        <div className="lg:absolute lg:top-10"><Brand /></div>
+        <div className="flex items-center justify-between lg:absolute lg:inset-x-[10%] lg:top-10"><Brand /><LanguageSwitch /></div>
         <div className="mt-3 max-w-[65%] lg:mt-0 lg:max-w-lg">
-          <h2 className="text-2xl font-bold leading-[1.07] tracking-[-0.045em] text-slate-900 sm:text-3xl lg:text-[clamp(42px,4vw,68px)]">Your English<br/>study desk.</h2>
-          <p className="mt-4 hidden max-w-sm text-lg leading-relaxed text-slate-700 lg:block">Learn new words, explore grammar in Vietnamese and practise with daily reviews.</p>
+          <h2 className="text-2xl font-bold leading-[1.07] tracking-[-0.045em] text-slate-900 sm:text-3xl lg:text-[clamp(42px,4vw,68px)]">{t("Your English","Góc học")}<br/>{t("study desk.","tiếng Anh")}</h2>
+          <p className="mt-4 hidden max-w-sm text-lg leading-relaxed text-slate-700 lg:block">{t('Learn new words, explore grammar in Vietnamese and practise with daily reviews.', 'Học từ mới, tìm hiểu ngữ pháp bằng tiếng Việt và ôn tập mỗi ngày.')}</p>
         </div>
         <Image priority unoptimized src="/illustrations/desk.svg" alt="" width={560} height={335}
           className="absolute right-2 bottom-3 w-[39%] max-w-[210px] lg:static lg:my-6 lg:max-h-[35svh] lg:w-full lg:max-w-lg lg:self-center lg:object-contain"/>
-        <div className="mt-3 lg:mt-0"><StarterPreview className="bg-white/80 px-4 text-blue-800 hover:bg-white" /></div>
+        <div className="mt-3 lg:mt-0"><StarterPreview className="bg-white px-3 text-blue-800 hover:bg-blue-50" /></div>
       </section>
 
       <section className="flex items-center justify-center px-6 py-7 sm:px-10 lg:py-12">
         <div className="w-full max-w-[400px] space-y-5 lg:space-y-6">
           <header className="pb-1">
             <h1 className="text-3xl font-bold tracking-[-0.04em] text-slate-900 sm:text-4xl">
-              {forgot ? 'Reset your password' : signingIn ? 'Welcome back' : 'Create your account'}
+              {forgot ? t('Reset your password', 'Đặt lại mật khẩu') : signingIn ? t('Welcome back', 'Chào bạn trở lại') : t('Create your account', 'Tạo tài khoản')}
             </h1>
             <p className="mt-2 text-base text-slate-600">
-              {forgot ? 'Enter your email to receive a reset link.' : signingIn ? 'Sign in to continue learning.' : 'Save vocabulary, grammar exercises and progress.'}
+              {forgot ? t('Enter your email to receive a reset link.', 'Nhập email để nhận liên kết đặt lại mật khẩu.') : signingIn ? t('Sign in to continue learning.', 'Đăng nhập để tiếp tục học.') : t('Save vocabulary, grammar exercises and progress.', 'Lưu từ vựng, bài tập ngữ pháp và tiến độ học.')}
             </p>
           </header>
 
@@ -170,23 +172,23 @@ export default function AuthPage() {
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.58l3.99 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
               />
             </svg>
-            Continue with Google
+            {t('Continue with Google', 'Tiếp tục với Google')}
           </button>
 
           <div className="flex items-center gap-4 text-sm text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">
-            or use email
+            {t('or use email', 'hoặc dùng email')}
           </div>
           </>}
 
           <form onSubmit={handleSubmit} className="space-y-4 text-sm font-semibold text-slate-800 lg:space-y-5">
             {!signingIn && (
               <div>
-                <label htmlFor="auth-name">Full name</label>
+                <label htmlFor="auth-name">{t('Full name', 'Họ và tên')}</label>
                 <div className="relative mt-2 font-normal">
                   <User aria-hidden="true" className={iconStyle} />
                   <input
                     id="auth-name" type="text" autoComplete="name" required
-                    placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)}
+                    placeholder={t('Your name','Tên của bạn')} value={name} onChange={(e) => setName(e.target.value)}
                     className={`${inputStyle} pr-4`}
                   />
                 </div>
@@ -194,7 +196,7 @@ export default function AuthPage() {
             )}
 
             <div>
-              <label htmlFor="auth-email">Email address</label>
+              <label htmlFor="auth-email">{t('Email address', 'Địa chỉ email')}</label>
               <div className="relative mt-2 font-normal">
                 <Mail aria-hidden="true" className={iconStyle} />
                 <input
@@ -207,10 +209,10 @@ export default function AuthPage() {
 
             {!forgot && <div>
               <div className="flex items-center justify-between">
-                <label htmlFor="auth-password">Password</label>
+                <label htmlFor="auth-password">{t('Password','Mật khẩu')}</label>
                 {signingIn && <button type="button" className="min-h-11 text-blue-700 hover:underline" disabled={isLoading}
                   onClick={() => { setForgot(true); setMessage(null); setPassword(''); setShowPassword(false); }}>
-                  Forgot password?
+                  {t('Forgot password?', 'Quên mật khẩu?')}
                 </button>}
               </div>
               <div className="relative mt-2 font-normal">
@@ -219,13 +221,13 @@ export default function AuthPage() {
                   id="auth-password" type={showPassword ? 'text' : 'password'}
                   autoComplete={signingIn ? 'current-password' : 'new-password'}
                   minLength={signingIn ? undefined : 6} required
-                  placeholder={signingIn ? 'Enter your password' : 'At least 6 characters'}
+                  placeholder={signingIn ? t('Enter your password', 'Nhập mật khẩu') : t('At least 6 characters', 'Ít nhất 6 ký tự')}
                   value={password} onChange={(e) => setPassword(e.target.value)}
                   className={`${inputStyle} pr-12`}
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('Hide password', 'Ẩn mật khẩu') : t('Show password', 'Hiện mật khẩu')}
                   onClick={() => setShowPassword(!showPassword)}
                   className="tap-target absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:text-blue-700"
                 >
@@ -239,14 +241,14 @@ export default function AuthPage() {
                 type="submit" disabled={isLoading}
                 className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-base font-semibold text-white shadow-md shadow-blue-500/20 transition-colors hover:bg-blue-700 disabled:opacity-60"
               >
-                {isLoading ? 'Processing…' : forgot ? 'Send reset link' : signingIn ? 'Sign in' : 'Create account'}
+                {isLoading ? t('Processing…', 'Đang xử lý…') : forgot ? t('Send reset link', 'Gửi liên kết đặt lại mật khẩu') : signingIn ? t('Sign in', 'Đăng nhập') : t('Create account', 'Tạo tài khoản')}
                 <ArrowRight aria-hidden="true" size={18} />
               </button>
             </div>
           </form>
 
           <p className="text-center text-sm text-slate-600">
-            {forgot ? '' : signingIn ? 'Don’t have an account?' : 'Already have an account?'}{' '}
+            {forgot ? '' : signingIn ? t('Don’t have an account?', 'Chưa có tài khoản?') : t('Already have an account?', 'Đã có tài khoản?')}{' '}
             <button
               type="button" disabled={isLoading}
               onClick={() => {
@@ -258,7 +260,7 @@ export default function AuthPage() {
               }}
               className="min-h-11 font-semibold text-blue-700 hover:underline"
             >
-              {forgot ? 'Back to sign in' : signingIn ? 'Sign up for free' : 'Sign in'}
+              {forgot ? t('Back to sign in', 'Quay lại đăng nhập') : signingIn ? t('Sign up for free', 'Đăng ký miễn phí') : t('Sign in', 'Đăng nhập')}
             </button>
           </p>
         </div>

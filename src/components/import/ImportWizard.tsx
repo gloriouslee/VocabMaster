@@ -367,7 +367,7 @@ export function ImportWizard({
               <button
                 type="button"
                 onClick={() => void handleDownloadTemplate('xlsx')}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs"
+                className="inline-flex items-center space-x-1.5 min-h-11 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>Download Excel (.xlsx)</span>

@@ -148,7 +148,7 @@ export function NextStepCard({ step, reviewsToday, dailyGoal, examPhase, resume 
   } : describe(step, reviewsToday, dailyGoal, examPhase);
   const timed = content.primary.href === '/study?start=1';
   const headline = resume ? t(content.headline, resume.practice ? 'Tiếp tục luyện tập' : 'Tiếp tục phiên học')
-    : timed ? t(`${due} to review · ${budget.count - due} new`, `${due} từ ôn · ${budget.count - due} từ mới`)
+    : timed ? t([due && `${due} to review`, budget.count > due && plural(budget.count - due, "new word")].filter(Boolean).join(" · "), [due && `Ôn ${due} từ`, budget.count > due && `${budget.count - due} từ mới`].filter(Boolean).join(" · "))
     : t(content.headline, 'Đã hoàn thành kế hoạch');
   const tone = tones[content.tone];
   // Copy that already explains the final-week plan does not get the queue note a second time.
@@ -159,37 +159,37 @@ export function NextStepCard({ step, reviewsToday, dailyGoal, examPhase, resume 
   const SecondaryIcon = content.secondary.icon;
 
   return (
-    <section data-drawn aria-label="Next step" className={`relative isolate overflow-hidden rounded-2xl border p-5 shadow-sm lg:p-6 ${tone.card}`}>
+    <section data-drawn aria-label={t("Next step", "Bước tiếp theo")} className={`relative isolate overflow-hidden rounded-2xl border p-4 shadow-sm sm:p-6 ${tone.card}`}>
       <Image
         src="/illustrations/desk.svg"
         alt="" width={560} height={335} unoptimized
-        className="absolute right-[4%] top-1/2 -z-10 hidden w-[22%] max-w-[184px] -translate-y-1/2 2xl:block"
+        className="absolute right-4 top-4 -z-10 w-[24%] max-w-[122px] max-[360px]:hidden"
       />
-      <div className="flex items-start gap-3 2xl:w-[72%]">
+      <div className="flex items-start gap-3 min-[361px]:pr-[26%]">
         <span className={`hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm ${tone.icon}`}><Icon className="h-5 w-5" /></span>
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{resume ? t('In progress','Đang học') : t('Vocabulary','Từ vựng')}</p>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{headline}</h2>
+          <h2 aria-live="polite" className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{headline}</h2>
           <p className="mt-1 text-sm text-slate-600">{resume ? t(content.detail, `Còn ${resume.remaining} mục trong phiên đã lưu.`) : timed ?
             t(`About ${budget.minutes} min`, `Khoảng ${budget.minutes} phút`) : t(content.detail, 'Bạn có thể luyện thêm hoặc quay lại vào ngày mai.')}</p>
           {timed && !!step.deferredReviews && <p className="text-sm">{step.deferredReviews} {t('more due next session', 'từ đến hạn ở phiên sau')}</p>}
           {examNote && <p className="mt-1 text-xs font-semibold text-amber-700">{examNote}</p>}
         </div>
       </div>
-      <div className="mt-4 space-y-3 sm:ml-14 2xl:w-[68%]">
+      <div className="mt-5 space-y-3">
         <div className="flex items-center gap-3 text-xs font-semibold">
           <span>{t('Daily goal','Mục tiêu ngày')} · {reviewsToday}/{dailyGoal}</span>
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600" style={{ width: Math.min(100, 100 * reviewsToday / Math.max(1,dailyGoal)) + '%' }} /></div>
+          <div role="progressbar" aria-label={t("Daily goal","Mục tiêu ngày")} aria-valuenow={Math.min(reviewsToday, dailyGoal)} aria-valuemax={dailyGoal} className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600" style={{ width: Math.min(100, 100 * reviewsToday / Math.max(1,dailyGoal)) + '%' }} /></div>
         </div>
         {timed && <div role="group" aria-label={t('Session length','Thời lượng')} className="grid grid-cols-3 gap-1 sm:grid-cols-6">
           {([null,...TIME_BUDGET_OPTIONS] as (TimeBudget|null)[]).map(n =>
             <button key={n ?? 'all'} aria-pressed={duration === n} onClick={() => setDuration(n)}
-              className={'min-h-11 rounded-xl text-xs font-semibold ' + (duration === n ? 'bg-blue-600 text-white' : 'bg-white text-blue-800 hover:bg-blue-100')}>
+              className={'min-h-11 rounded-lg text-sm font-semibold ' + (duration === n ? 'bg-blue-600 text-white' : 'border border-blue-100 bg-white text-blue-800 hover:bg-blue-100')}>
               {n ? n + t(' min', ' phút') : t('Full','Tất cả')}
             </button>)}
         </div>}
       </div>
-      <div className="mt-4 flex flex-col gap-2 sm:ml-14 sm:flex-row sm:flex-wrap 2xl:w-[65%]">
+      <div className="mt-4 flex flex-wrap gap-2 [&>a]:grow">
         <Link href={timed && duration ? content.primary.href + '&minutes=' + duration : content.primary.href} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition-colors ${tone.primary}`}>
           <PrimaryIcon className={`h-4 w-4 ${PrimaryIcon === Play ? 'fill-current' : ''}`} />
           <span>{t(content.primary.label, resume ? 'Tiếp tục' : timed ? 'Bắt đầu học' : content.primary.href.startsWith('/quiz') ? 'Tự kiểm tra' : 'Nhập từ')}</span>

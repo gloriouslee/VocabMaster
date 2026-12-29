@@ -1,4 +1,6 @@
 'use client';
+
+import { useText } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { Subject, Tabs } from '@/components/grammar/Navigation';
 
@@ -127,6 +129,7 @@ export default function Page() {
 }
 
 function VocabularyPage() {
+  const t = useText();
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
   const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
@@ -411,15 +414,15 @@ function VocabularyPage() {
           confirmLabel="Replace quiz" destructive
           onConfirm={() => handleStartQuiz(replacement, true)} onCancel={() => setReplacement(null)} />
       )}
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         {storageWarning && <p role="alert" className="text-sm text-amber-900">This browser could not save your progress. Keep this tab open until you finish.</p>}
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
         {step === 'config' ? (
           <div className="mx-auto max-w-3xl">
             {grammarEnabled && <Tabs area="quiz" active="vocabulary" />}
-          <Link href="/study" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700">← Learn &amp; Practice</Link>
-          <PageHeader icon={HelpCircle} title="Test yourself" illustrated
-              description="Choose a goal, then test your recall with your own words." />
+          <Link href="/study" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700">← {t('Learn & Practice','Học và luyện')}</Link>
+          <PageHeader icon={HelpCircle} title={t('Test yourself','Tự kiểm tra')} illustrated
+              description={t('Choose a goal, then test your recall with your own words.', 'Chọn cách kiểm tra từ vựng trong thư viện của bạn.')} />
           </div>
         ) : <h1 className="sr-only">{step === 'summary' ? 'Quiz results' : 'Quiz in progress'}</h1>}
 

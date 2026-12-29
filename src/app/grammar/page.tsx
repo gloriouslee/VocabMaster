@@ -1,4 +1,5 @@
 'use client';
+import { useText } from '@/components/Appearance';
 import Link from 'next/link';
 import { useState } from 'react';
 import { BookOpen, ChevronRight, Check, Search } from 'lucide-react';
@@ -8,6 +9,7 @@ import { topicStats } from '@/lib/grammar/model';
 import { field, link, practice, upload, useGrammar, Notice } from '@/components/grammar/shared';
 import { grammarEnabled } from '@/lib/grammar/api';
 export default function Grammar() {
+  const text = useText();
   const { data, error, loading } = useGrammar();
   const [search, setSearch] = useState(''),
     [group, setGroup] = useState(''),
@@ -41,10 +43,10 @@ export default function Grammar() {
       <div className="mx-auto max-w-5xl space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Grammar</h1>
+            <h1 className="text-3xl font-bold tracking-tight">{text('Grammar','Ngữ pháp')}</h1>
             <p className="mt-1 text-slate-600">
-              {topics.length} lessons · {groups.length} units
-              {!loading && !error && ' · ' + data.plan.readings.length + '/' + topics.length + ' read'}
+              {topics.length} {text("lessons","bài học")} · {groups.length} {text("units","nhóm")}
+              {!loading && !error && ' · ' + data.plan.readings.length + '/' + topics.length + text(' read',' đã đọc')}
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -55,56 +57,52 @@ export default function Grammar() {
             )}
             {data.items.length > 0 && (
               <Link className="study-primary" href={practice}>
-                {data.active ? 'Resume practice' : 'Practise grammar'}
+                {data.active ? text('Resume practice','Tiếp tục luyện tập') : text('Practise grammar','Luyện ngữ pháp')}
               </Link>
             )}
           </div>
         </header>
-        <Notice message={error} />
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.25fr_1fr]">
+        <Notice message={error === 'Could not load grammar practice.' ? text(error, 'Không tải được bài luyện tập. Bạn vẫn có thể đọc các bài học.') : error} />
+        <div className="grid gap-2 grid-cols-2 lg:grid-cols-[2fr_1.25fr_1fr]">
           <label className="relative col-span-full lg:col-span-1">
-            <Search size={18} className="absolute top-[17px] left-3 text-slate-500" />
+            <Search size={18} className="absolute top-[17px] pointer-events-none left-3 text-slate-500" />
             <input
-              aria-label="Search topics"
+              aria-label={text('Search topics','Tìm chủ đề')} type="search" id="topic-search"
               className={field + ' pl-10'}
               value={search}
-              placeholder="Search topics or codes"
+              placeholder={text('Search topics or codes','Tìm chủ đề hoặc mã bài')}
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          <select aria-label="Unit" value={group} className={field} onChange={(e) => setGroup(e.target.value)}>
-            <option value="">All units</option>
+          <select aria-label={text('Unit','Nhóm bài')} value={group} className={field} onChange={(e) => setGroup(e.target.value)}>
+            <option value="">{text('All units','Mọi nhóm')}</option>
             {groups.map((g) => (
               <option key={g}>{g}</option>
             ))}
           </select>
           <select
-            aria-label="Topic status"
+            aria-label={text('Topic status','Trạng thái bài học')}
             value={status}
             className={field}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="">All topics</option>
-            <option value="unread" disabled={loading || !!error}>Unread lessons</option>
-            <option value="has">With exercises</option>
-            <option value="due">Due for review</option>
-            <option value="started">In progress</option>
+            <option value="">{text('All topics','Tất cả')}</option>
+            <option value="unread" disabled={loading || !!error}>{text('Unread lessons','Chưa đọc')}</option>
+            <option value="has">{text('With exercises','Có bài tập')}</option>
+            <option value="due">{text('Due for review','Đến hạn ôn')}</option>
+            <option value="started">{text('In progress','Đang học')}</option>
           </select>
         </div>
-        {!list.length && (
-          <p>
-            No matching topics.{' '}
-            <button
-              className={link}
-              onClick={() => {
-                setStatus('');
-                setGroup('');
-                setSearch('');
-              }}
-            >
-              Clear filters
-            </button>
-          </p>
+        {(group || status || search) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span role="status">{list.length ? list.length + ' / ' + topics.length + text(' lessons',' bài học') : text('No matching topics.', 'Không tìm thấy bài phù hợp.')}</span>
+            <button className={link} onClick={() => {
+              setStatus('');
+              setGroup('');
+              setSearch('');
+              document.getElementById('topic-search')?.focus();
+            }}>{text('Clear filters','Xóa bộ lọc')}</button>
+          </div>
         )}
         {groups.map((g) => {
           const unit = list.filter((t) => t.group === g);
@@ -131,10 +129,10 @@ export default function Grammar() {
                       <div className="col-start-2 text-xs leading-5 text-slate-600 sm:col-start-auto sm:text-right">
                         {data.plan.readings.includes(t.code) ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700">
-                            <Check size={14} /> Read
+                            <Check size={14} /> {text('Read','Đã đọc')}
                           </span>
                         ) : (
-                          <strong className="text-blue-700">Full lesson</strong>
+                          <strong className="text-blue-700">{text('Full lesson','Bài học đầy đủ')}</strong>
                         )}
                         {!loading && !error && (
                           <span className="ml-2 sm:ml-0 sm:block">
@@ -142,9 +140,9 @@ export default function Grammar() {
                               ? t.done +
                                 '/' +
                                 t.total +
-                                ' practised' +
-                                (t.due ? ' · ' + t.due + ' due' : t.next ? ' · Next ' + t.next : '')
-                              : 'No exercises yet'}
+                                text(' practised',' đã luyện') +
+                                (t.due ? ' · ' + t.due + text(' due',' đến hạn') : t.next ? text(' · Next ',' · Lần tới ') + t.next : '')
+                              : text('No exercises yet','Chưa có bài tập')}
                           </span>
                         )}
                       </div>

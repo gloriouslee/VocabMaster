@@ -1,5 +1,7 @@
 'use client';
 
+import { useText } from '@/components/Appearance';
+
 import { EmptyLibrary } from '@/components/common/EmptyLibrary';
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -78,6 +80,15 @@ export function QuizConfig({
   onDiscardResume,
   onStartQuiz,
 }: QuizConfigProps) {
+  const t = useText();
+  const sourceLabels: Record<QuizSource, string> = {
+    random: 'Từ ngẫu nhiên', weak: 'Từ cần ôn', due: 'Từ đến hạn', mastered: 'Từ đã thuộc',
+  };
+  const formatLabels: Record<QuizFormat, string> = {
+    mixed: 'Kết hợp', mcq: 'Trắc nghiệm Anh → Việt', reverse: 'Trắc nghiệm Việt → Anh',
+    cloze: 'Điền chỗ trống', typing: 'Gõ từ', listening: 'Nghe và chọn từ',
+    dictation: 'Nghe và viết', clozeTyping: 'Gõ từ vào chỗ trống',
+  };
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>(initialFolderIds);
   const [showOptions, setShowOptions] = useState(initialShowOptions);
   const [count, setCount] = useState(initialPrefs.count);
@@ -162,42 +173,45 @@ export function QuizConfig({
   const modes = [...new Set(performance.filter(a => !a.flagged).map(a => a.mode))];
   const requestedCount = count === 0 ? available : Math.min(count, available ?? count);
   const formatLabel = format === 'mixed' && scoped.length < 4 ? 'typing for small decks' : FORMAT_LABELS[format].split(' (')[0].toLowerCase();
-  const summaryLine = `${requestedCount} of ${available} · ${SOURCE_LABELS[source].toLowerCase()} · ${formatLabel}`;
+  const summaryLine = t(
+    `${requestedCount} of ${available} · ${SOURCE_LABELS[source].toLowerCase()} · ${formatLabel}`,
+    `${requestedCount}/${available} · ${sourceLabels[source]} · ${format === 'mixed' && scoped.length < 4 ? 'Gõ từ' : formatLabels[format]}`,
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <fieldset>
-        <legend className="mb-3 text-base font-bold text-slate-900">Choose your goal</legend>
+        <legend className="mb-3 text-base font-bold text-slate-900">{t('Choose your goal','Chọn cách kiểm tra')}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {[true, false].map((scheduled) => (
             <label key={String(scheduled)} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${scheduled === applyToSchedule ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}>
               <input type="radio" name="quiz-goal" checked={scheduled === applyToSchedule} onChange={() => setApplyToSchedule(scheduled)} className="mt-1 h-4 w-4 shrink-0 accent-blue-700" />
               <span>
-                <span className="block text-sm font-semibold text-slate-900">{scheduled ? 'Scheduled review' : 'Quick check'}</span>
-                <span className="mt-1 block text-xs leading-5 text-slate-600">{scheduled ? 'Save your score and mistakes. Adjust review dates based on recall.' : 'Save your score and mistakes. Keep review dates unchanged.'}</span>
+                <span className="block text-sm font-semibold text-slate-900">{scheduled ? t('Scheduled review','Ôn theo lịch') : t('Quick check','Kiểm tra nhanh')}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">{scheduled ? t('Save your score and mistakes. Adjust review dates based on recall.','Lưu điểm và lỗi sai. Điều chỉnh lịch ôn theo kết quả.') : t('Save your score and mistakes. Keep review dates unchanged.','Lưu điểm và lỗi sai. Giữ nguyên lịch ôn.')}</span>
               </span>
             </label>
           ))}
         </div>
       </fieldset>
-      <p className="text-sm leading-5 text-slate-600">Both modes earn {XP_PER_WORD} XP for each word you get right without a hint, once per day.</p>
+      <p className="text-sm leading-5 text-slate-600">{t(`Both modes earn ${XP_PER_WORD} XP for each word you get right without a hint, once per day.`, `Cả hai cách đều cộng ${XP_PER_WORD} XP cho mỗi từ trả lời đúng không cần gợi ý, một lần mỗi ngày.`)}</p>
       {applyToSchedule && (
         <details className="text-sm text-slate-600">
-          <summary className="cursor-pointer font-medium text-blue-700">How answers affect your schedule</summary>
-          <p className="mt-2 leading-6">Correct typing without a hint advances new or due words. A correct choice on a due word counts as Hard. Missed words return for review. Listening and dictation misses only log a mistake.</p>
+          <summary className="cursor-pointer font-medium text-blue-700">{t('How answers affect your schedule','Câu trả lời ảnh hưởng lịch ôn thế nào?')}</summary>
+          <p className="mt-2 leading-6">{t('Correct typing without a hint advances new or due words. A correct choice on a due word counts as Hard. Missed words return for review. Listening and dictation misses only log a mistake.','Gõ đúng không cần gợi ý giúp giãn lịch ôn từ mới hoặc từ đến hạn. Chọn đúng từ đến hạn được tính là Khó. Từ trả lời sai sẽ được ôn lại. Bài nghe và chính tả chỉ ghi nhận lỗi.')}</p>
         </details>
       )}
 
       {resume && (
         <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-blue-900">
-            <span className="font-semibold">Unfinished quiz</span> · {resume.scheduled ? 'Scheduled review' : 'Quick check'} · {resume.answered} of {resume.total} answered
+            <span className="font-semibold">{t('Unfinished quiz','Bài kiểm tra chưa xong')}</span> · {resume.scheduled ? t('Scheduled review','Ôn theo lịch') : t('Quick check','Kiểm tra nhanh')} · {resume.answered}/{resume.total} {t('answered','câu đã làm')}
           </p>
           <div className="flex gap-2">
             <button type="button" onClick={onResume} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">
-              <RotateCcw className="h-3.5 w-3.5" /> Resume
+              <RotateCcw className="h-3.5 w-3.5" /> {t("Resume","Tiếp tục")}
             </button>
-            <button type="button" onClick={onDiscardResume} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white">Discard</button>
+            <button type="button" onClick={onDiscardResume} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white">{t("Discard","Bỏ bài")}</button>
           </div>
         </div>
       )}
@@ -211,9 +225,9 @@ export function QuizConfig({
         className="study-primary min-h-12 w-full"
       >
         <Play className="h-4 w-4 fill-white" />
-        <span>{isLoading ? 'Loading vocabulary…' : applyToSchedule ? 'Start scheduled review' : 'Start quick check'}</span>
+        <span>{isLoading ? t('Loading vocabulary…','Đang tải từ vựng…') : applyToSchedule ? t('Start scheduled review','Bắt đầu ôn theo lịch') : t('Start quick check','Kiểm tra nhanh')}</span>
       </button>
-      <p className="text-center text-sm text-slate-600">{summaryLine}{selectedFolderIds.length > 0 ? ` · ${selectedFolderIds.length} topic${selectedFolderIds.length === 1 ? '' : 's'}` : ' · whole library'}</p>
+      <p className="text-center text-sm text-slate-600">{summaryLine}{selectedFolderIds.length > 0 ? ` · ${selectedFolderIds.length} ${t(selectedFolderIds.length === 1 ? 'topic' : 'topics','chủ đề')}` : t(' · whole library',' · toàn bộ thư viện')}</p>
 
       {tooFewWords && (
         <p className="text-center text-sm text-slate-500">
@@ -246,37 +260,37 @@ export function QuizConfig({
           aria-expanded={showOptions}
           className="flex min-h-11 w-full items-center justify-between text-sm font-semibold text-slate-700"
         >
-          Customize quiz
-          <span className="text-xs font-normal text-slate-500">{showOptions ? 'Hide' : 'Show'}</span>
+          {t('Customize quiz','Tùy chỉnh bài kiểm tra')}
+          <span className="text-xs font-normal text-slate-500">{showOptions ? t('Hide','Ẩn') : t('Show','Hiện')}</span>
         </button>
 
         {showOptions && (
           <div className="mt-4 space-y-5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-xs font-semibold text-slate-600">
-                Which words
-                <select value={source} onChange={(event) => setSource(event.target.value as QuizSource)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
+              <label className="min-w-0 space-y-1 text-xs font-semibold text-slate-600">
+                {t('Which words','Nguồn từ')}
+                <select value={source} onChange={(event) => setSource(event.target.value as QuizSource)} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                   {(Object.keys(SOURCE_LABELS) as QuizSource[]).map((value) => (
-                    <option key={value} value={value}>{SOURCE_LABELS[value]}{availableBySource[value] !== null ? ` (${availableBySource[value]})` : ''}</option>
+                    <option key={value} value={value}>{t(SOURCE_LABELS[value], sourceLabels[value])}{availableBySource[value] !== null ? ` (${availableBySource[value]})` : ''}</option>
                   ))}
                 </select>
               </label>
-              <label className="space-y-1 text-xs font-semibold text-slate-600">
-                Number of questions
-                <select value={count} onChange={(event) => setCount(Number(event.target.value))} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
-                  {!(COUNT_OPTIONS as readonly number[]).includes(count) && <option value={count}>{count} questions</option>}
+              <label className="min-w-0 space-y-1 text-xs font-semibold text-slate-600">
+                {t('Number of questions','Số câu hỏi')}
+                <select value={count} onChange={(event) => setCount(Number(event.target.value))} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
+                  {!(COUNT_OPTIONS as readonly number[]).includes(count) && <option value={count}>{count} {t('questions','câu')}</option>}
                   {COUNT_OPTIONS.map((value) => (
-                    <option key={value} value={value}>{value === 0 ? 'All matching words' : `${value} questions`}</option>
+                    <option key={value} value={value}>{value === 0 ? t('All matching words','Tất cả từ phù hợp') : `${value} ${t('questions','câu')}`}</option>
                   ))}
                 </select>
               </label>
-              <label className="space-y-1 text-xs font-semibold text-slate-600 sm:col-span-2">
-                Question format
-                <select value={format} onChange={(event) => setFormat(event.target.value as QuizFormat)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
+              <label className="min-w-0 space-y-1 text-xs font-semibold text-slate-600 sm:col-span-2">
+                {t('Question format','Dạng câu hỏi')}
+                <select value={format} onChange={(event) => setFormat(event.target.value as QuizFormat)} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                   {(Object.keys(FORMAT_LABELS) as QuizFormat[]).map((value) => {
                     const unavailable = !speechAvailable && needsSpeech(value);
                     return (
-                      <option key={value} value={value} disabled={unavailable}>{FORMAT_LABELS[value]}{unavailable ? ' — no voice on this device' : ''}</option>
+                      <option key={value} value={value} disabled={unavailable}>{t(FORMAT_LABELS[value], formatLabels[value])}{unavailable ? t(' — no voice on this device',' — thiết bị không có giọng đọc') : ''}</option>
                     );
                   })}
                 </select>
@@ -302,7 +316,7 @@ export function QuizConfig({
                 </p>
                 <FolderPicker folders={folders} selectedIds={selectedFolderIds} onToggle={toggleFolder} countFor={countFor} />
                 {selectedFolderIds.length > 0 && (
-                  <button type="button" onClick={() => setSelectedFolderIds([])} className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-800">Clear selection</button>
+                  <button type="button" onClick={() => setSelectedFolderIds([])} className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-800">{t('Clear selection','Bỏ chọn')}</button>
                 )}
               </div>
             )}
@@ -333,7 +347,7 @@ export function QuizConfig({
               ))}
             </details>
           )}
-          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500"><History className="h-3.5 w-3.5" /> Recent results</p>
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500"><History className="h-3.5 w-3.5" /> {t('Recent results','Kết quả gần đây')}</p>
           <ul className="space-y-1.5">
             {recent.map((result) => (
               <li key={result.id} className="flex items-center gap-3 text-xs text-slate-600">

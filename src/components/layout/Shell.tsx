@@ -1,5 +1,6 @@
 'use client';
 
+import { useText } from "@/components/Appearance";
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
@@ -32,7 +33,7 @@ const DATA_ERROR = 'Some of your study data could not be loaded. Check your conn
 function MobileMenu({ today, onClose }: { today: TodaySummary | null; onClose: () => void }) {
   const panelRef = useModalBehavior<HTMLDivElement>(onClose);
   return (
-    <div className="fixed inset-0 z-50 md:hidden">
+    <div className="fixed inset-0 z-50 lg:hidden">
       <button type="button" aria-label="Close menu" onClick={onClose} className="absolute inset-0 bg-slate-900/50" />
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1} className="absolute left-0 top-0 h-full overflow-y-auto outline-none">
         <Sidebar today={today} onNavigate={onClose} />
@@ -53,6 +54,7 @@ function todaySummary(activity: { reviewsToday: number } | null, dueNow: number 
 }
 
 export function Shell({ children, requireAuth = true, hideMobileNav = false }: ShellProps) {
+  const t = useText();
   const router = useRouter();
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -156,7 +158,7 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
   if (!authReady || (requireAuth && !userEmail)) {
     return (
       <div className="flex min-h-screen bg-slate-50 font-sans text-slate-900 antialiased" aria-busy="true">
-        <div className="hidden min-h-screen w-64 bg-white text-slate-100 md:block" />
+        <div className="hidden min-h-screen w-64 bg-white text-slate-100 lg:block" />
         <div className="flex-1 flex flex-col min-w-0">
           <header className="h-16 bg-white border-b border-slate-200" />
           <main className="flex-1 p-6 md:p-8 max-w-[1600px] w-full mx-auto" />
@@ -169,15 +171,16 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
 
   return (
     <div className="flex min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
-      <div className="hidden shrink-0 md:block sticky top-0 h-screen self-start">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3">{t("Skip to content", "Đến nội dung chính")}</a>
+      <div className="hidden shrink-0 lg:block sticky top-0 h-screen self-start">
         <Sidebar today={today} />
       </div>
       {menuOpen && <MobileMenu today={today} onClose={() => setMenuOpen(false)} />}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className={hideMobileNav ? 'hidden md:contents' : 'contents'}>
+        <div className={hideMobileNav ? 'hidden lg:contents' : 'contents'}>
           <Header stats={stats} userEmail={userEmail} profile={profile} onSignOut={handleSignOut} onMenuClick={() => setMenuOpen(true)} />
         </div>
-        <main className="flex-1 p-4 pb-24 md:p-8 md:pb-8 max-w-[1600px] w-full mx-auto">
+        <main id="main-content" tabIndex={-1} className="outline-none flex-1 p-4 md:p-6 lg:p-8 max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))] max-w-[1440px] w-full mx-auto">
           {banner && (
             <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
               <span className="flex-1">{banner}</span>

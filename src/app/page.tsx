@@ -193,11 +193,11 @@ export default function DashboardPage() {
   );
 
   const intro = (
-    <header className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
-      <div className="w-full text-sm font-medium text-blue-700">{new Date().toLocaleDateString(t('en-GB','vi-VN'), { weekday:'long', month:'long', day:'numeric' })} · {stats.currentStreak} {t('day streak','ngày liên tiếp')}</div>
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{translate("Today’s study plan")}</h1>
+    <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="w-full text-sm font-medium text-blue-700">{new Date().toLocaleDateString(t('en-GB','vi-VN'), { weekday:'long', month:'long', day:'numeric' })}</div>
+      <h1 className="text-xl font-bold tracking-tight min-[370px]:text-2xl sm:text-3xl">{translate("Today’s study plan")}</h1>
       <Link
-        className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 hover:underline"
+        className="inline-flex min-h-11 items-center text-xs sm:text-sm font-semibold text-blue-700 hover:underline"
         href="/settings#daily-plan"
       >
         {translate("Edit daily goals")}
@@ -265,7 +265,7 @@ export default function DashboardPage() {
         {!grammarOnly && (
           <>
             <details className="group">
-              <summary className="mb-4 cursor-pointer py-2 text-lg font-bold text-slate-800">
+              <summary className="cursor-pointer py-3 group-open:mb-4 text-base sm:text-lg font-bold text-slate-800">
                 {translate("Vocabulary progress and forecast")}
               </summary>
               <div className="mb-5">{dailySummary}</div>
@@ -315,8 +315,8 @@ export default function DashboardPage() {
             </details>
 
             {/* Bottom Grid: Word of the Day & Mastery by topic */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2">
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+              <div className="xl:col-span-2">
                 <WordOfTheDay vocabularies={vocabularies} />
               </div>
               <TopicMastery topics={topics} />

@@ -57,3 +57,15 @@ it('lets the learner start a quick check without altering review dates', () => {
   fireEvent.click(screen.getByRole('button', { name: /Start quick check/ }));
   expect(onStartQuiz).toHaveBeenCalledWith(expect.objectContaining({ applyToSchedule: false }));
 });
+
+it('shows only actionable counts and carries the selected duration into study', () => {
+  const fresh = nextStep({
+    prefs: DEFAULT_DAILY_PREFS, activity: { reviewsToday: 0, newToday: 0 }, dueNow: 0, newWords: 50,
+  });
+  render(h(NextStepCard, { ...props, reviewsToday: 0, step: fresh }));
+  expect(screen.getByRole('heading').textContent).toBe('10 new words');
+  fireEvent.click(screen.getByRole('button', { name: '3 min' }));
+  expect(screen.getByRole('heading').textContent).toBe('4 new words');
+  expect(screen.getByRole('link', { name: /Start/ }).getAttribute('href')).toBe('/study?start=1&minutes=3');
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuemax')).toBe('20');
+});

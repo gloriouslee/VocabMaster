@@ -66,6 +66,17 @@ export function useLabel() {
   return useContext(Display).language === 'vi' ? vietnameseLabel : unchanged;
 }
 
+export function LanguageSwitch() {
+  const { language, change } = useContext(Display);
+  const next = language === 'vi' ? 'en' : 'vi';
+  return (
+    <button type="button" lang={next} onClick={() => change({ language: next })}
+      className="min-h-11 rounded-lg px-2 text-sm font-semibold text-blue-800 hover:underline">
+      {next === 'vi' ? 'Tiếng Việt' : 'English'}
+    </button>
+  );
+}
+
 export function AppearanceSettings() {
   const { theme, language, motion, change } = useContext(Display);
   const t = useText();

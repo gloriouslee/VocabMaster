@@ -170,7 +170,7 @@ export function FolderTree({
                     <Users className={`h-3 w-3 ${isSelected ? 'text-white/80' : 'text-emerald-600'}`} aria-label="Subscribed" />
                   </span>
                 )}
-                <span className={`ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                <span className={`ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold ${isSelected ? 'bg-black/15 text-white' : 'bg-slate-100 text-slate-500'}`}>
                   {wordCounts.get(folder.id) || 0}
                 </span>
               </button>
@@ -323,7 +323,7 @@ export function FolderTree({
       >
         <BookOpen className="w-4 h-4" />
         <span className="flex-1">All words</span>
-        <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${selectedFolderId === null ? 'bg-white/20' : 'bg-slate-100 text-slate-500'}`}>{totalWords}</span>
+        <span className={`rounded-md px-1.5 py-0.5 text-xs ${selectedFolderId === null ? 'bg-black/15' : 'bg-slate-100 text-slate-500'}`}>{totalWords}</span>
         </button>
       </div>
 

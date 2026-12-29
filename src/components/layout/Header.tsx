@@ -1,6 +1,6 @@
 'use client';
 
-import { useLabel } from '@/components/Appearance';
+import { useLabel, useText } from '@/components/Appearance';
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -20,20 +20,21 @@ interface HeaderProps {
 
 export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: HeaderProps) {
   const translate = useLabel();
+  const t = useText();
   const streakDays = stats?.currentStreak || 0;
 
   return (
     <header className="min-h-16 pt-[env(safe-area-inset-top)] bg-white border-b border-slate-200 px-3 md:px-6 gap-3 flex items-center justify-between sticky top-0 z-30">
       {/* Menu (small screens) and search */}
-      <div className="flex w-full max-w-md items-center gap-2">
+      <div className="flex min-w-0 w-full max-w-md items-center gap-2">
         {onMenuClick && (
           <button
             type="button"
             onClick={onMenuClick}
             aria-label={translate("Open menu")}
-            className="tap-target inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 md:hidden"
+            className="tap-target inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
           >
-            <Image src="/mark.svg" alt="" width={28} height={28} unoptimized />
+            <Image src="/mark.svg" alt="" className="dark:brightness-200" width={28} height={28} unoptimized />
           </button>
         )}
         <GlobalSearch />
@@ -46,7 +47,7 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
           <Flame className="w-4 h-4 text-amber-500 fill-amber-500 " />
           <span>
             {streakDays}
-            <span className="hidden sm:inline"> Day Streak</span>
+            <span className="max-sm:sr-only"> {t("Day Streak","ngày liên tiếp")}</span>
           </span>
         </div>
 
@@ -54,8 +55,8 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
         {userEmail ? (
           <div className="flex items-center rounded-xl pl-1 pr-0.5">
             <Link
-              href="/settings"
-              title={`${profile?.name || userEmail}\n${userEmail}\nEdit profile`}
+              aria-label={translate("Settings")} href="/settings"
+              title={`${profile?.name || userEmail}\n${userEmail}\n${t("Edit profile","Sửa hồ sơ")}`}
               className="tap-target flex items-center gap-2 rounded-lg px-1 hover:bg-slate-100"
             >
               <Avatar profile={profile || { name: userEmail, avatarUrl: null }} size={28} />
@@ -68,7 +69,7 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
               onClick={onSignOut}
               aria-label={translate("Sign out")}
               className="tap-target inline-flex items-center justify-center hover:bg-slate-200 rounded-lg text-slate-500 transition-colors"
-              title="Sign Out"
+              title={translate("Sign out")}
             >
               <LogOut className="w-4 h-4" />
             </button>
