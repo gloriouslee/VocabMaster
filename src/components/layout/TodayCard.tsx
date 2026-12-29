@@ -1,3 +1,4 @@
+import { useLabel } from '@/components/Appearance';
 import React from 'react';
 import Link from 'next/link';
 import { grammarEnabled } from '@/lib/grammar/api';
@@ -23,6 +24,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /** Sidebar card: today's progress at a glance, one tap to keep studying, and the exam countdown. */
 export function TodayCard({ today, onNavigate }: TodayCardProps) {
+  const translate = useLabel();
   if (!today) {
     return (
       <div className="m-3 h-32 animate-pulse rounded-xl border border-slate-200 bg-slate-50" aria-hidden="true" />
@@ -36,7 +38,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
   const phase = examPhaseForDays(exam);
 
   return (
-    <section aria-label="Today" className="m-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+    <section aria-label={translate("Today")} className="m-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex items-center gap-3">
         <div className="relative h-12 w-12 shrink-0">
           <svg
@@ -63,7 +65,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
           </span>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">Vocabulary today</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">{translate('Vocabulary today')}</p>
           <p className="text-sm font-bold text-slate-900">
             {today.reviewsToday} / {today.dailyGoal} cards
           </p>
@@ -77,7 +79,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
         className="flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-500"
       >
         <Play className="h-3.5 w-3.5 fill-white" />
-        {showOptions ? 'Study options' : today.reviewsToday > 0 ? 'Continue learning' : 'Learn & Practice'}
+        {showOptions ? 'Study options' : today.reviewsToday > 0 ? 'Continue learning' : translate("Learn & Practice")}
       </Link>
 
       {grammarEnabled && (
@@ -87,7 +89,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
           className="flex min-h-10 items-center justify-center gap-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-blue-800"
         >
           <BookOpen size={15} />
-          Grammar practice
+          {translate('Grammar practice')}
         </Link>
       )}
       <Link
@@ -97,7 +99,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
       >
         <CalendarCheck className="h-4 w-4 shrink-0 text-slate-500" />
         {exam === null ? (
-          <span>Set your exam date</span>
+          <span>{translate('Set your exam date')}</span>
         ) : exam < 0 ? (
           <span>Exam date passed. Set a new one</span>
         ) : exam === 0 ? (

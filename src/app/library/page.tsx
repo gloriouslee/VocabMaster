@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -31,6 +32,7 @@ function SearchParamBridge({ onChange, onFolder }: { onChange: (query: string) =
 }
 
 export default function LibraryPage() {
+  const translate = useLabel();
   const [mounted, setMounted] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
@@ -264,12 +266,12 @@ export default function LibraryPage() {
             <button type="button" onClick={() => { setMounted(false); void loadLibrary(); }} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Try again</button>
           </p>
         )}
-        <PageHeader title="Vocabulary library" icon={BookOpen} illustrated description="Organize your words by topic and choose what to review.">
+        <PageHeader title={translate("Vocabulary library")} icon={BookOpen} illustrated description={translate("Organize your words by topic and choose what to review.")}>
           <button type="button" onClick={() => { setEditingVocab(null); setIsModalOpen(true); }} className="study-primary">
-            <Plus size={17} /> Add word
+            <Plus size={17} /> {translate("Add word")}
           </button>
-          <Link href="/import" className="study-secondary"><Upload size={16} /> Import</Link>
-          <Link href={selectedFolderId ? '/study?folder=' + encodeURIComponent(selectedFolderId) : '/study'} className="study-secondary"><Clock3 size={16} /> {selectedFolderId ? 'Learn this topic' : 'Learn & Practice'}</Link>
+          <Link href="/import" className="study-secondary"><Upload size={16} /> {translate("Import")}</Link>
+          <Link href={selectedFolderId ? '/study?start=1&folder=' + encodeURIComponent(selectedFolderId) : '/study'} className="study-secondary"><Clock3 size={16} /> {selectedFolderId ? translate("Learn this topic") : translate("Learn & Practice")}</Link>
         </PageHeader>
 
         {!loadError && vocabularies.length > 0 && (
@@ -284,10 +286,10 @@ export default function LibraryPage() {
                 <dt className="text-[11px] font-medium text-slate-600 sm:text-sm">
                   {label === 'Due' && dueCount > 0 ? (
                     <>
-                      <Link href="/study" aria-label={`Review ${dueCount} due`} className="font-semibold text-blue-700 underline underline-offset-2 after:absolute after:inset-0 sm:hidden">Review</Link>
-                      <span className="hidden sm:inline">Due</span>
+                      <Link href="/study" aria-label={`Review ${dueCount} due`} className="font-semibold text-blue-700 underline underline-offset-2 after:absolute after:inset-0 sm:hidden">{translate("Review")}</Link>
+                      <span className="hidden sm:inline">{translate("Due")}</span>
                     </>
-                  ) : label}
+                  ) : translate(String(label))}
                 </dt>
                 <dd className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value}</dd>
               </div>
@@ -300,7 +302,7 @@ export default function LibraryPage() {
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
           <details className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm xl:hidden">
             <summary className="cursor-pointer text-sm font-semibold text-slate-800">
-              Topics <span className="ml-1 font-normal text-slate-500">({folders.length}) · {selectedFolderId ? folders.find((folder) => folder.id === selectedFolderId)?.name || 'All topics' : 'All topics'}</span>
+              {translate("Topics")} <span className="ml-1 font-normal text-slate-500">({folders.length}) · {selectedFolderId ? folders.find((folder) => folder.id === selectedFolderId)?.name || 'All topics' : translate("All topics")}</span>
             </summary>
             <div className="pt-3">
               <FolderTree
@@ -339,6 +341,7 @@ export default function LibraryPage() {
 
           <div className="min-w-0">
             <VocabTable
+              onMoved={(ids, folderId) => setVocabularies(words => words.map(w => ids.includes(w.id) ? { ...w, folderId } : w))}
               vocabularies={vocabularies}
               folders={folders}
               selectedFolderId={selectedFolderId}

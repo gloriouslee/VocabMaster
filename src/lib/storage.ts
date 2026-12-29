@@ -365,6 +365,17 @@ function mapVocabularyInput(vocab: VocabularyInput, userId: string): TablesInser
 
 export const StorageService = {
   currentUserId,
+  async moveWords(ids: string[], folderId: string) {
+    const owner = await currentUserId();
+    if (!ids.length || ids.length > 40) throw Error('Select 1–40 words.');
+    const folder = await client().from('folders').select('id').eq('id', folderId).eq('user_id', owner).single();
+    if (folder.error) throw folder.error;
+    const { data, error } = await client().from('vocabularies').update({ folder_id: folderId })
+      .eq('user_id', owner).in('id', ids).select('id');
+    if (error) throw error;
+    return data.map(item => item.id);
+  },
+
   async getFolders(): Promise<Folder[]> {
     const userId = await currentUserId();
     const { data, error } = await client().from('folders').select('*').eq('user_id', userId).order('name');

@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { Brand } from './Brand';
 import Link from 'next/link';
@@ -18,15 +19,15 @@ import {
 } from 'lucide-react';
 
 export function Sidebar({ onNavigate, today = null }: { onNavigate?: () => void; today?: TodaySummary | null }) {
+  const translate = useLabel();
   const pathname = usePathname();
 
   const navItems = [
     { label: 'Home', href: '/', icon: LayoutDashboard },
     { label: 'Vocabulary', href: '/library', icon: FolderTree },
-    ...(grammarEnabled
-      ? [{ label: 'Grammar', href: '/grammar', icon: BookOpen }]
-      : [{ label: 'Learn & Practice', href: '/study', icon: Layers }]),
-    { label: grammarEnabled ? 'Practice' : 'Test yourself', href: grammarEnabled ? '/study' : '/quiz', icon: ListChecks },
+    { label: 'Learn & Practice', href: '/study', icon: Layers },
+    grammarEnabled ? { label: 'Grammar', href: '/grammar', icon: BookOpen }
+      : { label: 'Test yourself', href: '/quiz', icon: ListChecks },
     { label: grammarEnabled ? 'Mistakes' : 'Weak words', href: '/weak-words', icon: AlertCircle },
     { label: 'Import', href: '/import', icon: FileSpreadsheet },
     { label: 'Explore', href: '/explore', icon: Compass },
@@ -63,7 +64,7 @@ export function Sidebar({ onNavigate, today = null }: { onNavigate?: () => void;
                   }`}
                 >
                   <Icon className={`h-[19px] w-[19px] ${item.active ? 'text-blue-700' : 'text-slate-500'}`} />
-                  <span>{item.label}</span>
+                  <span>{translate(item.label)}</span>
                 </Link>
               );
             })}

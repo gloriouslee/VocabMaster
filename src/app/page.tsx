@@ -1,8 +1,10 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { GrammarToday, useHome } from '@/components/grammar/Plan';
 import Link from 'next/link';
+import { useText } from '@/components/Appearance';
 import React, { useState, useEffect } from 'react';
 import { BookOpen, Sparkles, Clock, CheckCircle, Eye } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
@@ -13,6 +15,7 @@ import { StreakBadge } from '@/components/dashboard/StreakBadge';
 import { DueForecast } from '@/components/dashboard/DueForecast';
 import { OnboardingCard } from '@/components/dashboard/OnboardingCard';
 import { ExamBanner } from '@/components/dashboard/ExamBanner';
+import { WeeklyFocus } from '@/components/dashboard/WeeklyFocus';
 import { NextStepCard } from '@/components/dashboard/NextStepCard';
 import { TopicMastery } from '@/components/dashboard/TopicMastery';
 import { ExamGoal, examPhase, loadExamGoal, planForExam } from '@/lib/examGoal';
@@ -34,6 +37,7 @@ import { masteryCounts, topicProgress } from '@/lib/progress';
 import { SETTINGS_UPDATED_EVENT } from '@/lib/settings';
 
 export default function DashboardPage() {
+  const translate = useLabel();
   const { home } = useHome();
   const grammarOnly = home?.plan.subject === 'grammar';
   const [quizProgress, setQuizProgress] = useState('');
@@ -47,6 +51,7 @@ export default function DashboardPage() {
       .catch(() => undefined);
   }, []);
   const [mounted, setMounted] = useState(false);
+  const t = useText();
   const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -188,13 +193,14 @@ export default function DashboardPage() {
   );
 
   const intro = (
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Today’s study plan</h1>
+    <header className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
+      <div className="w-full text-sm font-medium text-blue-700">{new Date().toLocaleDateString(t('en-GB','vi-VN'), { weekday:'long', month:'long', day:'numeric' })} · {stats.currentStreak} {t('day streak','ngày liên tiếp')}</div>
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{translate("Today’s study plan")}</h1>
       <Link
         className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 hover:underline"
         href="/settings#daily-plan"
       >
-        Edit daily goals
+        {translate("Edit daily goals")}
       </Link>
     </header>
   );
@@ -218,11 +224,11 @@ export default function DashboardPage() {
         {intro}
         {quizProgress && (
           <Link className="study-secondary" href="/quiz">
-            Resume vocabulary quiz · {quizProgress}
+            {translate("Resume vocabulary quiz ·")} {quizProgress}
           </Link>
         )}
         <div className={grammarOnly || !grammarEnabled ? '' : 'grid gap-4 xl:grid-cols-[1.15fr_1fr]'}>
-          {home?.hasSession && <GrammarToday home={home} />}
+          {home?.hasSession && !resume && <GrammarToday home={home} />}
           {!grammarOnly && (
             <NextStepCard
               resume={resume}
@@ -232,13 +238,13 @@ export default function DashboardPage() {
               examPhase={phase}
             />
           )}
-          {!home?.hasSession && <GrammarToday home={home} />}
+          {(!home?.hasSession || resume) && <GrammarToday home={home} />}
         </div>
         {grammarOnly && (
           <>
             <StreakBadge stats={stats} />
             <Link href="/study?start=1" className="study-secondary">
-              Learn &amp; Practice
+              {translate("Learn & Practice")}
             </Link>
           </>
         )}
@@ -253,15 +259,16 @@ export default function DashboardPage() {
           />
         )}
 
-        {!grammarOnly && dailySummary}
+        {!grammarOnly && <WeeklyFocus words={vocabularies} />}
         <LearningRewards expanded />
 
         {!grammarOnly && (
           <>
             <details className="group">
               <summary className="mb-4 cursor-pointer py-2 text-lg font-bold text-slate-800">
-                Vocabulary progress and forecast
+                {translate("Vocabulary progress and forecast")}
               </summary>
+              <div className="mb-5">{dailySummary}</div>
               {/* Overview stats; "due now" lives in the next-step card and daily progress instead of a card of its own.
             "Mastered" is split in two: recognising a word on sight and being able to produce it. */}
               <div className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:first-child]:col-span-2 xl:[&>*:first-child]:col-span-1">
@@ -280,7 +287,7 @@ export default function DashboardPage() {
                   color="amber"
                 />
                 <StatCard
-                  title="Learning"
+                  title={translate("Learning")}
                   value={learningWords}
                   subtitle="In your review queue"
                   icon={Clock}

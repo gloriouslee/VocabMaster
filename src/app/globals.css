@@ -33,6 +33,33 @@
   }
 }
 
+html.dark { color-scheme: dark; accent-color: #5fd6b5; }
+html.dark body, html.dark .bg-slate-50 { background: #0b1917; color: #e8f3ef; }
+.dark :is(.bg-white, .study-secondary, [class~="bg-white/95"]) { background-color: #132724; }
+.dark :is(.bg-slate-100, .bg-slate-200, [class~="bg-slate-100/70"], [class~="bg-emerald-50/60"]) { background-color: #203b36; }
+.dark :is(.text-slate-900,.text-slate-950,.text-slate-800) { color: #f0faf6; }
+.dark :is(.text-slate-700,.text-slate-600,.text-slate-500,.text-slate-400,.study-secondary) { color: #b7cdc5; }
+.dark :is(.border-slate-100,.border-slate-200,.border-slate-300,.study-secondary,.divide-slate-100 > * + *) { border-color: #36514b; }
+.dark :is(input:not([type=checkbox],[type=radio]),textarea,select,option) { background-color:#132724; color:#e8f3ef; }
+.dark :is(input,textarea)::placeholder { color:#9cb4ae; }
+.dark :is([class*="hover:bg-slate-50"],[class*="hover:bg-blue-50"],.study-secondary):hover { background-color:#274740; color:white; }
+.dark :focus-visible { outline-color:#7ed0b0; }
+.dark .study-primary { background-color:#107460; }
+.dark .study-primary:hover { background-color:#106451; }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+
+@media (max-width: 639px) {
+  .dark input[role=combobox]:not(:focus)::placeholder { color:transparent; }
+  .search-open { position: fixed; inset: 0; padding: max(12px,env(safe-area-inset-top)) 12px; height: 100dvh; z-index: 50; }
+  .search-open > svg { display:none; }
+  .search-open input { padding-left: 12px; padding-right: 52px; }
+  .search-open #global-search-results { position:static; max-height:calc(100dvh - 95px); margin-top:12px; box-shadow:none; }
+  body:has(.search-open) { overflow:hidden; }
+  body:has(.search-open) nav[aria-label="Primary"] { display:none; }
+  input:not([type=checkbox],[type=radio]), textarea, select { font-size:16px !important; }
+  .answer-action { position:sticky; bottom:0; padding:8px 0 max(8px,env(safe-area-inset-bottom)); z-index:2; }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

@@ -1,4 +1,5 @@
 'use client';
+import { useLabel } from '@/components/Appearance';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
@@ -11,6 +12,7 @@ const Errors = dynamic(() => import('./Errors'));
 const paths = { quiz: '/quiz', import: '/import', 'weak-words': '/weak-words' };
 type Area = keyof typeof paths;
 export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'grammar' }) {
+  const translate = useLabel();
   const path = paths[area];
   const tabs = [
     ['vocabulary', area === 'weak-words' ? 'Weak words' : 'Vocabulary', area === 'quiz' ? '/study' : path],
@@ -35,7 +37,7 @@ export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'gra
             (key === active ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-slate-50')
           }
         >
-          {label}
+          {translate(label)}
         </Link>
       ))}
     </nav>

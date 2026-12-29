@@ -33,6 +33,7 @@ async function test() {
       await query('insert into public.vocabularies(user_id,word,meaning,example,word_type) values ($1,$2,$3,$4,$5)', [id,w.word,w.meaning,w.example,w.wordType]);
     }
     rows = await query('select * from public.vocabularies');
+    const [topic] = await query("insert into public.folders(user_id,name) values ($1,'Environment') returning *", [id]);
     await ctx.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url());
       if (url.origin === origin) return route.continue();
@@ -44,6 +45,14 @@ async function test() {
         if (action === 'user') return send(user);
         if (action === 'quiz_results') return send((await query('select * from public.quiz_results order by created_at desc')).map(r => ({...r,quiz_result_folders:[]})));
         if (action === 'study_sessions') return send(legacy ? [legacy] : []);
+        if (action === 'folders') return send(url.searchParams.has('id') ? topic : [topic]);
+        if (action === 'vocabularies' && req.method() === 'PATCH') {
+          assert.deepEqual(data,{folder_id:topic.id});
+          assert.equal(url.searchParams.get('user_id'),'eq.' + id);
+          const ids = url.searchParams.get('id').slice(4,-1).split(',');
+          assert.deepEqual(ids.sort(),rows.slice(0,2).map(w=>w.id).sort());
+          return send(await query('update public.vocabularies set folder_id=$1 where id=any($2::uuid[]) returning id',[topic.id,ids]));
+        }
         if (action === 'vocabularies') return send(rows);
         if (action === 'activity_summary_v2') return send({ answers_today: 0, reviews_today: 0, new_today: 0, due_now: 0, current_streak: 0 });
         if (action === 'learning_rewards_v2') return send((await query("select * from public.learning_rewards_v2('UTC',5)"))[0]);
@@ -64,6 +73,53 @@ async function test() {
         return route.fulfill({status:400,json:{message:e.message}});
       }
     });
+    await page.goto(origin+'/settings');
+    await page.getByLabel('Theme').selectOption('dark');
+    await page.getByLabel('Interface language').selectOption('vi');
+    await page.goto(origin+'/study');
+    await btn('Bắt đầu học').waitFor();
+    assert(await page.locator('html.dark[lang=vi]').count());
+    await page.screenshot({path:'build/phase3-dark.png',fullPage:true});
+    await width();
+    await page.goto(origin+'/settings');
+    await page.locator('#appearance select').nth(1).selectOption('en');
+    await page.locator('#appearance select').first().selectOption('light');
+    await page.goto(origin+'/');
+    await btn('3 min').click();
+    assert((await page.locator('a[href*="minutes=3"]').count()) > 0);
+    await page.screenshot({path:'build/phase3-home.png'});
+    await page.getByRole('combobox').first().fill(rows[0].word);
+    await page.locator('#global-search-results [role=option]').first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.goto(origin+'/library');
+    await btn('Favorite '+rows[0].word).filter({visible:true}).click();
+    await page.reload();
+    await page.getByLabel('Filter by status').selectOption('favorite');
+    await page.getByText(rows[0].word,{exact:true}).filter({visible:true}).first().waitFor();
+    await page.getByLabel('Select '+rows[0].word,{exact:true}).filter({visible:true}).check();
+    await width();
+    await page.screenshot({path:'build/phase3-library.png',fullPage:true});
+    await page.getByRole('link',{name:'Practice',exact:true}).filter({visible:true}).first().click();
+    await btn('Got it').waitFor();
+    const chosen = await draft();
+    assert(chosen.practice);
+    assert.deepEqual(chosen.words.map(w=>w.id),[rows[0].id]);
+    await btn('End early').click();
+    await btn('End session').click();
+    await page.getByText(/Practice only. Your XP/).waitFor();
+    assert.equal(attempts.length,0);
+    await page.goto(origin+'/library');
+    for (const row of rows.slice(0,2)) await page.getByLabel('Select '+row.word,{exact:true}).filter({visible:true}).check();
+    await page.getByLabel('Move to topic',{exact:true}).selectOption(topic.id);
+    await btn('Move').click();
+    await page.getByText(/Words moved · 2\/2/).waitFor();
+    const moved = await query('select * from public.vocabularies');
+    for (const [index, original] of rows.entries()) {
+      const after = moved.find(w=>w.id===original.id);
+      assert.deepEqual(after,{...original,folder_id:index < 2 ? topic.id : null,updated_at:after.updated_at});
+    }
+    rows = rows.map(row=>moved.find(w=>w.id===row.id));
+    console.log('Appearance, quick duration, search, favorites, selected practice and move isolation passed.');
     await page.goto(origin+'/study');
     await btn('Start learning').waitFor();
     await width();
@@ -96,6 +152,7 @@ async function test() {
     await btn('Continue').waitFor();
     assert((await draft()).feedback.skip);
     await page.setViewportSize({width:320,height:650});
+    let keyboardChecked = false;
     const types = new Set();
     for (let n=0; n<60; n++) {
       const s = await draft();
@@ -110,10 +167,22 @@ async function test() {
         else {
           if (q.mask) await page.screenshot({path:'build/learn-letters.png'});
           await page.getByRole('textbox').fill(q.missing || q.correctAnswer);
+          if (!keyboardChecked) {
+            await page.setViewportSize({width:320,height:330});
+            await page.waitForFunction(() => {
+              const input = document.querySelector('form input');
+              const check = document.querySelector('form button');
+              return input && check && input.getBoundingClientRect().top >= 0 && check.getBoundingClientRect().bottom <= innerHeight + 1;
+            });
+            await page.screenshot({path:'build/phase3-keyboard.png'});
+            keyboardChecked = true;
+            await page.setViewportSize({width:320,height:650});
+          }
           await btn('Check').click();
         }
       }
     }
+    assert(keyboardChecked);
     await btn('Retry save').waitFor();
     await btn('Retry save').click();
     await page.getByText(/Saved 4 words/).waitFor();

@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Award, Check, LockKeyhole, Trophy } from 'lucide-react';
@@ -8,6 +9,7 @@ import { StorageService } from '@/lib/storage';
 
 /** Mount on the dashboard or after a confirmed save, never during a pending write. */
 export function LearningRewards({ expanded = false }: { expanded?: boolean }) {
+  const translate = useLabel();
   const [credits, setCredits] = useState<Credits | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -31,7 +33,7 @@ export function LearningRewards({ expanded = false }: { expanded?: boolean }) {
   const complete = challenge === target;
   const unlocked = achievements.filter(item => item.unlocked).length;
   return (
-    <section aria-label="Learning rewards" className={expanded
+    <section aria-label={translate("Learning rewards")} className={expanded
       ? 'rounded-2xl border border-slate-200 bg-white px-5 pt-5 text-left shadow-sm sm:px-6'
       : 'rounded-xl bg-blue-50 p-4 text-left'}>
       <div className={expanded && target ? 'grid items-center gap-5 lg:grid-cols-2 lg:gap-12' : 'space-y-3'}>
@@ -53,7 +55,7 @@ export function LearningRewards({ expanded = false }: { expanded?: boolean }) {
         </div>
         {target > 0 && <div>
           <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm font-semibold text-slate-800">
-            <span>{complete ? 'Daily challenge complete' : 'Daily challenge'}</span>
+            <span>{complete ? 'Daily challenge complete' : translate("Daily challenge")}</span>
             <span className="inline-flex items-center gap-1 text-emerald-800">
               {complete && <Check aria-hidden="true" size={16} />}{challenge}/{target} {target === 1 ? 'word' : 'words'}
             </span>

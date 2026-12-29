@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel, useText } from '@/components/Appearance';
 import { isNextDayCheck } from '@/lib/adaptive';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmptyLibrary } from '@/components/common/EmptyLibrary';
@@ -75,6 +76,8 @@ export function ScopeSelector({
   initialPracticeAhead = false,
   onStartStudy,
 }: ScopeSelectorProps) {
+  const translate = useLabel();
+  const t = useText();
   const [audio, setAudio] = useState(false);
   const [path, setPath] = useState<StudyOptions['path']>('learn');
   const [showOptions, setShowOptions] = useState(initialPracticeAhead);
@@ -157,23 +160,24 @@ export function ScopeSelector({
   if (!isLoading && !message && !vocabularies.length) {
     return (
       <div className="mx-auto max-w-3xl space-y-5">
-        <PageHeader title="Learn & Practice" icon={Layers} illustrated description="Use your own vocabulary to practise recall." />
+        <PageHeader title={translate("Learn & Practice")} icon={Layers} illustrated description="Use your own vocabulary to practise recall." />
         <EmptyLibrary />
       </div>
     );
   }
 
+  const estimate = manual ? estimateMinutes(availableCount) : budget.minutes;
   const cardsLabel = `${availableCount} ${availableCount === 1 ? 'word' : 'words'}`;
-  const startLabel = isLoading ? 'Loading library…' : ahead ? 'Start practice' : quick ? 'Start quick review' : manual ? 'Start flashcards' : 'Start learning';
+  const startLabel = isLoading ? translate("Loading library…") : ahead ? translate("Start practice") : quick ? translate("Start quick review") : manual ? translate("Start flashcards") : translate("Start learning");
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <PageHeader title="Learn & Practice" icon={Layers} illustrated
-        description={manual ? 'Flip cards and rate your own recall.' : quick ? 'Type up to 10 due words from memory. No new words.' :
-          nextDay ? 'Start with due words from yesterday, then practise your weaker skills.' :
-          'Exercises adapt to your mistakes. Finish with up to five words without hints.'}>
+      <PageHeader title={translate("Learn & Practice")} icon={Layers} illustrated
+        description={manual ? translate("Flip cards and rate your own recall.") : quick ? translate("Type up to 10 due words from memory. No new words.") :
+          nextDay ? translate("Start with due words from yesterday, then practise your weaker skills.") :
+          translate("Exercises adapt to your mistakes. Finish with up to five words without hints.")}>
         <p className="text-sm font-semibold text-blue-800">
-          {isLoading ? 'Preparing session…' : !availableCount ? 'No cards planned' : `${cardsLabel} planned · About ${manual ? estimateMinutes(availableCount) : budget.minutes} min`}
+          {isLoading ? translate("Preparing session…") : !availableCount ? translate("No cards planned") : t(`${cardsLabel} planned · About ${estimate} min`, `${availableCount} từ · Khoảng ${estimate} phút`)}
         </p>
       </PageHeader>
       <section aria-label="Study plan" className="space-y-3 sm:space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -181,17 +185,17 @@ export function ScopeSelector({
           {([['learn', 'Learn & Practice'], ['quick', 'Quick review']] as const).map(([value, label]) =>
             <button key={value} type="button" aria-pressed={path === value} onClick={() => setPath(value)}
               className={'min-h-11 flex-1 rounded-lg px-2 text-sm font-semibold ' + (path === value ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600')}>
-              {label}
+              {translate(label)}
             </button>)}
-          <Link href="/quiz" className="flex min-h-11 flex-1 items-center justify-center rounded-lg px-2 text-center text-sm font-semibold text-slate-600 hover:bg-white">Test yourself</Link>
+          <Link href="/quiz" className="flex min-h-11 flex-1 items-center justify-center rounded-lg px-2 text-center text-sm font-semibold text-slate-600 hover:bg-white">{translate("Test yourself")}</Link>
         </div>
         {!!activeFolderIds.length && <p className="text-sm font-semibold text-blue-800 [overflow-wrap:anywhere]">
           Topics · {folders.filter(f => activeFolderIds.includes(f.id)).map(f => f.name).join(', ')} and subtopics
         </p>}
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-amber-50 px-1 py-3"><p className="text-2xl font-bold text-amber-900">{dueReviews}</p><p className="text-xs font-semibold text-amber-700">Due</p></div>
-          <div className="rounded-xl bg-blue-50 px-1 py-3"><p className="text-2xl font-bold text-blue-900">{newCount}</p><p className="text-xs font-semibold text-blue-700">New today</p></div>
-          <div className="rounded-xl bg-emerald-50 px-1 py-3"><p className="text-2xl font-bold text-emerald-900">{scoped.filter((word) => word.status === 'mastered').length}</p><p className="text-xs font-semibold text-emerald-700" title="Scheduled 21+ days ahead and produced from memory at least twice">Mastered</p></div>
+          <div className="rounded-xl bg-amber-50 px-1 py-3"><p className="text-2xl font-bold text-amber-900">{dueReviews}</p><p className="text-xs font-semibold text-amber-700">{translate("Due")}</p></div>
+          <div className="rounded-xl bg-blue-50 px-1 py-3"><p className="text-2xl font-bold text-blue-900">{newCount}</p><p className="text-xs font-semibold text-blue-700">{translate("New today")}</p></div>
+          <div className="rounded-xl bg-emerald-50 px-1 py-3"><p className="text-2xl font-bold text-emerald-900">{scoped.filter((word) => word.status === 'mastered').length}</p><p className="text-xs font-semibold text-emerald-700" title="Scheduled 21+ days ahead and produced from memory at least twice">{translate("Mastered")}</p></div>
         </div>
 
         {activity.reviewsToday > 0 && (
@@ -219,12 +223,12 @@ export function ScopeSelector({
 
         {message && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{message}</p>}
 
-        {!quick && <div className="grid grid-cols-4 items-stretch gap-1.5" role="group" aria-label="Session length">
-          <div className="col-span-4 flex flex-wrap items-center justify-between gap-x-2 text-sm font-semibold text-slate-800">
-            <span>Session length</span>
+        {!quick && <div className="grid grid-cols-3 items-stretch sm:grid-cols-6 gap-1.5" role="group" aria-label={translate("Session length")}>
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-x-2 text-sm font-semibold text-slate-800">
+            <span>{translate("Session length")}</span>
             {path === 'learn' && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs">
               <input type="checkbox" className="h-5 w-5 accent-blue-700" checked={audio} onChange={e => setAudio(e.target.checked)} />
-              Listening &amp; dictation
+              {translate("Listening & dictation")}
             </label>}
           </div>
           {([null, ...TIME_BUDGET_OPTIONS] as Array<TimeBudget | null>).map((option) => {
@@ -237,7 +241,7 @@ export function ScopeSelector({
                 onClick={() => setMinutes(option)}
                 className={`min-h-11 rounded-xl border px-1 py-2 text-xs sm:text-sm font-semibold transition-colors ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700'}`}
               >
-                {option === null ? 'Full plan' : `${option} min`}
+                {option === null ? translate("Full plan") : option + t(' min',' phút')}
               </button>
             );
           })}
@@ -258,8 +262,8 @@ export function ScopeSelector({
           <span>{startLabel}</span>
         </button>
         {!manual && <p className="text-center text-xs leading-5 text-slate-600">{ahead
-          ? 'Practice only. This session won’t change XP, mistakes or review dates.'
-          : 'Draft saved on this device. Finish to sync one result per word.'}</p>}
+          ? translate("Practice only. This session won’t change XP, mistakes or review dates.")
+          : translate("Draft saved on this device. Finish to sync one result per word.")}</p>}
 
         {!isLoading && vocabularies.length > 0 && availableCount === 0 && !ahead && (
           <p className="text-center text-sm text-slate-500">{quick ? 'Nothing is due here. Choose Learn & Practice to study new words.' : 'No words planned here. Customize your session to change topics or practice ahead.'}</p>
@@ -272,7 +276,7 @@ export function ScopeSelector({
             aria-expanded={showOptions}
             className="flex min-h-11 w-full items-center justify-between text-sm font-semibold text-slate-700"
           >
-            Customize session
+            {translate("Customize session")}
             {showOptions ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           </button>
 
@@ -280,15 +284,15 @@ export function ScopeSelector({
             <div className="mt-4 space-y-5">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold text-slate-600">
-                  Session style
+                  {translate("Session style")}
                   <select value={path} onChange={e => setPath(e.target.value as StudyOptions['path'])} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm">
-                    <option value="learn">Learn &amp; Practice</option>
-                    <option value="quick">Quick review</option>
-                    <option value="manual">Manual flashcards</option>
+                    <option value="learn">{translate("Learn & Practice")}</option>
+                    <option value="quick">{translate("Quick review")}</option>
+                    <option value="manual">{translate("Manual flashcards")}</option>
                   </select>
                 </label>
                 {manual && <label className="space-y-1 text-xs font-semibold text-slate-600">
-                  Card format
+                  {translate("Card format")}
                   <select value={mode} onChange={(event) => setMode(event.target.value as StudyMode)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                     {(Object.keys(STUDY_MODE_LABELS) as StudyMode[]).map((value) => (
                       <option key={value} value={value}>{STUDY_MODE_LABELS[value]}</option>
@@ -296,18 +300,18 @@ export function ScopeSelector({
                   </select>
                 </label>}
                 <label className="space-y-1 text-xs font-semibold text-slate-600">
-                  New words per day
+                  {translate("New words per day")}
                   <select value={dailyPrefs.newPerDay} onChange={(event) => onChangePrefs({ ...dailyPrefs, newPerDay: Number(event.target.value) })} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                     {NEW_PER_DAY_OPTIONS.map((value) => (
-                      <option key={value} value={value}>{value === 0 ? 'No limit' : `${value} new words`}</option>
+                      <option key={value} value={value}>{value === 0 ? translate("No limit") : `${value} new words`}</option>
                     ))}
                   </select>
                 </label>
                 <label className="space-y-1 text-xs font-semibold text-slate-600 sm:col-span-2">
-                  Most reviews per session
+                  {translate("Most reviews per session")}
                   <select value={dailyPrefs.maxReviews} onChange={(event) => onChangePrefs({ ...dailyPrefs, maxReviews: Number(event.target.value) })} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                     {MAX_REVIEW_OPTIONS.map((value) => (
-                      <option key={value} value={value}>{value === 0 ? 'No cap' : `${value} reviews`}</option>
+                      <option key={value} value={value}>{value === 0 ? translate("No cap") : `${value} reviews`}</option>
                     ))}
                   </select>
                 </label>
@@ -316,7 +320,7 @@ export function ScopeSelector({
               {!quick && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3">
                 <input type="checkbox" checked={includeNotDue} onChange={(event) => setIncludeNotDue(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
                 <span>
-                  <span className="block text-sm font-bold text-slate-900">Practice ahead</span>
+                  <span className="block text-sm font-bold text-slate-900">{translate("Practice ahead")}</span>
                   <span className="block text-xs text-slate-500">Include cards that are not due yet ({active.length} total). Ignores the review cap. This entire session leaves review schedules unchanged.</span>
                 </span>
               </label>}
@@ -324,7 +328,7 @@ export function ScopeSelector({
               {folders.length > 0 && (
                 <div>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Topics {activeFolderIds.length > 0 ? `(${activeFolderIds.length} selected, subfolders included)` : '(all)'}
+                    {translate("Topics")} {activeFolderIds.length > 0 ? `(${activeFolderIds.length} selected, subfolders included)` : '(all)'}
                   </p>
                   <FolderPicker folders={folders} selectedIds={activeFolderIds} onToggle={toggleFolder} countFor={countFor} />
                   {activeFolderIds.length > 0 && (

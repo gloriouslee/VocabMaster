@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import React from 'react';
 import Link from 'next/link';
@@ -9,14 +10,14 @@ import { LayoutDashboard, FolderTree, Layers, BookOpen, ListChecks, Menu } from 
 const ITEMS = [
   { label: 'Home', href: '/', icon: LayoutDashboard },
   { label: grammarEnabled ? 'Vocabulary' : 'Library', href: '/library', icon: FolderTree },
-  grammarEnabled
-    ? { label: 'Grammar', href: '/grammar', icon: BookOpen }
-    : { label: 'Study', href: '/study', icon: Layers },
-  { label: grammarEnabled ? 'Practice' : 'Quiz', href: grammarEnabled ? '/study' : '/quiz', icon: ListChecks },
+  { label: 'Learn', href: '/study', icon: Layers },
+  grammarEnabled ? { label: 'Grammar', href: '/grammar', icon: BookOpen }
+    : { label: 'Quiz', href: '/quiz', icon: ListChecks },
 ];
 
 /** Bottom tab bar for small screens; "More" opens the full menu drawer. */
 export function MobileNav({ onMore }: { onMore: () => void }) {
+  const translate = useLabel();
   const pathname = usePathname();
   // Pages reached only through the drawer light up the "More" tab instead.
   const current =
@@ -37,8 +38,8 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
             aria-current={active ? 'page' : undefined}
             className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] min-[370px]:text-[11px] font-semibold ${active ? 'text-blue-700 bg-blue-50' : 'text-slate-500'}`}
           >
-            <Icon className="h-5 w-5" />
-            {label}
+            <Icon className={href === '/study' ? 'h-7 w-11 rounded-full bg-blue-600 p-1 text-white' : 'h-5 w-5'} />
+            {translate(label)}
           </Link>
         );
       })}
@@ -49,7 +50,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
         className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${moreActive ? 'text-blue-600' : 'text-slate-500'}`}
       >
         <Menu className="h-5 w-5" />
-        More
+        {translate("More")}
       </button>
     </nav>
   );

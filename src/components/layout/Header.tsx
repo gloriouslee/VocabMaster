@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -18,17 +19,18 @@ interface HeaderProps {
 }
 
 export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: HeaderProps) {
+  const translate = useLabel();
   const streakDays = stats?.currentStreak || 0;
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-3 md:px-6 gap-3 flex items-center justify-between sticky top-0 z-30">
+    <header className="min-h-16 pt-[env(safe-area-inset-top)] bg-white border-b border-slate-200 px-3 md:px-6 gap-3 flex items-center justify-between sticky top-0 z-30">
       {/* Menu (small screens) and search */}
       <div className="flex w-full max-w-md items-center gap-2">
         {onMenuClick && (
           <button
             type="button"
             onClick={onMenuClick}
-            aria-label="Open menu"
+            aria-label={translate("Open menu")}
             className="tap-target inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 md:hidden"
           >
             <Image src="/mark.svg" alt="" width={28} height={28} unoptimized />
@@ -64,7 +66,7 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
             <button
               type="button"
               onClick={onSignOut}
-              aria-label="Sign out"
+              aria-label={translate("Sign out")}
               className="tap-target inline-flex items-center justify-center hover:bg-slate-200 rounded-lg text-slate-500 transition-colors"
               title="Sign Out"
             >

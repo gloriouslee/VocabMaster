@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useText } from '@/components/Appearance';
 import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
 import { grammar, grammarEnabled, errorText } from '@/lib/grammar/api';
@@ -18,23 +19,24 @@ export function useHome() {
   return { home, error };
 }
 export function GrammarToday({ home, noWords = false }: { home?: Home; noWords?: boolean }) {
+  const t = useText();
   if (!grammarEnabled) return null;
   if (!home || (!home.hasSession && !home.count))
     return (
       <section className={panel + ' flex flex-col justify-center gap-3'}>
         <h2 className="flex items-center gap-2 text-xl font-bold">
           <BookOpen size={21} className="text-blue-700" />
-          Grammar
+          {t('Grammar','Ngữ pháp')}
         </h2>
         <p className="text-sm leading-relaxed text-slate-600">
-          Explore 48 grammar lessons in Vietnamese with English examples.
+          {t('Explore 48 grammar lessons in Vietnamese with English examples.', 'Khám phá 48 bài ngữ pháp bằng tiếng Việt kèm ví dụ tiếng Anh.')}
         </p>
         <div className="flex flex-wrap gap-x-4">
           <Link className="study-secondary" href="/grammar">
-            Explore grammar
+            {t('Explore grammar','Khám phá ngữ pháp')}
           </Link>
           <Link className={link} href="/grammar/T03">
-            Try a lesson
+            {t('Try a lesson','Học thử')}
           </Link>
         </div>
       </section>
@@ -44,14 +46,14 @@ export function GrammarToday({ home, noWords = false }: { home?: Home; noWords?:
   return (
     <section className={panel + ' flex flex-wrap items-center justify-between gap-4'}>
       <div>
-        <h2 className="text-lg font-bold">Grammar · {home.due} due</h2>
+        <h2 className="text-lg font-bold">{t('Grammar','Ngữ pháp')} · {home.due} {t('due','đến hạn')}</h2>
         <p className="text-sm text-slate-600">
           {home.completed}
-          {goal ? ' / ' + goal : ''} questions today · {home.credits * 5} XP
+          {goal ? ' / ' + goal : ''} {t('questions today','câu hôm nay')} · {home.credits * 5} XP
         </p>
         {!!goal && (
           <p className="mt-1 text-sm">
-            Daily challenge · {Math.min(home.credits, count)}/{count} correct without hints
+            {t('Daily challenge','Thử thách ngày')} · {Math.min(home.credits, count)}/{count} {t('correct without hints','câu tự trả lời đúng')}
           </p>
         )}
       </div>
@@ -59,10 +61,10 @@ export function GrammarToday({ home, noWords = false }: { home?: Home; noWords?:
         className="study-primary"
         href={practice + (home.hasSession ? '&resume=1' : home.due ? '&source=due' : '')}
       >
-        {home.hasSession ? 'Resume grammar' : home.due ? 'Review grammar' : 'Practise grammar'}
+        {home.hasSession ? t('Resume grammar','Tiếp tục ngữ pháp') : home.due ? t('Review grammar','Ôn ngữ pháp') : t('Practise grammar','Luyện ngữ pháp')}
       </Link>
       <Link className={link} href="/grammar">
-        Browse lessons
+        {t('Browse lessons','Xem bài học')}
       </Link>
     </section>
   );

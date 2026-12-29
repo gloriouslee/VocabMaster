@@ -83,6 +83,7 @@ export default function StudyPage() {
   const [practiceAhead, setPracticeAhead] = useState(false);
   const [spread, setSpread] = useState<ReturnType<typeof spreadPlan> | null>(null);
   const [undoSpread, setUndoSpread] = useState<ReviewChange[] | null>(null);
+  const launch = useRef<{ minutes: TimeBudget | null; ids: Set<string> | null; practice: boolean }>({ minutes: null, ids: null, practice: false });
   const [autoStart, setAutoStart] = useState(false);
   const [paramFolder, setParamFolder] = useState<string | null>(null);
   const [examGoal, setExamGoal] = useState<ExamGoal | null>(null);
@@ -217,6 +218,14 @@ export default function StudyPage() {
 
     const folderSet = options.folderIds ? new Set(options.folderIds) : null;
     let pool = vocabularies.filter((word) => isActive(word) && (!folderSet || (word.folderId && folderSet.has(word.folderId))));
+    if (!remember && launch.current.ids) {
+      const ids = launch.current.ids;
+      pool = pool.filter(w => ids.has(w.id));
+      if (pool.length && options.includeNotDue) {
+        saveAndStart(pool, true, 'learn');
+        return;
+      }
+    }
     if (options.path === 'quick') pool = pool.filter(word => word.status !== 'new');
     if (pool.length === 0) {
       setMessage('No vocabulary words found in the selected topics.');
@@ -271,6 +280,14 @@ export default function StudyPage() {
   startRef.current = handleStartStudy;
 
   const handleAutoStartParam = useCallback(({ start, folder }: { start: boolean; folder: string | null }) => {
+    if (start) {
+      const query = new URLSearchParams(window.location.search);
+      launch.current = {
+        minutes: parseTimeBudget(Number(query.get('minutes'))),
+        ids: query.has('ids') ? new Set(query.get('ids')!.split(',').filter(Boolean).slice(0, 40)) : null,
+        practice: query.get('practice') === '1',
+      };
+    }
     setAutoStart(start);
     if (folder) setParamFolder(folder);
   }, []);
@@ -300,9 +317,9 @@ export default function StudyPage() {
       path: 'learn',
       folderIds: scope.size > 0 ? [...scope] : null,
       selectedFolderIds: selected,
-      includeNotDue: false,
+      includeNotDue: launch.current.practice,
       mode: prefs.mode,
-      minutes: null,
+      minutes: launch.current.minutes,
     }, false);
   }, [autoStart, isLoading, prefsReady, learning, sessionQueue, studySession, loadError, folders, prefs, paramFolder, router]);
 

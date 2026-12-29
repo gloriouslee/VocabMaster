@@ -43,7 +43,7 @@ const PREFS_KEY = 'vocabmaster.dailyPrefs';
 /** Rough pace used for every time estimate in the app. */
 export const SECONDS_PER_CARD = 8;
 /** Session-length choices offered next to the start button, in minutes. */
-export const TIME_BUDGET_OPTIONS = [10, 15, 20] as const;
+export const TIME_BUDGET_OPTIONS = [3, 5, 10, 15, 20] as const;
 export type TimeBudget = (typeof TIME_BUDGET_OPTIONS)[number];
 
 /** Returns the option when it is a valid session length, otherwise null (no time limit). */

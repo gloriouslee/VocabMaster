@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { AppearanceProvider } from '@/components/Appearance';
 import { RecoveryGate } from '@/components/RecoveryGate';
 
 const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  interactiveWidget: 'resizes-content',
+  viewportFit: 'cover',
   themeColor: '#116759',
 };
 
@@ -24,7 +27,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body><RecoveryGate>{children}</RecoveryGate></body>
+      <body><AppearanceProvider><RecoveryGate>{children}</RecoveryGate></AppearanceProvider></body>
     </html>
   );
 }

@@ -1,3 +1,4 @@
+import { useLabel } from '@/components/Appearance';
 import React from 'react';
 import { Target, CheckCircle2, Sparkles, Clock } from 'lucide-react';
 import { GOAL_OPTIONS } from '@/lib/dailyPlan';
@@ -13,6 +14,7 @@ interface DailyProgressProps {
 
 /** Today's goal and the three counters behind it; the call to action lives in NextStepCard. */
 export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday, dueNow }: DailyProgressProps) {
+  const translate = useLabel();
   const progressPercent = Math.min(100, Math.round((reviewsToday / dailyGoal) * 100));
   const goalMet = reviewsToday >= dailyGoal;
 
@@ -26,7 +28,7 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
           <div>
             <h3 className="font-bold text-slate-900 text-base">Personal goal</h3>
             <label className="text-xs text-slate-500">
-              Review{' '}
+              {translate("Review")}{' '}
               <select
                 aria-label="Daily review goal"
                 value={dailyGoal}
@@ -78,7 +80,7 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center space-x-3">
           <Clock className="w-5 h-5 text-rose-500" />
           <div>
-            <p className="text-[11px] font-medium text-slate-500">Due now</p>
+            <p className="text-[11px] font-medium text-slate-500">{translate("Due now")}</p>
             <p className="text-lg font-bold text-slate-900">{dueNow}</p>
           </div>
         </div>

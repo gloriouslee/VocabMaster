@@ -1,7 +1,9 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import { GrammarPlan } from '@/components/grammar/Plan';
 import { grammar, grammarEnabled, type RestoreCounts } from '@/lib/grammar/api';
+import { AppearanceSettings } from '@/components/Appearance';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Settings } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -65,6 +67,7 @@ function NoticeText({ notice }: { notice: Notice }) {
 }
 
 export default function SettingsPage() {
+  const translate = useLabel();
   const [prefs, setPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
   const [leechThreshold, setLeechThreshold] = useState<number | null>(DEFAULT_LEECH_THRESHOLD);
   const [accent, setAccent] = useState<'en-US' | 'en-GB'>('en-US');
@@ -253,13 +256,14 @@ export default function SettingsPage() {
   return (
     <Shell>
       <div className="mx-auto max-w-4xl space-y-5">
-        <PageHeader title="Settings" icon={Settings} description="Manage your profile, daily goals and study preferences.">
+        <PageHeader title={translate("Settings")} icon={Settings} description={translate("Manage your profile, daily goals and study preferences.")}>
           <nav aria-label="Settings sections" className="flex flex-wrap gap-x-4 text-sm font-semibold text-blue-700">
             <a className="py-2 hover:underline" href="#daily-plan">Daily plan</a>
             <a className="py-2 hover:underline" href="#exam">Exam goal</a>
             <a className="py-2 hover:underline" href="#backup-restore">Backup &amp; restore</a>
           </nav>
         </PageHeader>
+        <AppearanceSettings />
 
         <InstallAppCard />
 
@@ -327,15 +331,15 @@ export default function SettingsPage() {
               </select>
             </label>
             <label className="text-xs font-semibold text-slate-600">
-              New words per day
+              {translate("New words per day")}
               <select value={prefs.newPerDay} onChange={(event) => updatePrefs({ ...prefs, newPerDay: Number(event.target.value) })} className={selectClass}>
-                {NEW_PER_DAY_OPTIONS.map((value) => <option key={value} value={value}>{value === 0 ? 'No limit' : `${value} words`}</option>)}
+                {NEW_PER_DAY_OPTIONS.map((value) => <option key={value} value={value}>{value === 0 ? translate("No limit") : `${value} words`}</option>)}
               </select>
             </label>
             <label className="text-xs font-semibold text-slate-600">
-              Most reviews per session
+              {translate("Most reviews per session")}
               <select value={prefs.maxReviews} onChange={(event) => updatePrefs({ ...prefs, maxReviews: Number(event.target.value) })} className={selectClass}>
-                {MAX_REVIEW_OPTIONS.map((value) => <option key={value} value={value}>{value === 0 ? 'No cap' : `${value} reviews`}</option>)}
+                {MAX_REVIEW_OPTIONS.map((value) => <option key={value} value={value}>{value === 0 ? translate("No cap") : `${value} reviews`}</option>)}
               </select>
             </label>
           </div>
@@ -462,7 +466,7 @@ export default function SettingsPage() {
               <p className="mt-1 text-sm text-slate-700">{restorePreview.file.name}: add {restorePreview.added} words and create {restorePreview.foldersCreated} folders. {restorePreview.skipped} words will be skipped because they already exist in the matching folder. Nothing will be deleted.</p>
               <div className="mt-3 flex gap-2">
                 <button type="button" onClick={() => void confirmRestore()} disabled={isBusy||!!restorePreview.counts?.conflicts} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-60">{isBusy ? 'Restoring…' : 'Restore backup'}</button>
-                <button type="button" onClick={() => { setRestorePreview(null); if (fileInput.current) fileInput.current.value = ''; }} disabled={isBusy} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700">Cancel</button>
+                <button type="button" onClick={() => { setRestorePreview(null); if (fileInput.current) fileInput.current.value = ''; }} disabled={isBusy} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700">{translate("Cancel")}</button>
               </div>
             </section>
           )}

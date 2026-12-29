@@ -39,5 +39,20 @@ module.exports = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    function nightPalette({ addBase, theme }) {
+      const styles = {};
+      for (const hue of ['blue','emerald','amber','rose','red','orange','indigo','purple','green','teal','cyan','sky','violet','yellow']) {
+        const palette = theme('colors.' + hue);
+        for (const shade of [50, 100, 200]) {
+          styles['html.dark .bg-' + hue + '-' + shade] = { backgroundColor: palette[950] };
+          styles['html.dark .border-' + hue + '-' + shade] = { borderColor: palette[800] };
+        }
+        for (const shade of [500, 600, 700, 800, 900, 950]) {
+          styles['html.dark .text-' + hue + '-' + shade] = { color: palette[shade >= 800 ? 100 : 300] };
+        }
+      }
+      addBase(styles);
+    },
+  ],
 };

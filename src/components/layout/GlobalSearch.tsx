@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { grammarEnabled } from '@/lib/grammar/api';
@@ -13,6 +14,7 @@ const MAX_RESULTS = 6;
 
 /** Header search: finds words as you type and opens the library filtered to the choice. Press / or Ctrl+K to focus. */
 export function GlobalSearch() {
+  const translate = useLabel();
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const loadingRef = useRef(false);
@@ -101,7 +103,9 @@ export function GlobalSearch() {
   };
 
   return (
-    <div className="relative w-full max-sm:focus-within:absolute max-sm:focus-within:inset-x-3 max-sm:focus-within:z-10 max-sm:focus-within:w-auto">
+    <div className={'w-full ' + (open ? 'search-open bg-white sm:relative' : 'relative')}>
+      {open && <button type="button" aria-label={translate("Close search")} className="absolute right-3 z-10 h-11 w-11 text-xl sm:hidden"
+        onMouseDown={e => e.preventDefault()} onClick={() => { setOpen(false); inputRef.current?.blur(); }}>×</button>}
       <Search
         aria-hidden="true"
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -112,7 +116,7 @@ export function GlobalSearch() {
         role="combobox"
         aria-expanded={open && query.length > 0}
         aria-controls="global-search-results"
-        aria-label={grammarEnabled ? 'Search vocabulary and grammar' : 'Search vocabulary'}
+        aria-label={grammarEnabled ? translate("Search vocabulary and grammar") : translate("Search vocabulary")}
         aria-activedescendant={open && results[active] ? 'result-' + active : undefined}
         value={term}
         onChange={(event) => {
@@ -124,14 +128,14 @@ export function GlobalSearch() {
           ensureWords();
           setOpen(true);
         }}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onBlur={() => setTimeout(() => { if (document.activeElement !== inputRef.current) setOpen(false); }, 150)}
         onKeyDown={onKeyDown}
-        placeholder={grammarEnabled ? 'Search words and grammar' : 'Search words'}
+        placeholder={grammarEnabled ? translate("Search words and grammar") : translate("Search words")}
         className="peer w-full rounded-xl border border-slate-200 bg-slate-100/70 py-2 pl-9 pr-4 text-base sm:text-sm text-slate-800 placeholder-slate-500 max-sm:placeholder:text-transparent max-sm:focus:placeholder:text-slate-500 transition-shadow focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
       {!term && (
         <span aria-hidden="true" className="pointer-events-none absolute left-9 top-1/2 -translate-y-1/2 text-sm text-slate-600 peer-focus:hidden max-[360px]:hidden sm:hidden">
-          Search
+          {translate("Search")}
         </span>
       )}
       {!term && (
@@ -149,7 +153,7 @@ export function GlobalSearch() {
           className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[60svh] overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
         >
           {!words && !results.length ? (
-            <li className="px-3 py-2 text-xs text-slate-500">Searching…</li>
+            <li className="px-3 py-2 text-xs text-slate-500">{translate("Searching…")}</li>
           ) : results.length === 0 ? (
             <li className="px-3 py-2 text-xs text-slate-500">No matches for “{term.trim()}”</li>
           ) : (
