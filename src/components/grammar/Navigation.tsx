@@ -10,11 +10,10 @@ const Import = dynamic(() => import('./Import'));
 const Errors = dynamic(() => import('./Errors'));
 const paths = { quiz: '/quiz', import: '/import', 'weak-words': '/weak-words' };
 type Area = keyof typeof paths;
-export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'grammar' | 'cards' }) {
+export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'grammar' }) {
   const path = paths[area];
   const tabs = [
-    ...(area === 'quiz' ? [['cards', 'Flashcards', '/study']] : []),
-    ['vocabulary', area === 'quiz' ? 'Vocabulary quiz' : area === 'import' ? 'Vocabulary' : 'Weak words', path],
+    ['vocabulary', area === 'weak-words' ? 'Weak words' : 'Vocabulary', area === 'quiz' ? '/study' : path],
     [
       'grammar',
       area === 'quiz' ? 'Grammar' : area === 'import' ? 'Grammar exercises' : 'Grammar errors',

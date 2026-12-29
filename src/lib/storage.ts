@@ -713,6 +713,14 @@ export const StorageService = {
     return results.data.map((row) => mapQuizResult(row, folderIds.get(row.id) || []));
   },
 
+  async savedAttemptSize(id: string): Promise<number> {
+    const userId = await currentUserId();
+    const { data, error } = await client().from('quiz_results').select('total_questions')
+      .eq('attempt_id', id).eq('user_id', userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data?.total_questions ?? 0;
+  },
+
   async saveQuizResult(
     attemptId: string,
     result: Pick<QuizResult, 'quizSource' | 'quizFormat' | 'folderIds'>,

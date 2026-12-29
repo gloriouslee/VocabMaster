@@ -17,6 +17,7 @@ import { NextStepCard } from '@/components/dashboard/NextStepCard';
 import { TopicMastery } from '@/components/dashboard/TopicMastery';
 import { ExamGoal, examPhase, loadExamGoal, planForExam } from '@/lib/examGoal';
 import { WordOfTheDay } from '@/components/dashboard/WordOfTheDay';
+import { readLearning } from '@/lib/learningDraft';
 import { StorageService } from '@/lib/storage';
 import { Folder, DashboardWord, UserStats } from '@/types';
 import {
@@ -51,7 +52,7 @@ export default function DashboardPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [examGoal, setExamGoal] = useState<ExamGoal | null>(null);
   const [dailyPrefs, setDailyPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
-  const [resume, setResume] = useState<{ remaining: number; practice: boolean } | null>(null);
+  const [resume, setResume] = useState<{ remaining: number; practice: boolean; learning?: boolean } | null>(null);
   const [activity, setActivity] = useState<TodayActivity>({ reviewsToday: 0, newToday: 0 });
   const [stats, setStats] = useState<UserStats>({
     currentStreak: 0,
@@ -78,9 +79,10 @@ export default function DashboardPage() {
       StorageService.getFolders(),
       StorageService.getUserStats(),
       StorageService.getActiveStudySession(),
+      StorageService.currentUserId(),
       StorageService.getTodayActivity().catch(() => ({ reviewsToday: 0, newToday: 0 })),
     ])
-      .then(([words, nextFolders, userStats, session, todayActivity]) => {
+      .then(([words, nextFolders, userStats, session, owner, todayActivity]) => {
         if (session) {
           const activeIds = new Set(words.filter((word) => !word.suspendedAt).map((word) => word.id));
           const remaining = session.vocabularyIds
@@ -88,6 +90,10 @@ export default function DashboardPage() {
             .filter((id) => activeIds.has(id)).length;
           if (remaining) setResume({ remaining, practice: session.practiceOnly });
         }
+        try {
+          const draft = readLearning(owner);
+          if (draft && !session) setResume({ remaining: draft.queue.length, practice: draft.practice, learning: true });
+        } catch { /* The study screen reports draft errors. */ }
         setVocabularies(words);
         setFolders(nextFolders);
         setStats(userStats);
@@ -232,7 +238,7 @@ export default function DashboardPage() {
           <>
             <StreakBadge stats={stats} />
             <Link href="/study?start=1" className="study-secondary">
-              Flashcards
+              Learn &amp; Practice
             </Link>
           </>
         )}

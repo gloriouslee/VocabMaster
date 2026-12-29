@@ -2,6 +2,7 @@
 import { grammarEnabled } from '@/lib/grammar/api';
 import { Subject, Tabs } from '@/components/grammar/Navigation';
 
+import Link from 'next/link';
 import { HelpCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
@@ -416,7 +417,8 @@ function VocabularyPage() {
         {step === 'config' ? (
           <div className="mx-auto max-w-3xl">
             {grammarEnabled && <Tabs area="quiz" active="vocabulary" />}
-          <PageHeader icon={HelpCircle} title="Quiz & practice" illustrated
+          <Link href="/study" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700">← Learn &amp; Practice</Link>
+          <PageHeader icon={HelpCircle} title="Test yourself" illustrated
               description="Choose a goal, then test your recall with your own words." />
           </div>
         ) : <h1 className="sr-only">{step === 'summary' ? 'Quiz results' : 'Quiz in progress'}</h1>}

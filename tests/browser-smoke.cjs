@@ -59,7 +59,7 @@ async function api(route) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || undefined});
   const ctx = await browser.newContext({ viewport: { width: 375, height: 730 }, isMobile: true, hasTouch: true });
   await ctx.route('**/*', api);
   const page = await ctx.newPage();
@@ -178,7 +178,13 @@ async function main() {
     }
     await page.setViewportSize({width:375,height:730});
 
-    await page.goto(origin+'/study?start=1');
+    const manualStudy = async () => {
+      await page.goto(origin+'/study',{waitUntil:'domcontentloaded'});
+      await button(/Customize session/).click();
+      await page.getByLabel('Session style').selectOption('manual');
+      await button(/Start flashcards/).click();
+    };
+    await manualStudy();
     const show = button(/Show answer/);
     await show.waitFor();
     await checkWidth();
@@ -214,7 +220,7 @@ async function main() {
       for (let i=0;i<Number(process.env.RUNS || 3);i++) {
         session=null;
         const start=Date.now();
-        await page.goto(origin+'/study?start=1',{waitUntil:'domcontentloaded'});
+        await manualStudy();
         await show.waitFor({timeout:20000});
         times.push(Date.now()-start);
         assert.equal(session.vocabulary_ids.length,10);

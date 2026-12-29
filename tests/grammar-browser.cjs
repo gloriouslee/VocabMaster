@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const x = require('xlsx');
 const origin = 'http://127.0.0.1:43197';
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || undefined});
   const db = await createTestDatabase();
   const sql = asUser(db);
   await db.query('insert into grammar.publishers values ($1)', [TEST_USERS.a]);

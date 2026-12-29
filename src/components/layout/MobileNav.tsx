@@ -12,7 +12,7 @@ const ITEMS = [
   grammarEnabled
     ? { label: 'Grammar', href: '/grammar', icon: BookOpen }
     : { label: 'Study', href: '/study', icon: Layers },
-  { label: grammarEnabled ? 'Practice' : 'Quiz', href: '/quiz', icon: ListChecks },
+  { label: grammarEnabled ? 'Practice' : 'Quiz', href: grammarEnabled ? '/study' : '/quiz', icon: ListChecks },
 ];
 
 /** Bottom tab bar for small screens; "More" opens the full menu drawer. */
@@ -20,7 +20,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
   // Pages reached only through the drawer light up the "More" tab instead.
   const current =
-    grammarEnabled && pathname === '/study' ? '/quiz' : pathname.startsWith('/grammar/') ? '/grammar' : pathname;
+    grammarEnabled && pathname === '/quiz' ? '/study' : pathname.startsWith('/grammar/') ? '/grammar' : pathname;
   const moreActive = !ITEMS.some((item) => item.href === current);
 
   return (

@@ -269,7 +269,7 @@ export default function LibraryPage() {
             <Plus size={17} /> Add word
           </button>
           <Link href="/import" className="study-secondary"><Upload size={16} /> Import</Link>
-          <Link href="/study?start=1" className="study-secondary"><Clock3 size={16} /> Flashcards{dueCount>0 ? " · "+dueCount+" due":""}</Link>
+          <Link href={selectedFolderId ? '/study?folder=' + encodeURIComponent(selectedFolderId) : '/study'} className="study-secondary"><Clock3 size={16} /> {selectedFolderId ? 'Learn this topic' : 'Learn & Practice'}</Link>
         </PageHeader>
 
         {!loadError && vocabularies.length > 0 && (

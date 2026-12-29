@@ -110,6 +110,14 @@ export function estimateMinutes(cards: number): number {
   return cards === 0 ? 0 : Math.max(1, Math.round((cards * SECONDS_PER_CARD) / 60));
 }
 
+// Budget an introduction and three short checks for new words, one recall for reviews.
+export function learningBudget(reviews: number, fresh: number, minutes: number | null) {
+  const limit = minutes === null ? Infinity : minutes * 60;
+  const due = Math.min(reviews, Math.floor(limit / 15));
+  const added = Math.min(fresh, Math.floor((limit - due * 15) / 45));
+  return { count: due + added, minutes: Math.ceil((due * 15 + added * 45) / 60) };
+}
+
 /** Inverse of `estimateMinutes`: how many cards fit in a session of `minutes` (at least one). */
 export function cardsForMinutes(minutes: number): number {
   return Math.max(1, Math.floor((minutes * 60) / SECONDS_PER_CARD));

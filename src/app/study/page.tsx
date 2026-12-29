@@ -6,13 +6,17 @@ import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } fr
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
 import { ScopeSelector, StudyOptions } from '@/components/study/ScopeSelector';
+import { LearnSession } from '@/components/study/LearnSession';
+import { beginLearning, resumeLearning, type LearningSession } from '@/lib/learning';
+import { readLearning, writeLearning } from '@/lib/learningDraft';
+import { HAN_SCRIPT } from '@/lib/speech';
 import { FlashcardDeck, StudySummaryStats } from '@/components/study/FlashcardDeck';
 import { StorageService } from '@/lib/storage';
 import { recoverReviews } from '@/lib/pendingReviews';
 import { Folder, StudyWord, Vocabulary } from '@/types';
 import { Rating } from '@/lib/spacedRepetition';
 import { buildStudyQueue } from '@/lib/studyQueue';
-import { DEFAULT_DAILY_PREFS, DEFAULT_LEECH_THRESHOLD, DailyPrefs, TimeBudget, TodayActivity, ReviewChange, spreadPlan, cardsForMinutes, dueForecast, loadDailyPrefs, loadLeechThreshold, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
+import { DEFAULT_DAILY_PREFS, DEFAULT_LEECH_THRESHOLD, DailyPrefs, TimeBudget, TodayActivity, ReviewChange, spreadPlan, cardsForMinutes, learningBudget, dueForecast, loadDailyPrefs, loadLeechThreshold, parseTimeBudget, remainingNewToday, saveDailyPrefs } from '@/lib/dailyPlan';
 import { CardMode, StudyMode } from '@/lib/cards';
 import { ExamGoal, examPhase, finalWeekPriority, finalWeekQueueOptions, loadExamGoal } from '@/lib/examGoal';
 import { getFolderScopeIds } from '@/lib/folderScope';
@@ -63,6 +67,7 @@ export default function StudyPage() {
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
   const [vocabularies, setVocabularies] = useState<StudyWord[]>([]);
+  const [learning, setLearning] = useState<LearningSession | null>(null);
   const [sessionQueue, setSessionQueue] = useState<Vocabulary[] | null>(null);
   const [studySession, setStudySession] = useState<Awaited<ReturnType<typeof StorageService.getActiveStudySession>>>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -105,9 +110,10 @@ export default function StudyPage() {
       StorageService.getFolders(),
       StorageService.getStudyWords(),
       StorageService.getActiveStudySession(),
+      StorageService.currentUserId(),
       StorageService.getTodayActivity().catch(() => ({ reviewsToday: 0, newToday: 0 })),
     ])
-      .then(async ([nextFolders, words, savedSession, todayActivity]) => {
+      .then(async ([nextFolders, words, savedSession, owner, todayActivity]) => {
         if (savedSession) {
           const sessionId = savedSession.id;
           const recovered = await recoverReviews(savedSession,
@@ -121,7 +127,17 @@ export default function StudyPage() {
         setFolders(nextFolders);
         setActivity(todayActivity);
         setVocabularies(words);
-        if (!savedSession) return;
+        const resumeDraft = () => {
+          const draft = readLearning(owner);
+          if (!draft) return;
+          const activeIds = new Set(words.filter(isActive).map(w => w.id));
+          const next = resumeLearning(draft, activeIds);
+          setLearning(next === draft ? draft : writeLearning(next, draft));
+        };
+        if (!savedSession) {
+          resumeDraft();
+          return;
+        }
 
         const details = await StorageService.getWordDetails(savedSession.vocabularyIds);
         const wordById = new Map(details.filter(isActive).map((word) => [word.id, word]));
@@ -132,6 +148,7 @@ export default function StudyPage() {
 
         if (remainingWords.length === 0) {
           await StorageService.deleteStudySession(savedSession.id);
+          resumeDraft();
           return;
         }
 
@@ -154,13 +171,20 @@ export default function StudyPage() {
   // The exam's final week locks new words and puts weak cards first; the day before is a light review.
   const finalWeek = finalWeekQueueOptions(examPhase(examGoal));
 
-  const saveAndStart = (queue: StudyWord[], practiceOnly: boolean) => {
+  const saveAndStart = (queue: StudyWord[], practiceOnly: boolean, path: StudyOptions['path']) => {
     setIsStarting(true);
     const ids = queue.map((word) => word.id);
     StorageService.getWordDetails(ids)
       .then(async details => {
         if (details.length !== ids.length || details.some(word => word.suspendedAt)) {
           throw new Error('Your library changed. Reload to start with the latest words.');
+        }
+        const writing = window.localStorage.getItem('vocabmaster.chineseWritingEnabled') === 'true'
+          && details.some(v => HAN_SCRIPT.test(v.word));
+        if (path !== 'manual' && !writing) {
+          const owner = await StorageService.currentUserId();
+          setLearning(writeLearning(beginLearning(owner, details, practiceOnly)));
+          return;
         }
         const session = await StorageService.startStudySession(ids, practiceOnly);
         setStudySession(session);
@@ -171,15 +195,22 @@ export default function StudyPage() {
   };
 
   const handleStartStudy = (options: StudyOptions, remember = true) => {
+    if (loadError || isStarting || learning || studySession) return;
     setMessage(null);
     if (remember) {
       const nextPrefs: StudyPrefs = { mode: options.mode, folderIds: options.selectedFolderIds, minutes: options.minutes };
-      persistSetting(PREFS_KEY, JSON.stringify(nextPrefs));
+      try {
+        persistSetting(PREFS_KEY, JSON.stringify(nextPrefs));
+      } catch {
+        setMessage('Device storage is unavailable. Free some space or enable storage to save your session.');
+        return;
+      }
       setPrefs(nextPrefs);
     }
 
     const folderSet = options.folderIds ? new Set(options.folderIds) : null;
     let pool = vocabularies.filter((word) => isActive(word) && (!folderSet || (word.folderId && folderSet.has(word.folderId))));
+    if (options.path === 'quick') pool = pool.filter(word => word.status !== 'new');
     if (pool.length === 0) {
       setMessage('No vocabulary words found in the selected topics.');
       return;
@@ -215,8 +246,19 @@ export default function StudyPage() {
     // The day before the exam is a light review only.
     if (finalWeek.maxCards !== null) ordered = ordered.slice(0, finalWeek.maxCards);
     // The queue is already ordered by risk, so trimming it to the time budget keeps the cards that matter most.
-    const budgeted = options.minutes === null ? ordered : ordered.slice(0, cardsForMinutes(options.minutes));
-    saveAndStart(budgeted, options.includeNotDue);
+    let budgeted = ordered;
+    if (options.path === 'quick') budgeted = ordered.slice(0, 10);
+    else if (options.minutes !== null) {
+      if (options.path === 'manual') budgeted = ordered.slice(0, cardsForMinutes(options.minutes));
+      else {
+        const fresh = ordered.filter(w => w.status === 'new').length;
+        const reviews = ordered.length - fresh;
+        const { count } = learningBudget(reviews, fresh, options.minutes);
+        const newIds = new Set(ordered.filter(w => w.status === 'new').slice(0, Math.max(0, count - reviews)).map(w => w.id));
+        budgeted = ordered.filter(w => w.status !== 'new' || newIds.has(w.id)).slice(0, count);
+      }
+    }
+    saveAndStart(budgeted, options.includeNotDue, options.path);
   };
   const startRef = useRef(handleStartStudy);
   startRef.current = handleStartStudy;
@@ -238,19 +280,24 @@ export default function StudyPage() {
     autoStartHandledRef.current = true;
     // Drop the flag from the address so a refresh or "back" shows the form instead of starting again.
     router.replace('/study');
-    if (sessionQueue || studySession || loadError) return;
+    if (learning || sessionQueue || studySession || loadError) return;
     const known = new Set(folders.map((folder) => folder.id));
     const selected = (paramFolder ? [paramFolder] : []).filter((id) => known.has(id));
     const scope = new Set<string>();
     for (const id of selected) getFolderScopeIds(folders, id).forEach((scopeId) => scope.add(scopeId));
+    if (paramFolder && !selected.length) {
+      setMessage('This topic is no longer available. Choose a topic to continue.');
+      return;
+    }
     startRef.current({
+      path: 'learn',
       folderIds: scope.size > 0 ? [...scope] : null,
       selectedFolderIds: selected,
       includeNotDue: false,
       mode: prefs.mode,
       minutes: null,
     }, false);
-  }, [autoStart, isLoading, prefsReady, sessionQueue, studySession, loadError, folders, prefs, paramFolder, router]);
+  }, [autoStart, isLoading, prefsReady, learning, sessionQueue, studySession, loadError, folders, prefs, paramFolder, router]);
 
   const handleChangePrefs = (next: DailyPrefs) => {
     setDailyPrefs(next);
@@ -342,7 +389,7 @@ export default function StudyPage() {
     return { currentStreak: stats.currentStreak, reviewsToday: stats.reviewsCompletedToday, dueTomorrow };
   };
 
-  const inSession = Boolean(sessionQueue && studySession);
+  const inSession = Boolean(learning || (sessionQueue && studySession));
 
   return (
     <Shell hideMobileNav={inSession}>
@@ -351,11 +398,11 @@ export default function StudyPage() {
       </Suspense>
       <div className="space-y-6">
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError} <button className="min-h-11 font-bold underline" onClick={() => window.location.reload()}>Retry</button></p>}
-        {inSession && <h1 className="sr-only">Flashcard study</h1>}
+        {studySession && <h1 className="sr-only">Flashcard study</h1>}
 
-        {!sessionQueue || !studySession ? (
+        {learning ? <LearnSession initial={learning} onPause={handlePauseSession} /> : !sessionQueue || !studySession ? (
           <>
-          {grammarEnabled && <Tabs area="quiz" active="cards" />}
+          {grammarEnabled && <Tabs area="quiz" active="vocabulary" />}
           {finalWeek.note && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">{finalWeek.note}</p>}
           {undoSpread && (
             <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm text-emerald-900">
@@ -368,7 +415,7 @@ export default function StudyPage() {
             key={paramFolder ?? 'saved'}
             folders={folders}
             vocabularies={vocabularies}
-            isLoading={isLoading || isStarting}
+            isLoading={isLoading || isStarting || !!loadError}
             message={message}
             initialMode={prefs.mode}
             initialFolderIds={initialFolderIds}

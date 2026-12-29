@@ -25,8 +25,8 @@ export function Sidebar({ onNavigate, today = null }: { onNavigate?: () => void;
     { label: 'Vocabulary', href: '/library', icon: FolderTree },
     ...(grammarEnabled
       ? [{ label: 'Grammar', href: '/grammar', icon: BookOpen }]
-      : [{ label: 'Flashcard study', href: '/study', icon: Layers }]),
-    { label: grammarEnabled ? 'Practice' : 'Quiz & Practice', href: '/quiz', icon: ListChecks },
+      : [{ label: 'Learn & Practice', href: '/study', icon: Layers }]),
+    { label: grammarEnabled ? 'Practice' : 'Test yourself', href: grammarEnabled ? '/study' : '/quiz', icon: ListChecks },
     { label: grammarEnabled ? 'Mistakes' : 'Weak words', href: '/weak-words', icon: AlertCircle },
     { label: 'Import', href: '/import', icon: FileSpreadsheet },
     { label: 'Explore', href: '/explore', icon: Compass },
@@ -36,7 +36,7 @@ export function Sidebar({ onNavigate, today = null }: { onNavigate?: () => void;
     active:
       pathname === item.href ||
       pathname.startsWith(item.href + '/') ||
-      (grammarEnabled && item.href === '/quiz' && pathname === '/study'),
+      (grammarEnabled && item.href === '/study' && pathname === '/quiz'),
   }));
 
   return (

@@ -18,6 +18,7 @@ import {
   TodayActivity,
   cardsForMinutes,
   estimateMinutes,
+  learningBudget,
   nextStep,
   remainingNewToday,
 } from '@/lib/dailyPlan';
@@ -25,6 +26,7 @@ import type { ExamPhase } from '@/lib/examGoal';
 import { STUDY_MODE_LABELS, StudyMode } from '@/lib/cards';
 
 export interface StudyOptions {
+  path: 'learn' | 'quick' | 'manual';
   /** Folder ids (already expanded to include subfolders), or null for the whole library. */
   folderIds: string[] | null;
   /** The folders the learner ticked, before expansion, so the choice can be remembered. */
@@ -71,6 +73,7 @@ export function ScopeSelector({
   initialPracticeAhead = false,
   onStartStudy,
 }: ScopeSelectorProps) {
+  const [path, setPath] = useState<StudyOptions['path']>('learn');
   const [showOptions, setShowOptions] = useState(initialPracticeAhead);
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>(initialFolderIds);
   const [includeNotDue, setIncludeNotDue] = useState(initialPracticeAhead);
@@ -101,6 +104,9 @@ export function ScopeSelector({
     return ids;
   }, [folders, activeFolderIds]);
 
+  const manual = path === 'manual';
+  const quick = path === 'quick';
+  const ahead = includeNotDue && !quick;
   const now = Date.now();
   const inScope = (word: StudyWord) => !scopeIds || (word.folderId !== null && scopeIds.has(word.folderId));
   const isDue = (word: StudyWord) => word.status === 'new' || new Date(word.nextReviewAt).getTime() <= now;
@@ -113,20 +119,21 @@ export function ScopeSelector({
   const dueReviews = scoped.filter((word) => word.status !== 'new' && isDue(word)).length;
   const newWords = scoped.filter((word) => word.status === 'new').length;
   const plan = nextStep({
-    prefs: includeNotDue ? { ...dailyPrefs, maxReviews: 0 } : dailyPrefs,
+    prefs: ahead ? { ...dailyPrefs, maxReviews: 0 } : dailyPrefs,
     activity,
-    dueNow: includeNotDue ? scoped.length - newWords : dueReviews,
-    newWords,
+    dueNow: ahead ? scoped.length - newWords : dueReviews,
+    newWords: quick ? 0 : newWords,
     examPhase,
   });
   const { newCards: newCount, cards: plannedCount, deferredReviews: deferred } = plan;
-  const availableCount = minutes === null ? plannedCount : Math.min(plannedCount, cardsForMinutes(minutes));
+  const budget = learningBudget(quick ? Math.min(10, plan.reviews) : plan.reviews, newCount, minutes);
+  const availableCount = manual ? (minutes === null ? plannedCount : Math.min(plannedCount, cardsForMinutes(minutes))) : budget.count;
   const overdueTotal = active.filter((word) => word.status !== 'new' && new Date(word.nextReviewAt).getTime() <= now).length;
 
-  const allowNew = examPhase !== 'final-week' && examPhase !== 'day-before' && remainingNewToday(dailyPrefs, activity) !== 0;
+  const allowNew = !quick && examPhase !== 'final-week' && examPhase !== 'day-before' && remainingNewToday(dailyPrefs, activity) !== 0;
   const countFor = (folderId: string) => {
     const ids = getFolderScopeIds(folders, folderId);
-    return active.filter((word) => word.folderId && ids.has(word.folderId) && (word.status === 'new' ? allowNew : includeNotDue || isDue(word))).length;
+    return active.filter((word) => word.folderId && ids.has(word.folderId) && (word.status === 'new' ? allowNew : ahead || isDue(word))).length;
   };
 
   const toggleFolder = (id: string) =>
@@ -136,7 +143,8 @@ export function ScopeSelector({
     onStartStudy({
       folderIds: scopeIds ? [...scopeIds] : null,
       selectedFolderIds: activeFolderIds,
-      includeNotDue,
+      path,
+      includeNotDue: ahead,
       mode,
       minutes,
     });
@@ -144,24 +152,36 @@ export function ScopeSelector({
   if (!isLoading && !message && !vocabularies.length) {
     return (
       <div className="mx-auto max-w-3xl space-y-5">
-        <PageHeader title="Flashcard study" icon={Layers} illustrated description="Use your own vocabulary to practise recall." />
+        <PageHeader title="Learn & Practice" icon={Layers} illustrated description="Use your own vocabulary to practise recall." />
         <EmptyLibrary />
       </div>
     );
   }
 
-  const cardsLabel = `${availableCount} ${availableCount === 1 ? 'card' : 'cards'}`;
-  const startLabel = isLoading ? 'Loading library…' : includeNotDue ? 'Start practice' : 'Start session';
+  const cardsLabel = `${availableCount} ${availableCount === 1 ? 'word' : 'words'}`;
+  const startLabel = isLoading ? 'Loading library…' : ahead ? 'Start practice' : quick ? 'Start quick review' : manual ? 'Start flashcards' : 'Start learning';
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <PageHeader title="Flashcard study" icon={Layers} illustrated
-        description={isLoading ? 'Loading your cards…' : 'Recall each word, then rate how easily you remembered it.'}>
+      <PageHeader title="Learn & Practice" icon={Layers} illustrated
+        description={manual ? 'Flip cards and rate your own recall.' : quick ? 'Type up to 10 due words from memory. No new words.' :
+          'Meet new words, then choose, complete and type them as they come back.'}>
         <p className="text-sm font-semibold text-blue-800">
-          {isLoading ? 'Preparing session…' : !availableCount ? 'No cards planned' : `${cardsLabel} planned · About ${estimateMinutes(availableCount)} min`}
+          {isLoading ? 'Preparing session…' : !availableCount ? 'No cards planned' : `${cardsLabel} planned · About ${manual ? estimateMinutes(availableCount) : budget.minutes} min`}
         </p>
       </PageHeader>
       <section aria-label="Study plan" className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Learning mode">
+          {([['learn', 'Learn & Practice'], ['quick', 'Quick review']] as const).map(([value, label]) =>
+            <button key={value} type="button" aria-pressed={path === value} onClick={() => setPath(value)}
+              className={'min-h-11 flex-1 rounded-lg px-2 text-sm font-semibold ' + (path === value ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600')}>
+              {label}
+            </button>)}
+          <Link href="/quiz" className="flex min-h-11 flex-1 items-center justify-center rounded-lg px-2 text-center text-sm font-semibold text-slate-600 hover:bg-white">Test yourself</Link>
+        </div>
+        {!!activeFolderIds.length && <p className="text-sm font-semibold text-blue-800 [overflow-wrap:anywhere]">
+          Topics · {folders.filter(f => activeFolderIds.includes(f.id)).map(f => f.name).join(', ')} and subtopics
+        </p>}
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-amber-50 px-1 py-3"><p className="text-2xl font-bold text-amber-900">{dueReviews}</p><p className="text-xs font-semibold text-amber-700">Due</p></div>
           <div className="rounded-xl bg-blue-50 px-1 py-3"><p className="text-2xl font-bold text-blue-900">{newCount}</p><p className="text-xs font-semibold text-blue-700">New today</p></div>
@@ -173,7 +193,7 @@ export function ScopeSelector({
             Already today: {activity.reviewsToday} {activity.reviewsToday === 1 ? 'card' : 'cards'} reviewed, {activity.newToday} new {activity.newToday === 1 ? 'word' : 'words'} learned.
           </p>
         )}
-        {deferred > 0 && (
+        {deferred > 0 && !quick && (
           <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
             This session includes {plan.reviews} reviews. {deferred} more are available in another session.
           </p>
@@ -193,7 +213,7 @@ export function ScopeSelector({
 
         {message && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{message}</p>}
 
-        <div className="grid grid-cols-4 items-stretch gap-1.5" role="group" aria-label="Session length">
+        {!quick && <div className="grid grid-cols-4 items-stretch gap-1.5" role="group" aria-label="Session length">
           <span className="col-span-4 mb-1 text-sm font-semibold text-slate-800">Session length</span>
           {([null, ...TIME_BUDGET_OPTIONS] as Array<TimeBudget | null>).map((option) => {
             const selected = option === minutes;
@@ -209,8 +229,8 @@ export function ScopeSelector({
               </button>
             );
           })}
-        </div>
-        {minutes !== null && plannedCount > availableCount && (
+        </div>}
+        {(minutes !== null || quick) && plannedCount > availableCount && (
           <p className="text-center text-xs text-slate-500">
             The {plannedCount - availableCount} cards that do not fit stay planned for your next session.
           </p>
@@ -225,9 +245,12 @@ export function ScopeSelector({
           <Play className="h-4 w-4 shrink-0 fill-white" />
           <span>{startLabel}</span>
         </button>
+        {!manual && <p className="text-center text-xs leading-5 text-slate-600">{ahead
+          ? 'Practice only. This session won’t change XP, mistakes or review dates.'
+          : 'Draft saved on this device. Finish to sync one result per word.'}</p>}
 
-        {!isLoading && vocabularies.length > 0 && availableCount === 0 && !includeNotDue && (
-          <p className="text-center text-sm text-slate-500">Nothing is due in this scope. Open the options and turn on practice ahead to study without changing your review schedule.</p>
+        {!isLoading && vocabularies.length > 0 && availableCount === 0 && !ahead && (
+          <p className="text-center text-sm text-slate-500">{quick ? 'Nothing is due here. Choose Learn & Practice to study new words.' : 'No words planned here. Customize your session to change topics or practice ahead.'}</p>
         )}
 
         <div className="border-t border-slate-100 pt-3">
@@ -245,13 +268,21 @@ export function ScopeSelector({
             <div className="mt-4 space-y-5">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold text-slate-600">
+                  Session style
+                  <select value={path} onChange={e => setPath(e.target.value as StudyOptions['path'])} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm">
+                    <option value="learn">Learn &amp; Practice</option>
+                    <option value="quick">Quick review</option>
+                    <option value="manual">Manual flashcards</option>
+                  </select>
+                </label>
+                {manual && <label className="space-y-1 text-xs font-semibold text-slate-600">
                   Card format
                   <select value={mode} onChange={(event) => setMode(event.target.value as StudyMode)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                     {(Object.keys(STUDY_MODE_LABELS) as StudyMode[]).map((value) => (
                       <option key={value} value={value}>{STUDY_MODE_LABELS[value]}</option>
                     ))}
                   </select>
-                </label>
+                </label>}
                 <label className="space-y-1 text-xs font-semibold text-slate-600">
                   New words per day
                   <select value={dailyPrefs.newPerDay} onChange={(event) => onChangePrefs({ ...dailyPrefs, newPerDay: Number(event.target.value) })} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
@@ -270,13 +301,13 @@ export function ScopeSelector({
                 </label>
               </div>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3">
+              {!quick && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3">
                 <input type="checkbox" checked={includeNotDue} onChange={(event) => setIncludeNotDue(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
                 <span>
                   <span className="block text-sm font-bold text-slate-900">Practice ahead</span>
                   <span className="block text-xs text-slate-500">Include cards that are not due yet ({active.length} total). Ignores the review cap. This entire session leaves review schedules unchanged.</span>
                 </span>
-              </label>
+              </label>}
 
               {folders.length > 0 && (
                 <div>

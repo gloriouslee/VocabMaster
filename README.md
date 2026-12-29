@@ -40,6 +40,24 @@ in pages, which may be slower for long-running accounts.
 adds transactional rescheduling. Repeats saved before the upgrade retain their
 previous behaviour. Spreading a backlog requires the new function.
 
+### Learn & Practice
+
+Practice → Vocabulary opens `/study`. New words start with an introduction,
+then return for a choice, spelling and independent recall. Due words start with
+recall. Quick review takes up to ten due words. Test yourself opens the existing
+`/quiz` screen. Customize session → Session style → Manual flashcards keeps
+the original ratings and server-backed queue. Existing flashcard sessions
+resume first, and existing quiz drafts keep their own keys.
+
+Learn & Practice and Quick review keep an account-specific draft in this browser.
+Finish on the same device before clearing browser storage. Finishing or ending
+early submits only completed, scored words through the existing `save_quiz_once`
+RPC using a stable attempt ID. Results appear in quiz history as a mixed review.
+Only an independent final recall counts as a pass. Recovery after a hint or
+miss earns Hard. Three misses stop that word and record Forgot. At six checks,
+a word with only assisted success is excluded. Practice ahead in these modes
+does not submit results. No additional migration or backfill is needed.
+
 ### Quiz, practice and rewards (2026-12-28)
 
 Apply `20261228155334_learning_rewards.sql` before the web release. The read-only
@@ -125,9 +143,12 @@ npm run build
 node node_modules/next/dist/bin/next start -p 43197 -H 127.0.0.1
 ```
 
-Use a fresh shell and rebuild with the normal configuration after this check.
-Timing starts on navigation to the study page and ends when Show answer is
-visible. The measurements include rendering and fixture handling on the test
+With Node 24, also run `node tests/learn-browser.cjs` and
+`node tests/grammar-browser.cjs` against the same local build. They use
+disposable Postgres databases. Set `CHROME_CHANNEL=chrome` to use installed
+Chrome. Stop the test server and rebuild with normal settings in a fresh shell.
+The smoke timings include navigating to the study page, selecting manual
+flashcards and waiting for Show answer. The measurements include rendering and fixture handling on the test
 machine and exclude production network latency.
 
 `npm test` runs the unit tests and the database test; `npm run typecheck` runs TypeScript and

@@ -2,12 +2,12 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Play, FileSpreadsheet, CalendarRange, HelpCircle, CheckCircle2, Sparkles, Clock, LucideIcon } from 'lucide-react';
-import { NextStep } from '@/lib/dailyPlan';
+import { learningBudget, NextStep } from '@/lib/dailyPlan';
 import { ExamPhase, finalWeekQueueOptions } from '@/lib/examGoal';
 
 interface NextStepCardProps {
   step: NextStep;
-  resume?: { remaining: number; practice: boolean } | null;
+  resume?: { remaining: number; practice: boolean; learning?: boolean } | null;
   reviewsToday: number;
   dailyGoal: number;
   examPhase: ExamPhase;
@@ -38,7 +38,7 @@ const isFinalPhase = (phase: ExamPhase) => phase === 'final-week' || phase === '
 function describe(step: NextStep, reviewsToday: number, dailyGoal: number, examPhase: ExamPhase): Content {
   // The dashboard counts all active topics. Custom sessions keep their own saved options.
   const start: Action = { href: '/study?start=1', label: reviewsToday > 0 ? 'Continue studying' : 'Start today’s session', icon: Play };
-  const minutes = `about ${step.minutes} min`;
+  const minutes = `about ${learningBudget(step.reviews, step.newCards, null).minutes} min`;
   const parts = [step.reviews > 0 && `${plural(step.reviews, 'review')}`, step.newCards > 0 && `${plural(step.newCards, 'new word')}`].filter(Boolean).join(' and ');
   const deferred = step.deferredReviews > 0 ? ` ${step.deferredReviews} more stay due for your next session.` : '';
 
@@ -109,7 +109,7 @@ function describe(step: NextStep, reviewsToday: number, dailyGoal: number, examP
         icon: Sparkles,
         tone: 'blue',
         headline: `Learn ${plural(step.newCards, 'new word')}`,
-        detail: `This session takes ${minutes}. We’ll schedule your next review for each word.`,
+        detail: `Allow ${minutes} to learn each word, then choose, complete and type it from memory.`,
         primary: start,
         secondary: importWords,
       };
@@ -137,7 +137,7 @@ export function NextStepCard({ step, reviewsToday, dailyGoal, examPhase, resume 
     icon: Play,
     tone: 'blue',
     headline: resume.practice ? 'Resume practice' : 'Resume your session',
-    detail: `${plural(resume.remaining, 'card')} left in your saved session.${resume.practice ? ' Practice keeps your review dates unchanged.' : ''}`,
+    detail: `${plural(resume.remaining, resume.learning ? 'word' : 'card')} left in your saved session.${resume.practice ? ' Practice keeps your review dates unchanged.' : ''}`,
     primary: { href: '/study', label: 'Resume', icon: Play },
     secondary: takeQuiz,
   } : describe(step, reviewsToday, dailyGoal, examPhase);

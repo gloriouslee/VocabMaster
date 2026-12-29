@@ -93,7 +93,7 @@ export function WeakWords({ vocabularies, folders, mistakes, stats, onPracticeQu
             <button type="button" onClick={() => onPracticeQuiz(rows.length)} className="study-primary">
               <HelpCircle size={17} /> Quiz these words
             </button>
-            <Link href="/study" className="study-secondary"><Layers size={17} /> Review flashcards</Link>
+            <Link href="/study" className="study-secondary"><Layers size={17} /> Learn &amp; Practice</Link>
           </>
         )}
       </PageHeader>
