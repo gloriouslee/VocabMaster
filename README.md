@@ -43,8 +43,8 @@ previous behaviour. Spreading a backlog requires the new function.
 ### Learn & Practice
 
 Practice → Vocabulary opens `/study`. New words start with an introduction,
-then return for a choice, spelling and independent recall. Due words start with
-recall. Quick review takes up to ten due words. Test yourself opens the existing
+then come back for guided practice and independent recall. Due words use recent
+history to choose an exercise. Quick review takes up to ten due words. Test yourself opens the existing
 `/quiz` screen. Customize session → Session style → Manual flashcards keeps
 the original ratings and server-backed queue. Existing flashcard sessions
 resume first, and existing quiz drafts keep their own keys.
@@ -57,6 +57,29 @@ Only an independent final recall counts as a pass. Recovery after a hint or
 miss earns Hard. Three misses stop that word and record Forgot. At six checks,
 a word with only assisted success is excluded. Practice ahead in these modes
 does not submit results. No additional migration or backfill is needed.
+
+#### Adaptive Learning
+
+- In Library, **Skills** shows independent answers out of the latest eight
+  checks per skill for a word. The source is the 100 most recent quiz results,
+  including completed Learn & Practice sessions. Old answers contribute only
+  to the skill their mode tested. Missing evidence is shown as “Not tested”.
+- Exercises focus on recent errors and hints across recognition, recall,
+  spelling, listening, collocations and context. Two consecutive independent
+  successes retire a focus. Examples and collocations need one unambiguous
+  target. Listening and dictation are optional for each session. Switching
+  to text skips the audio prompt without logging a failed attempt.
+- Up to three hints are available during guided practice. A single-letter
+  error or transposition can trigger a targeted gap. Confusing two different
+  words in the session triggers a two-choice comparison when retries remain.
+- Up to five selected words reviewed yesterday and due now get a first
+  check without hints. The final challenge reserves up to five independent
+  recalls, prioritising recovered words. These checks use the existing review
+  slots. There is no second review, XP credit or change to due date eligibility.
+- New sessions include compact skill outcomes in the optional
+  `answer_details[].adaptive` JSON field, without response text. The app
+  can start without history and keep adapting within the session. Phase 1
+  drafts keep their queue and scoring. Practice ahead never saves skill data.
 
 ### Quiz, practice and rewards (2026-12-28)
 

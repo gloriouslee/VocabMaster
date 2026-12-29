@@ -6,7 +6,10 @@ import { ArrowRight, Check, CircleHelp, Pause, Volume2 } from 'lucide-react';
 import { ExampleText } from '@/components/common/ExampleText';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { LearningRewards } from '@/components/common/LearningRewards';
-import { advance, answerCheck, learningOutcomes, type LearningSession } from '@/lib/learning';
+import { Dictation } from './Dictation';
+import { SkillSummary } from './SkillSummary';
+import { hintsFor, skills } from '@/lib/adaptive';
+import { advance, answerCheck, giveHint, silence, learningOutcomes, type LearningSession } from '@/lib/learning';
 import { clearLearning, readLearning, writeLearning } from '@/lib/learningDraft';
 import { StorageService } from '@/lib/storage';
 import { AUTO_SPEAK_KEY, autoSpeakEnabled, speak } from '@/lib/speech';
@@ -35,6 +38,7 @@ async function finish(s: LearningSession) {
 
 export function LearnSession({ initial, onPause }: { initial: LearningSession; onPause: () => void }) {
   const [s, setSession] = useState(initial);
+  const [heardTurn, setHeardTurn] = useState(-1);
   const [input, setInput] = useState('');
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -51,7 +55,11 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
   const recalled = scored.filter(r => r.correct);
   const misses = scored.filter(r => !r.correct);
   const intro = task?.stage === 'intro';
-  const label = intro ? 'New word' : q?.mask ? 'Complete the word' :
+  const audio = q?.type === 'dictation' || q?.type === 'listening';
+  const blocked = audio && heardTurn !== s.turn;
+  const peer = f?.peer !== undefined ? s.words[f.peer] : undefined;
+  const label = q?.type === 'listening' ? 'Listen and choose' : q?.type === 'dictation' ? 'Dictation' : task?.stage === 'phrase' ? 'Complete the phrase' :
+    task?.stage === 'contrast' ? 'Tell them apart' : intro ? 'New word' : q?.mask ? 'Complete the word' :
     q?.type === 'mcq' ? 'Choose the meaning' : q?.type === 'reverse' ? 'Choose the word' :
     q?.type === 'cloze' ? 'Choose the missing word' : q?.type === 'clozeTyping' ? 'Fill in the blank' : 'Type the word';
 
@@ -84,8 +92,9 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
     if (s.finished) return;
     title.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-    if (intro && autoSpeakEnabled(localStorage.getItem(AUTO_SPEAK_KEY))) void speak(word.word);
-    return () => window.speechSynthesis?.cancel();
+    const request = new AbortController();
+    if (intro && autoSpeakEnabled(localStorage.getItem(AUTO_SPEAK_KEY))) void speak(word.word, { signal: request.signal });
+    return () => { request.abort(); window.speechSynthesis?.cancel(); };
   }, [s.turn, s.finished, intro, word]);
 
   const warning = error && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900">
@@ -104,6 +113,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
           <h2 className="mb-2 font-semibold">Review again</h2>
           {misses.map(r => <p key={r.index}><b>{s.words[r.index].word}</b> · {s.words[r.index].meaning}</p>)}
         </div>}
+        <SkillSummary session={s} />
         {warning}
         {saved === null ? error ? <button className="study-primary" onClick={() => void submit(s)}>Retry save</button> :
           <p role="status">Saving results…</p> : <>
@@ -122,9 +132,8 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
 
   const pronunciation = <button type="button" aria-label="Hear pronunciation" onClick={() => void speak(word.word)}
     className="tap-target inline-grid shrink-0 place-items-center rounded-full bg-blue-50 text-blue-700"><Volume2 size={20} /></button>;
-  const hint = q?.mask ? 'First missing letter · ' + q.missing![0] :
-    q?.type === 'mcq' ? word.example || 'Starts with ' + word.meaning[0] :
-    'Starts with ' + (q?.correctAnswer ?? word.word)[0] + ' · ' + Array.from(q?.correctAnswer ?? word.word).length + ' characters';
+  const hints = q ? hintsFor(q, word.meaning, word.wordType) : [];
+  const level = s.hintLevel ?? (s.hinted ? 1 : 0);
   return (
     <div className="mx-auto max-w-xl space-y-4 [overflow-wrap:anywhere]">
       <div className="flex items-center justify-between gap-3">
@@ -137,7 +146,11 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
         <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: 100 * completed / total + '%' }} />
       </div>
       {warning}
+      {s.historyUnavailable && <p className="text-sm text-amber-800">Recent history unavailable. Exercises adapt to this session only.</p>}
       <section key={s.turn} className={panel + ' space-y-5'}>
+        {task.round ? <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+          {task.round === 'final' ? 'Final challenge' : 'Next-day check'} · No hints
+        </p> : task.focus && !task.checks && <p className="text-sm font-semibold text-slate-600">Focus · {skills[task.focus]}</p>}
         <h2 ref={title} tabIndex={-1} className="text-xs font-bold uppercase tracking-widest text-blue-700 outline-none">{label}</h2>
         {intro && <>
           <div>
@@ -154,26 +167,30 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
         {q && <>
           <p className="text-xl font-semibold leading-relaxed">{q.prompt}</p>
           {(q.type === 'clozeTyping' || q.type === 'cloze') && <p className="text-sm text-slate-600">Meaning · {word.meaning}</p>}
+          {audio && !f && <Dictation word={word.word} onHeard={() => setHeardTurn(s.turn)} onSilence={() => update(silence(s))} />}
           {q.mask && <p aria-label={q.mask.split('').map(c => c === '_' ? 'blank' : c).join(' ')}
             className="rounded-xl bg-blue-50 p-3 text-center font-mono text-2xl font-bold tracking-widest text-blue-900">{q.mask}</p>}
           {!f && (q.options.length ? <div className="grid gap-2">
-            {q.options.map((option, i) => <button key={i} type="button"
-              className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 p-3 text-left font-medium hover:border-blue-500 hover:bg-blue-50"
+            {q.options.map((option, i) => <button key={i} type="button" disabled={blocked}
+              className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 p-3 text-left font-medium disabled:opacity-50 hover:border-blue-500 hover:bg-blue-50"
               onClick={() => update(answerCheck(s, option))}>
               <span className="rounded-lg bg-slate-100 px-2 py-1 text-sm text-slate-600">{'ABCD'[i]}</span>{option}
             </button>)}
-          </div> : <form className="space-y-3" onSubmit={event => { event.preventDefault(); update(answerCheck(s, input.trim())); }}>
+          </div> : <form className="space-y-3" onSubmit={event => { event.preventDefault(); if (!blocked) update(answerCheck(s, input.trim())); }}>
             <label className="block text-sm font-semibold text-slate-700">
               {q.mask ? 'Enter the missing letters in order or type the whole word' : 'Your answer'}
-              <input value={input} onChange={e => setInput(e.target.value)} autoComplete="off" autoCorrect="off"
+              <input disabled={blocked} value={input} onChange={e => setInput(e.target.value)} autoComplete="off" autoCorrect="off"
                 autoCapitalize="off" spellCheck={false} maxLength={Math.max(256, q.correctAnswer.length)}
                 className="mt-2 block min-h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-normal" />
             </label>
-            <button disabled={!input.trim()} className="study-primary w-full">Check</button>
+            <button disabled={blocked || !input.trim()} className="study-primary w-full">Check</button>
           </form>)}
-          {!f && <div className="flex flex-wrap items-center justify-between gap-2">
-            {s.hinted ? <p role="status" className="text-sm font-medium text-blue-800">{hint}</p> :
-              <button className={secondary + ' inline-flex items-center gap-2'} onClick={() => update({ ...s, hinted: true })}><CircleHelp size={16} /> Hint</button>}
+          {!f && level > 0 && <div role="status" className="space-y-1 rounded-xl bg-blue-50 p-3 text-sm font-medium text-blue-900">
+            {hints.slice(0, level).map((hint, i) => <p key={i}>{i + 1}. {hint}</p>)}
+          </div>}
+          {!f && !blocked && <div className="flex flex-wrap items-center justify-between gap-2">
+            {!task.round && level < hints.length &&
+              <button className={secondary + ' inline-flex items-center gap-2'} onClick={() => update(giveHint(s))}><CircleHelp size={16} /> {level ? 'Next hint' : 'Hint'}</button>}
             <button className={secondary} onClick={() => update(answerCheck(s, '', true))}>I don’t know</button>
           </div>}
           {f && <>
@@ -181,6 +198,8 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
               <p className="flex items-center gap-2 font-bold">{f.correct && <Check size={18} />}
                 {f.correct ? (s.hinted ? 'Correct with a hint' : 'Correct!') : f.near ? 'Almost! Check the spelling.' : 'Let’s review'}</p>
               {!f.correct && !f.skip && <p className="text-sm">Your answer · {f.response}</p>}
+              {f.spelling && <p className="font-semibold">{f.spelling.message}</p>}
+              {peer && <p className="border-b border-amber-200 pb-2">You chose <b>{peer.word}</b> · {peer.meaning}</p>}
               {q.mask && <p className="text-sm">Missing letters · <strong>{q.missing?.split('').join(' · ')}</strong></p>}
               <div className="flex items-center gap-2"><b>{word.word}</b>{pronunciation}</div>
               <p lang="vi">{word.meaning}</p>

@@ -42,6 +42,7 @@ async function test() {
       const send = json => route.fulfill({ json });
       try {
         if (action === 'user') return send(user);
+        if (action === 'quiz_results') return send((await query('select * from public.quiz_results order by created_at desc')).map(r => ({...r,quiz_result_folders:[]})));
         if (action === 'study_sessions') return send(legacy ? [legacy] : []);
         if (action === 'vocabularies') return send(rows);
         if (action === 'activity_summary_v2') return send({ answers_today: 0, reviews_today: 0, new_today: 0, due_now: 0, current_streak: 0 });
@@ -74,6 +75,8 @@ async function test() {
     await btn('Got it').click();
     await btn('Got it').click();
     await btn('Hint').click();
+    await btn('Next hint').click();
+    assert.equal((await draft()).hintLevel,2);
     const checkpoint = await draft();
     await btn('Pause').click();
     await page.waitForURL(origin+'/');
@@ -118,7 +121,25 @@ async function test() {
     assert.equal(await draft(),null);
     assert.equal(attempts.length,2);
     assert.equal(new Set(attempts).size,1);
-    assert.equal((await query('select * from public.quiz_results')).length,1);
+    const stored = await query('select * from public.quiz_results');
+    assert.equal(stored.length,1);
+    assert.equal(stored[0].answer_details.length,4);
+    for (const answer of stored[0].answer_details) {
+      assert.equal(answer.adaptive.filter(t => t.round === 'final').length,1);
+      assert(!('response' in answer) && !('answer' in answer));
+      assert(answer.adaptive.every(t => Object.keys(t).every(k => ['skill','outcome','round','peer'].includes(k))));
+    }
+    await page.getByText('Skills this session').click();
+    await width();
+    await page.screenshot({path:'build/learn-summary.png',fullPage:true});
+    await page.goto(origin+'/library');
+    await btn('Skills for '+rows[0].word).filter({visible:true}).click();
+    await page.getByText('Not tested').first().waitFor();
+    await page.getByText('Recall',{exact:true}).waitFor();
+    await width();
+    await page.screenshot({path:'build/learn-skills.png'});
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({state:'hidden'});
     assert.equal((await query('select * from public.review_logs')).length,4);
     assert.equal((await query("select * from public.learning_rewards_v2('UTC',5)"))[0].today_credits,4);
     assert.equal((await query('select * from public.vocabularies where interval_days=1 and repetitions=1')).length,4);
@@ -150,6 +171,99 @@ async function test() {
     assert.equal((await query('select * from public.review_logs')).length,5);
     assert.equal((await query("select * from public.learning_rewards_v2('UTC',5)"))[0].today_credits,4);
     console.log('Due-only quick review, three-miss limit, single mistake and no duplicate XP passed.');
+    rows = await query('select * from public.vocabularies');
+    // Simulate a browser voice and a device error. Never play speech or record actual audio.
+    await ctx.addInitScript(() => {
+      Object.defineProperty(window,'speechSynthesis',{value:{
+        getVoices:()=>[{lang:'en-US',name:'Fixture English'}], cancel(){},
+        speak(u){window.lastRate=u.rate; if (window.noVoice) u.onerror(); else u.onend();}
+      }});
+      window.SpeechSynthesisUtterance = class { constructor(text){this.text=text;} };
+    });
+    const snapshot = await query('select * from public.vocabularies order by id');
+    // Only the browser fixture sees these dates. The database must remain unchanged.
+    rows = [ {...rows[1],last_reviewed_at:new Date(Date.now()-86400000).toISOString(),next_review_at:new Date(0).toISOString()} ];
+    await page.goto(origin+'/study');
+    await btn('Start learning').click();
+    await page.getByText(/Next-day check · No hints/).waitFor();
+    assert.equal(await btn('Hint').count(),0);
+    await btn('End early').click();
+    await btn('End session').click();
+    await page.getByText(/No review dates changed/).waitFor();
+    rows = [{ ...rows[0],last_reviewed_at:null,id:crypto.randomUUID() }];
+    for (const failure of [false,true]) {
+      await page.goto(origin+'/study');
+      await page.getByLabel('Listening & dictation').check();
+      await btn('Customize session').click();
+      await page.getByText('Practice ahead',{exact:true}).click();
+      await btn('Start practice').click();
+      await btn('Listen').waitFor();
+      assert(await page.getByRole('textbox').isDisabled());
+      if (failure) await page.evaluate(()=>{window.noVoice=true;});
+      await btn('Play slowly').click();
+      await width();
+      if (failure) {
+        await page.getByText(/Audio unavailable/).waitFor();
+        await btn('Switch to text for this session').click();
+        assert.equal((await draft()).questions,0);
+      } else {
+        assert.equal(await page.evaluate(()=>window.lastRate),0.7);
+        await page.getByRole('textbox').fill(rows[0].word);
+        await btn('Check').click();
+        await btn('Continue').click();
+        await page.getByText(/Final challenge · No hints/).waitFor();
+        assert.equal(await btn('Hint').count(),0);
+      }
+      await page.getByRole('textbox').fill((await draft()).check.correctAnswer);
+      await btn('Check').click();
+      await btn('Continue').click();
+      await page.getByText(/Practice only. Your XP/).waitFor();
+    }
+    rows = ['affect', 'effect'].map((word,i)=>({...rows[0],word,example:'',meaning:i?'result':'influence',id:crypto.randomUUID()}));
+    await page.goto(origin+'/study');
+    await btn('Customize session').click();
+    await page.getByText('Practice ahead',{exact:true}).click();
+    await btn('Start practice').click();
+    await page.getByRole('textbox').waitFor();
+    const first = (await draft()).check.correctAnswer;
+    const second = first === 'affect' ? 'effect' : 'affect';
+    await page.getByRole('textbox').fill(second);
+    await btn('Check').click();
+    await page.getByText(/You chose/).waitFor();
+    await width();
+    await btn('Continue').click();
+    await page.getByRole('textbox').fill(second.slice(0,3)+'cet');
+    await btn('Check').click();
+    await page.getByText(/Swap/).waitFor();
+    await page.screenshot({path:'build/learn-spelling.png',fullPage:true});
+    await btn('Continue').click();
+    await page.getByText('Tell them apart').waitFor();
+    await page.getByRole('button',{name:new RegExp(first)}).first().click();
+    await btn('Continue').click();
+    assert.equal((await draft()).check.missing,'ec');
+    await btn('End early').click();
+    await btn('End session').click();
+    await page.getByText(/Practice only. Your XP/).waitFor();
+    rows = rows.map(r=>({...r,status:'new'}));
+    await page.goto(origin+'/study');
+    await page.getByLabel('Listening & dictation').check();
+    await btn('Start learning').click();
+    await btn('Got it').click();
+    await btn('Got it').click();
+    await page.getByRole('button',{name:/^A (affect|effect)/}).click();
+    await btn('Continue').click();
+    await page.getByText('Listen and choose',{exact:true}).waitFor();
+    const correct = page.getByRole('button',{name:new RegExp((await draft()).check.correctAnswer)});
+    assert(await correct.isDisabled());
+    await btn('Listen').click();
+    await correct.click();
+    await btn('Continue').click();
+    await btn('End early').click();
+    await btn('End session').click();
+    await page.getByText(/No review dates changed/).waitFor();
+    assert.deepEqual(await query('select * from public.vocabularies order by id'),snapshot);
+    assert.equal(attempts.length,3);
+    console.log('Adaptive JSON, skills, next-day, dictation, silent fallback and unchanged database passed.');
     rows = await query('select * from public.vocabularies');
     legacy = (await query('select * from public.start_study_session($1,false)', [rows.map(r=>r.id)]))[0];
     await page.setViewportSize({width:1280,height:800});

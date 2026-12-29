@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { WordSkills } from './WordSkills';
 import Link from 'next/link';
 import {
   Search,
@@ -61,6 +62,9 @@ export function VocabTable({
   onEditWord,
   onDeleteWord,
 }: VocabTableProps) {
+  const [selected, setSelected] = useState<DashboardWord>();
+  const skillButton = (word: DashboardWord) => <button type="button" onClick={() => setSelected(word)}
+    aria-label={'Skills for ' + word.word} className="min-h-11 px-2 text-xs font-semibold text-blue-700 hover:underline">Skills</button>;
   const [searchQuery, setSearchQuery] = useState(externalSearch);
   useEffect(() => setSearchQuery(externalSearch), [externalSearch]);
   const [statusFilter, setStatusFilter] = useState<VocabStatus | 'due' | 'all'>('all');
@@ -164,6 +168,7 @@ export function VocabTable({
 
   return (
     <section aria-label="Vocabulary list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {selected && <WordSkills word={selected} words={vocabularies} onClose={() => setSelected(undefined)} />}
       <div className="space-y-3 border-b border-slate-200 p-3 sm:p-5">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
@@ -292,6 +297,7 @@ export function VocabTable({
                     <td className="px-5 py-4">{getStatusBadge(vocab.status)}<p className="mt-1 text-[11px] text-slate-500">{formatDue(vocab)}</p></td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1.5">
+                        {skillButton(vocab)}
                         <button onClick={() => onEditWord(vocab)} aria-label={`Edit ${vocab.word}`} title="Edit word" className="tap-target inline-flex items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Edit className="h-4 w-4" /></button>
                         <button onClick={() => onDeleteWord(vocab.id)} aria-label={`Delete ${vocab.word}`} title="Delete word" className="tap-target inline-flex items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
                       </div>
@@ -323,6 +329,7 @@ export function VocabTable({
                   {/* Edit sits on the left and Delete alone on the right so a thumb aiming at one cannot land on the other. */}
                   <div className="mt-2 flex items-center justify-between gap-4">
                     <button onClick={() => onEditWord(vocab)} className="tap-target inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-blue-50 hover:text-blue-600"><Edit className="h-4 w-4" aria-hidden="true" /> Edit</button>
+                    {skillButton(vocab)}
                     <button onClick={() => onDeleteWord(vocab.id)} aria-label={`Delete ${vocab.word}`} className="tap-target inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 </div>

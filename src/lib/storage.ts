@@ -2,6 +2,7 @@ import { grammarEnabled } from '@/lib/grammar/api';
 import { supabase } from '@/lib/supabase';
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/types/database';
 import { DashboardWord, StudyWord, Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
+import { readTrials } from './adaptive';
 import type { QuizAnswer } from './quizBuilder';
 import { Rating } from './spacedRepetition';
 import type { ReviewChange, TodayActivity } from './dailyPlan';
@@ -217,6 +218,7 @@ function mapQuizResult(row: QuizResultRow, folderIds: string[] = []): QuizResult
         || typeof item.mode !== 'string' || typeof item.vocabulary_id !== 'string') return [];
       return [{
         mode: item.mode, vocabularyId: item.vocabulary_id, correct: item.correct === true,
+        adaptive: readTrials(item.adaptive),
         hinted: item.hinted === true, flagged: item.flagged === true,
       }];
     }) : [],
@@ -732,7 +734,8 @@ export const StorageService = {
       p_quiz_source: result.quizSource || 'random',
       p_quiz_format: result.quizFormat || 'mixed',
       p_folder_ids: result.folderIds || [],
-      p_answers: answers.map(({ question, selectedAnswer, isCorrect, hinted, flagged }) => ({
+      p_answers: answers.map(({ question, selectedAnswer, isCorrect, hinted, flagged, adaptive }) => ({
+        ...(adaptive?.length ? { adaptive: readTrials(adaptive) } : {}),
         vocabulary_id: question.vocab.id, mode: question.type, correct: isCorrect,
         hinted: Boolean(hinted), flagged: Boolean(flagged),
         response: selectedAnswer, answer: question.correctAnswer,

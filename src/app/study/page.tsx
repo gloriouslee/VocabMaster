@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
 import { ScopeSelector, StudyOptions } from '@/components/study/ScopeSelector';
 import { LearnSession } from '@/components/study/LearnSession';
+import { HISTORY_LIMIT, profilesFor } from '@/lib/adaptive';
 import { beginLearning, resumeLearning, type LearningSession } from '@/lib/learning';
 import { readLearning, writeLearning } from '@/lib/learningDraft';
 import { HAN_SCRIPT } from '@/lib/speech';
@@ -85,6 +86,7 @@ export default function StudyPage() {
   const [autoStart, setAutoStart] = useState(false);
   const [paramFolder, setParamFolder] = useState<string | null>(null);
   const [examGoal, setExamGoal] = useState<ExamGoal | null>(null);
+  const libraryOwner = useRef<string>();
   const autoStartHandledRef = useRef(false);
 
   useEffect(() => {
@@ -124,6 +126,7 @@ export default function StudyPage() {
             [words, todayActivity] = await Promise.all([StorageService.getStudyWords(), StorageService.getTodayActivity()]);
           }
         }
+        libraryOwner.current = owner;
         setFolders(nextFolders);
         setActivity(todayActivity);
         setVocabularies(words);
@@ -171,7 +174,7 @@ export default function StudyPage() {
   // The exam's final week locks new words and puts weak cards first; the day before is a light review.
   const finalWeek = finalWeekQueueOptions(examPhase(examGoal));
 
-  const saveAndStart = (queue: StudyWord[], practiceOnly: boolean, path: StudyOptions['path']) => {
+  const saveAndStart = (queue: StudyWord[], practiceOnly: boolean, path: StudyOptions['path'], audio = false) => {
     setIsStarting(true);
     const ids = queue.map((word) => word.id);
     StorageService.getWordDetails(ids)
@@ -182,8 +185,12 @@ export default function StudyPage() {
         const writing = window.localStorage.getItem('vocabmaster.chineseWritingEnabled') === 'true'
           && details.some(v => HAN_SCRIPT.test(v.word));
         if (path !== 'manual' && !writing) {
-          const owner = await StorageService.currentUserId();
-          setLearning(writeLearning(beginLearning(owner, details, practiceOnly)));
+          const owner = libraryOwner.current;
+          const history = path === 'learn' ? await StorageService.getQuizResults(HISTORY_LIMIT).catch(() => null) : [];
+          if (!owner || await StorageService.currentUserId() !== owner) throw Error('Account changed. Reload to study.');
+          setLearning(writeLearning(beginLearning(owner, details, practiceOnly, path === 'learn' ? {
+            profiles: profilesFor(history ?? []), audio, historyUnavailable: !history,
+          } : undefined)));
           return;
         }
         const session = await StorageService.startStudySession(ids, practiceOnly);
@@ -258,7 +265,7 @@ export default function StudyPage() {
         budgeted = ordered.filter(w => w.status !== 'new' || newIds.has(w.id)).slice(0, count);
       }
     }
-    saveAndStart(budgeted, options.includeNotDue, options.path);
+    saveAndStart(budgeted, options.includeNotDue, options.path, options.audio);
   };
   const startRef = useRef(handleStartStudy);
   startRef.current = handleStartStudy;

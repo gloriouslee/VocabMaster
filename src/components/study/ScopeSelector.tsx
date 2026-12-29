@@ -1,5 +1,6 @@
 'use client';
 
+import { isNextDayCheck } from '@/lib/adaptive';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmptyLibrary } from '@/components/common/EmptyLibrary';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -26,6 +27,7 @@ import type { ExamPhase } from '@/lib/examGoal';
 import { STUDY_MODE_LABELS, StudyMode } from '@/lib/cards';
 
 export interface StudyOptions {
+  audio?: boolean;
   path: 'learn' | 'quick' | 'manual';
   /** Folder ids (already expanded to include subfolders), or null for the whole library. */
   folderIds: string[] | null;
@@ -73,6 +75,7 @@ export function ScopeSelector({
   initialPracticeAhead = false,
   onStartStudy,
 }: ScopeSelectorProps) {
+  const [audio, setAudio] = useState(false);
   const [path, setPath] = useState<StudyOptions['path']>('learn');
   const [showOptions, setShowOptions] = useState(initialPracticeAhead);
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>(initialFolderIds);
@@ -116,6 +119,7 @@ export function ScopeSelector({
   const active = vocabularies.filter(isActive);
   const pausedCount = vocabularies.length - active.length;
   const scoped = active.filter(inScope);
+  const nextDay = !ahead && scoped.some(w => isNextDayCheck(w));
   const dueReviews = scoped.filter((word) => word.status !== 'new' && isDue(word)).length;
   const newWords = scoped.filter((word) => word.status === 'new').length;
   const plan = nextStep({
@@ -144,6 +148,7 @@ export function ScopeSelector({
       folderIds: scopeIds ? [...scopeIds] : null,
       selectedFolderIds: activeFolderIds,
       path,
+      audio: path === 'learn' && audio,
       includeNotDue: ahead,
       mode,
       minutes,
@@ -165,12 +170,13 @@ export function ScopeSelector({
     <div className="mx-auto max-w-3xl space-y-5">
       <PageHeader title="Learn & Practice" icon={Layers} illustrated
         description={manual ? 'Flip cards and rate your own recall.' : quick ? 'Type up to 10 due words from memory. No new words.' :
-          'Meet new words, then choose, complete and type them as they come back.'}>
+          nextDay ? 'Start with due words from yesterday, then practise your weaker skills.' :
+          'Exercises adapt to your mistakes. Finish with up to five words without hints.'}>
         <p className="text-sm font-semibold text-blue-800">
           {isLoading ? 'Preparing session…' : !availableCount ? 'No cards planned' : `${cardsLabel} planned · About ${manual ? estimateMinutes(availableCount) : budget.minutes} min`}
         </p>
       </PageHeader>
-      <section aria-label="Study plan" className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <section aria-label="Study plan" className="space-y-3 sm:space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Learning mode">
           {([['learn', 'Learn & Practice'], ['quick', 'Quick review']] as const).map(([value, label]) =>
             <button key={value} type="button" aria-pressed={path === value} onClick={() => setPath(value)}
@@ -214,7 +220,13 @@ export function ScopeSelector({
         {message && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{message}</p>}
 
         {!quick && <div className="grid grid-cols-4 items-stretch gap-1.5" role="group" aria-label="Session length">
-          <span className="col-span-4 mb-1 text-sm font-semibold text-slate-800">Session length</span>
+          <div className="col-span-4 flex flex-wrap items-center justify-between gap-x-2 text-sm font-semibold text-slate-800">
+            <span>Session length</span>
+            {path === 'learn' && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs">
+              <input type="checkbox" className="h-5 w-5 accent-blue-700" checked={audio} onChange={e => setAudio(e.target.checked)} />
+              Listening &amp; dictation
+            </label>}
+          </div>
           {([null, ...TIME_BUDGET_OPTIONS] as Array<TimeBudget | null>).map((option) => {
             const selected = option === minutes;
             return (

@@ -201,6 +201,8 @@ export function readSpeechPreferences(): { english: EnglishAccent; chinese: Chin
 export type SpeakResult = { status: 'spoken'; lang: SpeechLang } | { status: 'unsupported' } | { status: 'no-voice'; lang: SpeechLang };
 
 export interface SpeakOptions {
+  onPlayback?: (success: boolean) => void;
+  signal?: AbortSignal;
   /** Force a language instead of detecting it from the text. */
   lang?: SpeechLang;
   /** Speaking rate (1 is normal); see SLOW_RATE. */
@@ -220,7 +222,7 @@ function notify(message: string) {
  * Reads text aloud in the language it is written in. When the device has no voice for that
  * language a notice is shown (see SpeechNotice) instead of staying silent.
  */
-export async function speak(text: string, { lang: override, rate }: SpeakOptions = {}): Promise<SpeakResult> {
+export async function speak(text: string, { lang: override, rate, onPlayback, signal }: SpeakOptions = {}): Promise<SpeakResult> {
   const value = text.trim();
   if (!value) return { status: 'spoken', lang: 'en-US' };
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -241,12 +243,17 @@ export async function speak(text: string, { lang: override, rate }: SpeakOptions
     return { status: 'no-voice', lang };
   }
 
+  if (signal?.aborted) return { status: 'unsupported' };
   const synth = window.speechSynthesis;
   synth.cancel();
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = voice?.lang ?? lang;
   if (voice) utterance.voice = voice;
   utterance.rate = speechRate(lang, rate);
+  if (onPlayback) {
+    utterance.onend = () => onPlayback(true);
+    utterance.onerror = () => onPlayback(false);
+  }
   synth.speak(utterance);
   return { status: 'spoken', lang };
 }

@@ -39,6 +39,7 @@ export function needsSpeech(format: QuizFormat): boolean {
 }
 
 export interface QuizAnswer {
+  adaptive?: import('./adaptive').Trial[];
   question: QuizQuestion;
   selectedAnswer: string;
   isCorrect: boolean;

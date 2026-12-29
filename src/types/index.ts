@@ -92,7 +92,7 @@ export interface ReviewLog {
 }
 
 export interface QuizResult {
-  answers?: { mode: string; correct: boolean; hinted: boolean; flagged: boolean; vocabularyId: string }[];
+  answers?: { mode: string; correct: boolean; hinted: boolean; flagged: boolean; adaptive?: import('@/lib/adaptive').Trial[]; vocabularyId: string }[];
   id: string;
   createdAt: string;
   scorePercent: number;
