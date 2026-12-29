@@ -1,4 +1,6 @@
 'use client';
+import { grammarEnabled } from '@/lib/grammar/api';
+import { Subject, Tabs } from '@/components/grammar/Navigation';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -10,7 +12,11 @@ import { persistSetting } from '@/lib/settings';
 import { quizCountFor } from '@/lib/quizBuilder';
 import { Folder, MistakeLog, Vocabulary, WeakWordStats } from '@/types';
 
-export default function WeakWordsPage() {
+export default function Page() {
+  return <Subject area="weak-words"><VocabularyPage /></Subject>;
+}
+
+function VocabularyPage() {
   const router = useRouter();
   const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -73,7 +79,8 @@ export default function WeakWordsPage() {
   return (
     <Shell>
       <div className="space-y-6">
-        {loadError && (
+        {grammarEnabled && <Tabs area="weak-words" active="vocabulary" />}
+          {loadError && (
           <p role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
             <span>{loadError}</span>
             <button type="button" onClick={load} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Try again</button>

@@ -46,7 +46,7 @@ export function RecoveryGate({ children }: { children: React.ReactNode }) {
   return (
     <main className="grid min-h-svh place-items-center bg-slate-50 p-4">
       <section className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-sm font-bold text-blue-700">VocabMaster</p>
+        <p className="text-sm font-bold text-blue-700">LinguaDesk</p>
         <h1 className="text-2xl font-bold tracking-tight">{done ? 'Password updated' : user ? 'Choose a new password' : 'This link is invalid or expired'}</h1>
         {done || !user ? (
           <button className="study-primary w-full" onClick={() => window.location.replace(done ? '/' : '/auth')}>

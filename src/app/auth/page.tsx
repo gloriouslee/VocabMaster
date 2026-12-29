@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { StarterPreview } from '@/components/common/StarterPreview';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { GraduationCap, Mail, Lock, User, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { Brand } from '@/components/layout/Brand';
+import { Mail, Lock, User, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { recoveryLink, clearAuthTokensFromUrl, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { safeNextPath } from '@/lib/authRedirect';
 
@@ -21,7 +22,7 @@ export default function AuthPage() {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [editingPassword, setEditingPassword] = useState(false);
+
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
@@ -115,46 +116,15 @@ export default function AuthPage() {
 
   return (
     <main data-drawn className="grid min-h-svh bg-white lg:grid-cols-2 max-lg:grid-rows-[auto_1fr]">
-      <section
-        aria-label="VocabMaster"
-        className="relative isolate flex h-[clamp(120px,20svh,180px)] items-center overflow-hidden bg-blue-950 bg-[url('/illustrations/night.svg')] bg-[length:100%_225%] bg-[center_80%] px-[6%] text-white lg:h-full lg:min-h-[660px] lg:bg-[length:100%_100%]"
-      >
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-blue-950 via-blue-950/60 to-transparent lg:hidden" />
-        <div className="flex flex-col gap-3 lg:contents">
-          <div className="flex items-center gap-2.5 text-xl font-bold tracking-tight max-[360px]:text-base lg:absolute lg:left-[7%] lg:top-[5%] lg:text-2xl">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-blue-600 shadow-sm ring-1 ring-inset ring-white/20 lg:h-11 lg:w-11">
-              <GraduationCap aria-hidden="true" className="h-6 w-6 lg:h-7 lg:w-7" />
-            </span>
-            VocabMaster
-          </div>
-          <div className="lg:absolute lg:inset-x-0 lg:top-[18%] lg:portrait:top-[24%] lg:text-center">
-            <div className="mb-[clamp(1rem,4svh,2.75rem)] hidden px-6 lg:block">
-              <h2 className="text-[clamp(2.5rem,min(4.15vw,6.5svh),5rem)] font-bold leading-[1.09] tracking-[-0.03em]">
-                Learn a little.<br />
-                <span className="text-blue-200">Remember more.</span>
-              </h2>
-              <p className="mx-auto mt-4 text-[clamp(1rem,1.25vw,1.25rem)] leading-relaxed text-blue-100">
-                Daily IELTS flashcards with spaced reviews.
-              </p>
-            </div>
-            <StarterPreview className="border border-white/35 bg-white/10 px-4 text-white transition-colors hover:bg-white/20 max-[360px]:px-2" />
-          </div>
+      <section aria-label="LinguaDesk" className="relative flex flex-col justify-center overflow-hidden bg-blue-100 px-[7%] py-5 lg:min-h-[660px] lg:px-[10%] lg:py-24">
+        <div className="lg:absolute lg:top-10"><Brand /></div>
+        <div className="mt-3 max-w-[65%] lg:mt-0 lg:max-w-lg">
+          <h2 className="text-2xl font-bold leading-[1.07] tracking-[-0.045em] text-slate-900 sm:text-3xl lg:text-[clamp(42px,4vw,68px)]">Your English<br/>study desk.</h2>
+          <p className="mt-4 hidden max-w-sm text-lg leading-relaxed text-slate-700 lg:block">Learn new words, explore grammar in Vietnamese and practise with daily reviews.</p>
         </div>
-        <svg aria-hidden="true" viewBox="0 0 84 84" className="absolute right-[10%] top-[9%] hidden w-[10%] max-w-24 -rotate-12 drop-shadow-[0_0_22px_#fff2b66b] lg:block">
-          <defs>
-            <linearGradient id="moon" x2=".7" y2="1">
-              <stop stopColor="#fffce0"/><stop offset=".6" stopColor="#ffeb98"/><stop offset="1" stopColor="#ffc766"/>
-            </linearGradient>
-          </defs>
-          <path d="M39 5A37 37 0 1 0 78 52A34 34 0 0 1 39 5" fill="url(#moon)" />
-        </svg>
-        <Image
-          priority unoptimized
-          src={editingPassword || showPassword ? '/illustrations/reader.svg#shut' : '/illustrations/reader.svg'}
-          alt="A blue owl reading by moonlight"
-          width={520} height={450}
-          className="absolute bottom-[4%] right-[3%] w-[min(41%,21svh)] max-w-[182px] lg:bottom-[7%] lg:portrait:bottom-[16%] lg:right-1/2 lg:w-[min(75%,49svh)] lg:max-w-[620px] lg:translate-x-1/2"
-        />
+        <Image priority unoptimized src="/illustrations/desk.svg" alt="" width={560} height={335}
+          className="absolute right-2 bottom-3 w-[39%] max-w-[210px] lg:static lg:my-6 lg:max-h-[35svh] lg:w-full lg:max-w-lg lg:self-center lg:object-contain"/>
+        <div className="mt-3 lg:mt-0"><StarterPreview className="bg-white/80 px-4 text-blue-800 hover:bg-white" /></div>
       </section>
 
       <section className="flex items-center justify-center px-6 py-7 sm:px-10 lg:py-12">
@@ -164,7 +134,7 @@ export default function AuthPage() {
               {forgot ? 'Reset your password' : signingIn ? 'Welcome back' : 'Create your account'}
             </h1>
             <p className="mt-2 text-base text-slate-600">
-              {forgot ? 'Enter your email to receive a reset link.' : signingIn ? 'Sign in to continue learning.' : 'Save your words and track your progress.'}
+              {forgot ? 'Enter your email to receive a reset link.' : signingIn ? 'Sign in to continue learning.' : 'Save vocabulary, grammar exercises and progress.'}
             </p>
           </header>
 
@@ -251,7 +221,6 @@ export default function AuthPage() {
                   minLength={signingIn ? undefined : 6} required
                   placeholder={signingIn ? 'Enter your password' : 'At least 6 characters'}
                   value={password} onChange={(e) => setPassword(e.target.value)}
-                  onFocus={() => setEditingPassword(true)} onBlur={() => setEditingPassword(false)}
                   className={`${inputStyle} pr-12`}
                 />
                 <button

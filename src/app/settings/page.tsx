@@ -1,5 +1,7 @@
 'use client';
 
+import { GrammarPlan } from '@/components/grammar/Plan';
+import { grammar, grammarEnabled, type RestoreCounts } from '@/lib/grammar/api';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Settings } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -80,7 +82,7 @@ export default function SettingsPage() {
   const avatarInput = useRef<HTMLInputElement>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [nameDraft, setNameDraft] = useState('');
-  const [restorePreview, setRestorePreview] = useState<{ file: File; backup: ReturnType<typeof parseBackup>; foldersCreated: number; added: number; skipped: number } | null>(null);
+  const [restorePreview, setRestorePreview] = useState<{ counts?: RestoreCounts; file: File; backup: ReturnType<typeof parseBackup>; foldersCreated: number; added: number; skipped: number } | null>(null);
 
   const loadProfile = async () => {
     if (!supabase) return;
@@ -184,14 +186,17 @@ export default function SettingsPage() {
     setIsBusy(true);
     try {
       const [folders, words] = await Promise.all([StorageService.getFolders(), StorageService.getVocabularies()]);
-      const blob = new Blob([JSON.stringify(createBackup(folders, words), null, 2)], { type: 'application/json' });
+      const backup = createBackup(folders, words);
+      if (grammarEnabled) backup.grammar = await grammar('export').catch(() => undefined);
+      const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `vocabmaster-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `linguadesk-backup-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
-      say('backup', 'ok', `Exported ${words.length} words in ${folders.length} folders.`);
+      if (grammarEnabled && !backup.grammar) say('backup', 'error', 'Vocabulary downloaded. Grammar could not be exported. Retry to include grammar.');
+      else say('backup', 'ok', `Exported ${words.length} words in ${folders.length} folders.`);
     } catch (error) {
       say('backup', 'error', error instanceof Error ? error.message : 'Unable to export your library.');
     } finally {
@@ -204,7 +209,8 @@ export default function SettingsPage() {
     try {
       const backup = parseBackup(await file.text());
       const { words, folders } = await refreshLibrary();
-      setRestorePreview({ file, backup, ...previewBackupRestore(backup, folders, words) });
+      const counts = backup.grammar ? await grammar('preview', { backup: backup.grammar }) : undefined;
+      setRestorePreview({ counts, file, backup, ...previewBackupRestore(backup, folders, words) });
     } catch (error) {
       say('backup', 'error', error instanceof Error ? error.message : 'Unable to restore this backup.');
     } finally {
@@ -217,6 +223,7 @@ export default function SettingsPage() {
     if (!restorePreview) return;
     setIsBusy(true);
     try {
+      if (restorePreview.backup.grammar) await grammar('restore', { backup: restorePreview.backup.grammar });
       const result = await StorageService.restoreBackup(restorePreview.backup);
       say('backup', 'ok', `Restored ${result.added} words (${result.skipped} already existed) and created ${result.foldersCreated} folders.`);
       setRestorePreview(null);
@@ -311,9 +318,10 @@ export default function SettingsPage() {
         </Section>
 
         <Section id="daily-plan" title="Daily study plan" description="How much you want to study each day. These drive your dashboard goal and study sessions.">
+          {grammarEnabled && <GrammarPlan />}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="text-xs font-semibold text-slate-600">
-              Daily review goal
+              Vocabulary review goal
               <select value={prefs.dailyGoal} onChange={(event) => updatePrefs({ ...prefs, dailyGoal: Number(event.target.value) })} className={selectClass}>
                 {GOAL_OPTIONS.map((value) => <option key={value} value={value}>{value} cards</option>)}
               </select>
@@ -365,7 +373,7 @@ export default function SettingsPage() {
               {voices === null ? 'checking…' : <>English <strong>{voices.english}</strong> · Chinese <strong>{voices.chinese}</strong> · Japanese <strong>{voices.japanese}</strong> · Korean <strong>{voices.korean}</strong></>}
             </p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => void speak('Hello, welcome to VocabMaster.')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Test English voice</button>
+              <button type="button" onClick={() => void speak('Hello, welcome to LinguaDesk.')} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Test English voice</button>
               <button type="button" onClick={() => void speak(chineseTestText(chinese))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Test selected Chinese voice</button>
             </div>
             {voices !== null && voices.chinese === 0 && <p className="text-xs text-amber-800">{missingVoiceMessage(chinese)}</p>}
@@ -431,7 +439,7 @@ export default function SettingsPage() {
           </div>
         </Section>
 
-        <Section id="backup-restore" title="Backup and restore" description="Download your folders, words, and review schedules as a JSON file, or restore one additively. Quiz history, mistake logs, and account settings are not included; restoring never deletes anything.">
+        <Section id="backup-restore" title="Backup and restore" description="Download words, folders and schedules. Grammar history restores to the original account, keeping newer progress. Published sets remain managed by their publishers. Vocabulary quiz history and mistake logs are excluded.">
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={() => void handleExport()} disabled={isBusy} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">Download backup</button>
             <button type="button" onClick={() => fileInput.current?.click()} disabled={isBusy} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Restore from file…</button>
@@ -450,9 +458,10 @@ export default function SettingsPage() {
           {restorePreview && (
             <section aria-labelledby="restore-title" className="rounded-xl border border-blue-200 bg-blue-50 p-4">
               <h3 id="restore-title" className="font-bold text-slate-900">Review this restore</h3>
+              {restorePreview.counts&&<p>Grammar answers · {restorePreview.counts.new} new · {restorePreview.counts.duplicates} duplicates · {restorePreview.counts.conflicts} unavailable versions</p>}
               <p className="mt-1 text-sm text-slate-700">{restorePreview.file.name}: add {restorePreview.added} words and create {restorePreview.foldersCreated} folders. {restorePreview.skipped} words will be skipped because they already exist in the matching folder. Nothing will be deleted.</p>
               <div className="mt-3 flex gap-2">
-                <button type="button" onClick={() => void confirmRestore()} disabled={isBusy} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-60">{isBusy ? 'Restoring…' : 'Restore backup'}</button>
+                <button type="button" onClick={() => void confirmRestore()} disabled={isBusy||!!restorePreview.counts?.conflicts} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-60">{isBusy ? 'Restoring…' : 'Restore backup'}</button>
                 <button type="button" onClick={() => { setRestorePreview(null); if (fileInput.current) fileInput.current.value = ''; }} disabled={isBusy} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700">Cancel</button>
               </div>
             </section>

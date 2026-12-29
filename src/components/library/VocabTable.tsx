@@ -143,7 +143,7 @@ export function VocabTable({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `vocabmaster-words-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `linguadesk-words-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   };

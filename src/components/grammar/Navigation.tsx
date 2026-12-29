@@ -1,0 +1,63 @@
+'use client';
+import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, type ReactNode } from 'react';
+import { grammarEnabled } from '@/lib/grammar/api';
+import { Shell } from '@/components/layout/Shell';
+const Practice = dynamic(() => import('./Practice'));
+const Import = dynamic(() => import('./Import'));
+const Errors = dynamic(() => import('./Errors'));
+const paths = { quiz: '/quiz', import: '/import', 'weak-words': '/weak-words' };
+type Area = keyof typeof paths;
+export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'grammar' | 'cards' }) {
+  const path = paths[area];
+  const tabs = [
+    ...(area === 'quiz' ? [['cards', 'Flashcards', '/study']] : []),
+    ['vocabulary', area === 'quiz' ? 'Vocabulary quiz' : area === 'import' ? 'Vocabulary' : 'Weak words', path],
+    [
+      'grammar',
+      area === 'quiz' ? 'Grammar' : area === 'import' ? 'Grammar exercises' : 'Grammar errors',
+      path + '?subject=grammar',
+    ],
+  ];
+  return (
+    <nav
+      aria-label={area === 'quiz' ? 'Practice' : area === 'import' ? 'Import type' : 'Mistakes'}
+      className="mx-auto mb-5 flex max-w-3xl rounded-xl border border-slate-200 bg-white p-1 text-center text-sm font-semibold"
+    >
+      {tabs.map(([key, label, href]) => (
+        <Link
+          key={key}
+          href={href}
+          aria-current={key === active ? 'page' : undefined}
+          className={
+            'flex min-h-11 flex-1 items-center justify-center rounded-lg px-1 text-xs sm:text-sm ' +
+            (key === active ? 'bg-blue-100 text-blue-900' : 'text-slate-600 hover:bg-slate-50')
+          }
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+function Switch({ area, children }: { area: Area; children: ReactNode }) {
+  const params = useSearchParams();
+  if (params.get('subject') !== 'grammar') return children;
+  if (area === 'quiz') return <Practice key={params.toString()} />;
+  return (
+    <Shell>
+      <Tabs area={area} active="grammar" />
+      {area === 'import' ? <Import /> : <Errors />}
+    </Shell>
+  );
+}
+export function Subject({ area, children }: { area: Area; children: ReactNode }) {
+  if (!grammarEnabled) return children;
+  return (
+    <Suspense fallback={<p className="p-6">Loading…</p>}>
+      <Switch area={area}>{children}</Switch>
+    </Suspense>
+  );
+}

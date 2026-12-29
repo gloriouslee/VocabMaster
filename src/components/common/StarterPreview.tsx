@@ -51,7 +51,7 @@ export function StarterPreview({ className }: { className: string }) {
                 </>
               ) : (
                 <>
-                  <Image src="/illustrations/reader.svg" alt="" width={94} height={81} unoptimized />
+                  <Image src="/illustrations/desk.svg" alt="" width={132} height={79} unoptimized />
                   <p className="mt-2 text-sm text-slate-700">Can you recall the meaning?</p>
                 </>
               )}

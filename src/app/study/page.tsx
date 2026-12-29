@@ -1,4 +1,6 @@
 'use client';
+import { grammarEnabled } from '@/lib/grammar/api';
+import { Tabs } from '@/components/grammar/Navigation';
 
 import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -353,6 +355,7 @@ export default function StudyPage() {
 
         {!sessionQueue || !studySession ? (
           <>
+          {grammarEnabled && <Tabs area="quiz" active="cards" />}
           {finalWeek.note && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">{finalWeek.note}</p>}
           {undoSpread && (
             <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm text-emerald-900">

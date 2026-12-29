@@ -1,0 +1,67 @@
+[
+  [
+    "TopicCode",
+    "Type",
+    "Prompt",
+    "Answer",
+    "OptionA",
+    "OptionB",
+    "OptionC",
+    "OptionD",
+    "Alternatives",
+    "Explanation",
+    "ExerciseID"
+  ],
+  [
+    "S03",
+    "mcq",
+    "The cost of these books ___ too high.",
+    "B",
+    "are",
+    "is",
+    "be",
+    "were",
+    "",
+    "Chủ ngữ chính là cost, số ít. Cụm of these books bổ nghĩa cho cost.",
+    "DEMO-01"
+  ],
+  [
+    "T03",
+    "gap",
+    "I ___ (finish) the report yesterday.",
+    "finished",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Yesterday chỉ một thời điểm đã kết thúc nên dùng quá khứ đơn.",
+    "DEMO-02"
+  ],
+  [
+    "V03",
+    "correct",
+    "Sửa dạng động từ trong câu sau. She enjoys to read at night.",
+    "She enjoys reading at night.",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Sau enjoy, động từ bổ sung có dạng V-ing.",
+    "DEMO-03"
+  ],
+  [
+    "C02",
+    "rewrite",
+    "Viết lại với Despite và cụm danh từ the rain. Although it rained, we played outside.",
+    "Despite the rain, we played outside.",
+    "",
+    "",
+    "",
+    "",
+    "We played outside despite the rain.",
+    "Despite đi với cụm danh từ. Có thể chuyển cụm này xuống cuối câu.",
+    "DEMO-04"
+  ]
+]

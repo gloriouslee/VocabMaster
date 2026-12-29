@@ -3,12 +3,17 @@
 @tailwind utilities;
 
 @layer base {
+  :root { color-scheme: light; accent-color: #116759; }
+  body { text-rendering: optimizeLegibility; }
+  h1, h2, h3 { text-wrap: pretty; }
+  :where(a, button, summary, input, select, textarea) { scroll-margin-block: 5rem; }
+  :where(input, select, textarea):disabled { cursor: not-allowed; }
   body {
     @apply bg-slate-50 text-slate-900 antialiased;
   }
 
   :where(button, a, summary, input, select, textarea):focus-visible {
-    outline: 3px solid #2563eb;
+    outline: 3px solid #116759;
     outline-offset: 3px;
   }
 }

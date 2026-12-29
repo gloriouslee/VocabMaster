@@ -1,3 +1,4 @@
+import { grammarEnabled } from '@/lib/grammar/api';
 import { supabase } from '@/lib/supabase';
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/types/database';
 import { DashboardWord, StudyWord, Folder, Vocabulary, QuizResult, MistakeLog, PlannedImportFolder, UserStats, WordType, VocabularyImportBatch, WeakWordStats, RetentionBucket, RetentionBucketName } from '@/types';
@@ -314,7 +315,15 @@ async function activitySummary(): Promise<ActivityRow> {
   const key = userId + '/' + zone;
   const pending = activityRequests.get(key);
   if (pending) return pending;
-  const request = Promise.resolve(client().rpc('activity_summary', { p_timezone: zone }).single())
+  const args = { p_timezone: zone };
+  const request = Promise.resolve(client().rpc(grammarEnabled ? 'activity_summary_v2' : 'activity_summary', args).single())
+    .then(result => {
+      const missing = result.error?.code === 'PGRST202' || result.error?.code === '42883';
+      if (grammarEnabled && (missing || (!result.error && result.data?.answers_today == null))) {
+        return client().rpc('activity_summary', args).single();
+      }
+      return result;
+    })
     .then(({ data, error }) => {
       if (error?.code === 'PGRST202' || error?.code === '42883') return legacyActivity(userId);
       if (error) throw error;
@@ -755,10 +764,12 @@ export const StorageService = {
   },
 
   async getLearningRewards() {
-    const { data, error } = await client().rpc('learning_rewards', {
-      p_goal: DAILY_CHALLENGE,
-      p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    }).single();
+    const args = { p_goal: DAILY_CHALLENGE, p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' };
+    if (grammarEnabled) {
+      const res = await client().rpc('learning_rewards_v2', args).single();
+      if (res.data?.total_credits != null) return res.data;
+    }
+    const { data, error } = await client().rpc('learning_rewards', args).single();
     if (error) throw error;
     return data;
   },

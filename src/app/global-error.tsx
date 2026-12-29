@@ -27,7 +27,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-2xl font-bold text-red-600" aria-hidden="true">
               !
             </div>
-            <h1 className="mt-5 text-xl font-bold text-slate-900">VocabMaster could not load</h1>
+            <h1 className="mt-5 text-xl font-bold text-slate-900">LinguaDesk could not load</h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
               Something broke before the app could start. Your words and review history are safe on the server.
             </p>

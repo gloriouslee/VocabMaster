@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import { grammarEnabled } from '@/lib/grammar/api';
+import { Brand } from './Brand';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { TodayCard, TodaySummary } from './TodayCard';
@@ -9,9 +10,9 @@ import {
   FolderTree,
   FileSpreadsheet,
   Layers,
-  HelpCircle,
+  BookOpen,
   AlertCircle,
-  GraduationCap,
+  ListChecks,
   Settings,
   Compass,
 } from 'lucide-react';
@@ -20,93 +21,48 @@ export function Sidebar({ onNavigate, today = null }: { onNavigate?: () => void;
   const pathname = usePathname();
 
   const navItems = [
-    {
-      label: 'Dashboard',
-      href: '/',
-      icon: LayoutDashboard,
-      active: pathname === '/',
-    },
-    {
-      label: 'Vocabulary Library',
-      href: '/library',
-      icon: FolderTree,
-      active: pathname === '/library',
-    },
-    {
-      label: 'Explore',
-      href: '/explore',
-      icon: Compass,
-      active: pathname.startsWith('/explore'),
-    },
-    {
-      label: 'Import Vocab',
-      href: '/import',
-      icon: FileSpreadsheet,
-      active: pathname === '/import',
-    },
-    {
-      label: 'Flashcard Study',
-      href: '/study',
-      icon: Layers,
-      active: pathname === '/study',
-    },
-    {
-      label: 'Quiz & Practice',
-      href: '/quiz',
-      icon: HelpCircle,
-      active: pathname === '/quiz',
-    },
-    {
-      label: 'Weak Words',
-      href: '/weak-words',
-      icon: AlertCircle,
-      active: pathname === '/weak-words',
-    },
-    {
-      label: 'Settings',
-      href: '/settings',
-      icon: Settings,
-      active: pathname === '/settings',
-    },
-  ];
+    { label: 'Home', href: '/', icon: LayoutDashboard },
+    { label: 'Vocabulary', href: '/library', icon: FolderTree },
+    ...(grammarEnabled
+      ? [{ label: 'Grammar', href: '/grammar', icon: BookOpen }]
+      : [{ label: 'Flashcard study', href: '/study', icon: Layers }]),
+    { label: grammarEnabled ? 'Practice' : 'Quiz & Practice', href: '/quiz', icon: ListChecks },
+    { label: grammarEnabled ? 'Mistakes' : 'Weak words', href: '/weak-words', icon: AlertCircle },
+    { label: 'Import', href: '/import', icon: FileSpreadsheet },
+    { label: 'Explore', href: '/explore', icon: Compass },
+    { label: 'Settings', href: '/settings', icon: Settings },
+  ].map((item) => ({
+    ...item,
+    active:
+      pathname === item.href ||
+      pathname.startsWith(item.href + '/') ||
+      (grammarEnabled && item.href === '/quiz' && pathname === '/study'),
+  }));
 
   return (
-    <aside className="w-64 h-full bg-slate-900 text-slate-100 flex flex-col border-r border-slate-800 shadow-xl">
-      {/* Brand Header */}
-      <div className="p-5 border-b border-slate-800 flex items-center space-x-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
-          <GraduationCap className="w-6 h-6 text-white" />
-        </div>
-        <div>
-          <h1 className="font-bold text-lg text-white leading-tight flex items-center gap-1.5">
-            VocabMaster
-          </h1>
-          <p className="text-xs text-slate-400">Spaced Repetition & Recall</p>
-        </div>
+    <aside className="w-64 h-full overflow-y-auto bg-white flex flex-col border-r border-slate-200">
+      <div className="flex min-h-20 items-center px-6">
+        <Brand onClick={onNavigate} />
       </div>
-
-      {/* Main Navigation */}
-      <div className="px-3 py-4 flex-1 space-y-6 overflow-y-auto">
+      <div className="px-4 py-4 flex-1">
         <div>
-          <p className="px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-            Main Menu
-          </p>
-          <nav className="space-y-1">
+          <nav aria-label="Main menu" className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
                 <Link
                   key={item.href}
+                  style={item.href === '/import' ? { marginTop: '1.5rem' } : undefined}
                   href={item.href}
                   onClick={onNavigate}
                   aria-current={item.active ? 'page' : undefined}
-                  className={`flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                  className={`flex items-center space-x-3 px-4 min-h-12 rounded-xl text-[15px] font-medium transition-colors ${
                     item.active
-                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 font-semibold'
-                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      ? 'bg-blue-100 text-blue-800 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 ${item.active ? 'text-white' : 'text-slate-400'}`} />
+                  <Icon className={`h-[19px] w-[19px] ${item.active ? 'text-blue-700' : 'text-slate-500'}`} />
                   <span>{item.label}</span>
                 </Link>
               );

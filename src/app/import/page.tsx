@@ -1,4 +1,6 @@
 'use client';
+import { grammarEnabled } from '@/lib/grammar/api';
+import { Subject, Tabs } from '@/components/grammar/Navigation';
 
 import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -10,7 +12,11 @@ import { createFolderResolver } from '@/lib/excelCsvParser';
 import { DEFAULT_LEVEL } from '@/lib/vocabDefaults';
 import { Folder, PlannedImportFolder, Vocabulary, VocabularyImportBatch } from '@/types';
 
-export default function ImportPage() {
+export default function Page() {
+  return <Subject area="import"><VocabularyPage /></Subject>;
+}
+
+function VocabularyPage() {
   const [existingVocabularies, setExistingVocabularies] = useState<Vocabulary[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [batches, setBatches] = useState<VocabularyImportBatch[]>([]);
@@ -103,7 +109,8 @@ export default function ImportPage() {
   return (
     <Shell>
       <div className="mx-auto max-w-5xl space-y-5">
-        <PageHeader title="Import words" icon={FileSpreadsheet} illustrated
+        {grammarEnabled && <Tabs area="import" active="vocabulary" />}
+          <PageHeader title="Import words" icon={FileSpreadsheet} illustrated
           description="Upload a file or paste a list. Check the words before adding them to your library." />
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
         {notice && <p role="status" className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" />{notice}</p>}

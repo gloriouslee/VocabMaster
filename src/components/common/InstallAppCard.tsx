@@ -36,11 +36,11 @@ export function InstallAppCard() {
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div>
-        <h2 className="text-base font-bold text-slate-900">Use VocabMaster like an app</h2>
-        <p className="mt-0.5 text-xs text-slate-500">Add an icon to your phone home screen and open VocabMaster in its own app window. Internet is still needed to sync your library.</p>
+        <h2 className="text-base font-bold text-slate-900">Use LinguaDesk like an app</h2>
+        <p className="mt-0.5 text-xs text-slate-500">Add an icon to your phone home screen and open LinguaDesk in its own app window. Internet is still needed to sync your library.</p>
       </div>
       {installed ? (
-        <p role="status" className="text-sm font-semibold text-emerald-700">VocabMaster is installed on this device.</p>
+        <p role="status" className="text-sm font-semibold text-emerald-700">LinguaDesk is installed on this device.</p>
       ) : prompt ? (
         <button type="button" onClick={() => void install()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"><Download className="h-4 w-4" />Install app</button>
       ) : isApple ? (

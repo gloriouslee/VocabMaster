@@ -126,7 +126,7 @@ function describe(step: NextStep, reviewsToday: number, dailyGoal: number, examP
 }
 
 const tones = {
-  blue: { card: 'border-blue-100 bg-gradient-to-r from-white to-blue-50', icon: 'bg-blue-600 text-white', primary: 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20' },
+  blue: { card: 'border-blue-100 bg-blue-50', icon: 'bg-blue-600 text-white', primary: 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20' },
   amber: { card: 'border-amber-200 bg-amber-50', icon: 'bg-amber-500 text-white', primary: 'bg-amber-700 hover:bg-amber-800 shadow-amber-500/20' },
   emerald: { card: 'border-emerald-100 bg-emerald-50/60', icon: 'bg-emerald-600 text-white', primary: 'bg-emerald-700 hover:bg-emerald-800 shadow-emerald-500/20' },
 };
@@ -152,20 +152,20 @@ export function NextStepCard({ step, reviewsToday, dailyGoal, examPhase, resume 
   return (
     <section data-drawn aria-label="Next step" className={`relative isolate overflow-hidden rounded-2xl border p-5 shadow-sm lg:p-6 ${tone.card}`}>
       <Image
-        src={!resume && (step.kind === 'all-done' || step.kind === 'plan-complete') ? '/illustrations/reader.svg#shut' : '/illustrations/reader.svg'}
-        alt="" width={520} height={450} unoptimized
-        className="absolute right-[4%] top-1/2 -z-10 hidden w-[22%] max-w-[184px] -translate-y-1/2 lg:block"
+        src="/illustrations/desk.svg"
+        alt="" width={560} height={335} unoptimized
+        className="absolute right-[4%] top-1/2 -z-10 hidden w-[22%] max-w-[184px] -translate-y-1/2 2xl:block"
       />
-      <div className="flex items-start gap-3 lg:w-[72%]">
+      <div className="flex items-start gap-3 2xl:w-[72%]">
         <span className={`hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm ${tone.icon}`}><Icon className="h-5 w-5" /></span>
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{resume ? 'In progress' : 'Today · All topics'}</p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{content.headline}</h1>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{resume ? 'In progress' : 'Vocabulary'}</p>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{content.headline}</h2>
           <p className="mt-1 text-sm text-slate-600">{content.detail}</p>
           {examNote && <p className="mt-1 text-xs font-semibold text-amber-700">{examNote}</p>}
         </div>
       </div>
-      <div className="mt-4 flex flex-col gap-2 sm:ml-14 sm:flex-row sm:flex-wrap lg:w-[65%]">
+      <div className="mt-4 flex flex-col gap-2 sm:ml-14 sm:flex-row sm:flex-wrap 2xl:w-[65%]">
         <Link href={content.primary.href} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition-colors ${tone.primary}`}>
           <PrimaryIcon className={`h-4 w-4 ${PrimaryIcon === Play ? 'fill-current' : ''}`} />
           <span>{content.primary.label}</span>

@@ -594,6 +594,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      grammar_request: { Args: { op: string; p: Json; tz: string }; Returns: Json }
+      activity_summary_v2: Database['public']['Functions']['activity_summary']
+      learning_rewards_v2: {
+        Args: { p_timezone: string; p_goal: number }
+        Returns: (Database['public']['Functions']['learning_rewards']['Returns'][number] & { grammar_total: number; grammar_today: number })[]
+      }
       reschedule_reviews: {
         Args: { p_changes: Json }
         Returns: number

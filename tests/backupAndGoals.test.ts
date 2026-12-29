@@ -33,7 +33,7 @@ describe('backup', () => {
 
   it('rejects files that are not backups', () => {
     expect(() => parseBackup('nope')).toThrow('valid JSON');
-    expect(() => parseBackup('{"hello":1}')).toThrow('not a VocabMaster backup');
+    expect(() => parseBackup('{"hello":1}')).toThrow('not a LinguaDesk backup');
     expect(() => parseBackup(JSON.stringify({ app: 'vocabmaster', version: 99, folders: [], vocabularies: [] }))).toThrow('newer version');
   });
 

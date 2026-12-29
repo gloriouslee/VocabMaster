@@ -1,4 +1,6 @@
 'use client';
+import { grammarEnabled } from '@/lib/grammar/api';
+import { Subject, Tabs } from '@/components/grammar/Navigation';
 
 import { HelpCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -119,7 +121,11 @@ function QuizParamBridge({ onChange }: { onChange: (params: QuizParams) => void 
   return null;
 }
 
-export default function QuizPage() {
+export default function Page() {
+  return <Subject area="quiz"><VocabularyPage /></Subject>;
+}
+
+function VocabularyPage() {
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
   const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
@@ -409,7 +415,8 @@ export default function QuizPage() {
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
         {step === 'config' ? (
           <div className="mx-auto max-w-3xl">
-            <PageHeader icon={HelpCircle} title="Quiz & practice" illustrated
+            {grammarEnabled && <Tabs area="quiz" active="vocabulary" />}
+          <PageHeader icon={HelpCircle} title="Quiz & practice" illustrated
               description="Choose a goal, then test your recall with your own words." />
           </div>
         ) : <h1 className="sr-only">{step === 'summary' ? 'Quiz results' : 'Quiz in progress'}</h1>}

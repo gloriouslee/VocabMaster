@@ -45,7 +45,7 @@ export function ReportDialog({ collectionId, onClose, onReported }: ReportDialog
       >
         <div>
           <h2 id="report-dialog-title" className="text-base font-bold text-slate-900">Report this collection</h2>
-          <p className="mt-1 text-xs text-slate-500">Tell us what is wrong. Reports are private and reviewed by the VocabMaster team.</p>
+          <p className="mt-1 text-xs text-slate-500">Tell us what is wrong. Reports are private and reviewed by the LinguaDesk team.</p>
         </div>
 
         <fieldset className="space-y-2">

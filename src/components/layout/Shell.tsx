@@ -156,7 +156,7 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
   if (!authReady || (requireAuth && !userEmail)) {
     return (
       <div className="flex min-h-screen bg-slate-50 font-sans text-slate-900 antialiased" aria-busy="true">
-        <div className="hidden min-h-screen w-64 bg-slate-900 text-slate-100 md:block" />
+        <div className="hidden min-h-screen w-64 bg-white text-slate-100 md:block" />
         <div className="flex-1 flex flex-col min-w-0">
           <header className="h-16 bg-white border-b border-slate-200" />
           <main className="flex-1 p-6 md:p-8 max-w-[1600px] w-full mx-auto" />

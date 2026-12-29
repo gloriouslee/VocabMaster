@@ -1,7 +1,7 @@
 import type { Folder, Vocabulary, VocabStatus, WordType } from '@/types';
 import { normalizeWord } from './normalizeWord';
 
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 export const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_BACKUP_WORDS = 50_000;
 export const MAX_BACKUP_FOLDERS = 5_000;
@@ -39,7 +39,8 @@ export interface BackupWord {
 }
 
 export interface Backup {
-  app: 'vocabmaster';
+  grammar?: import('@/types/database').Json;
+  app: 'linguadesk' | 'vocabmaster';
   version: number;
   exportedAt: string;
   folders: BackupFolder[];
@@ -51,7 +52,7 @@ const STATUSES: VocabStatus[] = ['new', 'learning', 'mastered'];
 
 export function createBackup(folders: Folder[], vocabularies: Vocabulary[], now = new Date()): Backup {
   return {
-    app: 'vocabmaster',
+    app: 'linguadesk',
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
     folders: folders.map((folder) => ({ id: folder.id, name: folder.name, parentId: folder.parentId })),
@@ -119,7 +120,7 @@ export function previewBackupRestore(backup: Backup, currentFolders: Folder[], c
   return { foldersCreated, added, skipped: backup.vocabularies.length - added };
 }
 
-/** Parses and validates a backup file; throws a readable error if it is not a VocabMaster backup. */
+/** Parses and validates a backup file; throws a readable error if it is not a LinguaDesk backup. */
 export function parseBackup(text: string): Backup {
   if (new TextEncoder().encode(text).byteLength > MAX_BACKUP_FILE_BYTES) {
     throw new Error('This backup is larger than 25 MB. Export a smaller library or split the backup before restoring.');
@@ -131,11 +132,11 @@ export function parseBackup(text: string): Backup {
     throw new Error('This file is not valid JSON.');
   }
   const data = raw as Partial<Backup> | null;
-  if (!data || data.app !== 'vocabmaster' || !Array.isArray(data.folders) || !Array.isArray(data.vocabularies)) {
-    throw new Error('This file is not a VocabMaster backup.');
+  if (!data || (data.app !== 'vocabmaster' && data.app !== 'linguadesk') || !Array.isArray(data.folders) || !Array.isArray(data.vocabularies)) {
+    throw new Error('This file is not a LinguaDesk backup.');
   }
   if (typeof data.version !== 'number' || data.version > BACKUP_VERSION) {
-    throw new Error('This backup was created by a newer version of VocabMaster.');
+    throw new Error('This backup was created by a newer version of LinguaDesk.');
   }
   if (data.folders.length > MAX_BACKUP_FOLDERS || data.vocabularies.length > MAX_BACKUP_WORDS) {
     throw new Error(`Backups can contain up to ${MAX_BACKUP_FOLDERS.toLocaleString()} folders and ${MAX_BACKUP_WORDS.toLocaleString()} words.`);
@@ -174,7 +175,7 @@ export function parseBackup(text: string): Backup {
     }];
   });
 
-  return { app: 'vocabmaster', version: data.version, exportedAt: isText(data.exportedAt) ? data.exportedAt : '', folders, vocabularies };
+  return { app: data.app, version: data.version, ...(data.version === 2 && data.grammar ? { grammar: data.grammar } : {}), exportedAt: isText(data.exportedAt) ? data.exportedAt : '', folders, vocabularies };
 }
 
 /** Orders folders so every parent comes before its children (cycles and missing parents become roots). */

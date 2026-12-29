@@ -38,17 +38,17 @@ export function OnboardingCard({ onAddStarterPack }: OnboardingCardProps) {
 
   return (
     <section data-drawn aria-label="Get started" className="space-y-6">
-      <div className="relative isolate overflow-hidden rounded-3xl bg-blue-950 bg-[url('/illustrations/night.svg')] bg-[length:100%_155%] bg-bottom p-5 text-white sm:p-8 xl:p-10">
+      <div className="relative isolate overflow-hidden rounded-3xl bg-blue-950 p-5 text-white sm:p-8 xl:p-10">
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-blue-950 via-blue-950/90 to-blue-950/20" />
         <Image
-          src="/illustrations/reader.svg" alt="" width={520} height={450} unoptimized
+          src="/illustrations/desk.svg" alt="" width={560} height={335} unoptimized
           className="absolute right-3 top-4 -z-10 w-[28%] max-w-[98px] sm:right-[3%] sm:top-1/2 sm:w-[32%] sm:max-w-[315px] sm:-translate-y-1/2"
         />
         <div className="sm:w-[63%]">
           <p className="text-sm font-semibold text-blue-200">IELTS starter pack</p>
-          <h1 className="mt-2 min-h-12 max-w-[70%] sm:min-h-0 text-2xl font-bold tracking-tight sm:max-w-none lg:text-3xl xl:text-4xl">
+          <h2 className="mt-2 min-h-12 max-w-[70%] sm:min-h-0 text-2xl font-bold tracking-tight sm:max-w-none lg:text-3xl xl:text-4xl">
             Start with {STARTER_PACK_SIZE} words
-          </h1>
+          </h2>
           <p className="mt-4 max-w-md text-sm leading-6 text-blue-50 lg:text-base">
             Learn words across {STARTER_PACK.length} topics with Vietnamese meanings and English examples. We’ll schedule your reviews.
           </p>
@@ -72,7 +72,7 @@ export function OnboardingCard({ onAddStarterPack }: OnboardingCardProps) {
       </div>
 
       <div>
-        <h2 className="mb-3 text-lg font-bold text-slate-900">Other ways to get started</h2>
+        <h2 className="mb-3 text-lg font-bold text-slate-900">More ways to build your vocabulary</h2>
         <div className="grid gap-3 xl:grid-cols-3">
           {sources.map(({ href, icon: Icon, title, detail }) => (
             <Link key={href} href={href} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-400">

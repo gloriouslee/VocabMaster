@@ -1,18 +1,18 @@
 import type { Database } from '@/types/database';
 import type { QuizAnswer } from './quizBuilder';
 
-export type Credits = Database['public']['Functions']['learning_rewards']['Returns'][number];
+export type Credits = Database['public']['Functions']['learning_rewards']['Returns'][number] & {grammar_total?:number;grammar_today?:number};
 export const XP_PER_WORD = 5;
 export const XP_PER_LEVEL = 100;
 export const DAILY_CHALLENGE = 5;
 
 export function learningProgress(credits: Credits) {
-  const xp = credits.total_credits * XP_PER_WORD;
+  const xp = (credits.total_credits + (credits.grammar_total || 0)) * XP_PER_WORD;
   const level = Math.floor(xp / XP_PER_LEVEL) + 1;
   const target = Math.min(DAILY_CHALLENGE, credits.today_credits + credits.challenge_ids.length);
   return {
     xp, level,
-    today: credits.today_credits * XP_PER_WORD,
+    today: (credits.today_credits + (credits.grammar_today || 0)) * XP_PER_WORD,
     remaining: XP_PER_LEVEL - xp % XP_PER_LEVEL,
     challenge: Math.min(credits.today_credits, target), target,
     achievements: [

@@ -6,15 +6,15 @@ const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.SITE_URL || (host ? `https://${host}` : 'http://localhost:3000')),
-  title: 'VocabMaster | IELTS Spaced Repetition & Active Recall',
-  description: 'VocabMaster helps IELTS learners acquire, retain, and actively use vocabulary with spaced repetition and active recall.',
-  icons: { icon: '/icons/icon-192.png', apple: '/icons/icon-192.png' },
+  title: 'LinguaDesk | English vocabulary and grammar',
+  description: 'Learn English with vocabulary flashcards, grammar lessons in Vietnamese and exercises that adapt to your review schedule.',
+  icons: { icon: '/favicon.svg', apple: '/icons/icon-192.png' },
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'VocabMaster' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'LinguaDesk' },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#2563eb',
+  themeColor: '#116759',
 };
 
 export default function RootLayout({

@@ -1,13 +1,10 @@
 'use client';
 
+import { grammarEnabled } from '@/lib/grammar/api';
+import { GrammarToday, useHome } from '@/components/grammar/Plan';
+import Link from 'next/link';
 import React, { useState, useEffect } from 'react';
-import {
-  BookOpen,
-  Sparkles,
-  Clock,
-  CheckCircle,
-  Eye,
-} from 'lucide-react';
+import { BookOpen, Sparkles, Clock, CheckCircle, Eye } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
 import { LearningRewards } from '@/components/common/LearningRewards';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -22,11 +19,32 @@ import { ExamGoal, examPhase, loadExamGoal, planForExam } from '@/lib/examGoal';
 import { WordOfTheDay } from '@/components/dashboard/WordOfTheDay';
 import { StorageService } from '@/lib/storage';
 import { Folder, DashboardWord, UserStats } from '@/types';
-import { DEFAULT_DAILY_PREFS, DailyPrefs, TodayActivity, countDueReviews, dueForecast, loadDailyPrefs, nextStep, saveDailyPrefs } from '@/lib/dailyPlan';
+import {
+  DEFAULT_DAILY_PREFS,
+  DailyPrefs,
+  TodayActivity,
+  countDueReviews,
+  dueForecast,
+  loadDailyPrefs,
+  nextStep,
+  saveDailyPrefs,
+} from '@/lib/dailyPlan';
 import { masteryCounts, topicProgress } from '@/lib/progress';
 import { SETTINGS_UPDATED_EVENT } from '@/lib/settings';
 
 export default function DashboardPage() {
+  const { home } = useHome();
+  const grammarOnly = home?.plan.subject === 'grammar';
+  const [quizProgress, setQuizProgress] = useState('');
+  useEffect(() => {
+    void StorageService.currentUserId()
+      .then((id) => {
+        const quiz = JSON.parse(localStorage.getItem('vocabmaster.quizSession.' + id) || 'null');
+        if (quiz?.questions?.length && Array.isArray(quiz.answers))
+          setQuizProgress(quiz.answers.length + '/' + quiz.questions.length);
+      })
+      .catch(() => undefined);
+  }, []);
   const [mounted, setMounted] = useState(false);
   const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -65,7 +83,9 @@ export default function DashboardPage() {
       .then(([words, nextFolders, userStats, session, todayActivity]) => {
         if (session) {
           const activeIds = new Set(words.filter((word) => !word.suspendedAt).map((word) => word.id));
-          const remaining = session.vocabularyIds.slice(session.currentIndex).filter((id) => activeIds.has(id)).length;
+          const remaining = session.vocabularyIds
+            .slice(session.currentIndex)
+            .filter((id) => activeIds.has(id)).length;
           if (remaining) setResume({ remaining, practice: session.practiceOnly });
         }
         setVocabularies(words);
@@ -129,9 +149,14 @@ export default function DashboardPage() {
   if (loadError) {
     return (
       <Shell>
+        <GrammarToday home={home} noWords />
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <p>{loadError}</p>
-          <button type="button" className="mt-2 min-h-11 font-semibold underline" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="mt-2 min-h-11 font-semibold underline"
+            onClick={() => window.location.reload()}
+          >
             Try again
           </button>
         </div>
@@ -156,12 +181,26 @@ export default function DashboardPage() {
     </div>
   );
 
+  const intro = (
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Today’s study plan</h1>
+      <Link
+        className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 hover:underline"
+        href="/settings#daily-plan"
+      >
+        Edit daily goals
+      </Link>
+    </header>
+  );
   if (totalWords === 0) {
     return (
       <Shell>
         <div className="space-y-6">
-          <OnboardingCard onAddStarterPack={handleAddStarterPack} />
-          {stats.bestStreak > 0 && dailySummary}
+          {intro}
+          <GrammarToday home={home} noWords />
+          {!grammarOnly && <OnboardingCard onAddStarterPack={handleAddStarterPack} />}
+          {!!home?.count && <LearningRewards expanded />}
+          {stats.bestStreak > 0 && (grammarOnly ? <StreakBadge stats={stats} /> : dailySummary)}
         </div>
       </Shell>
     );
@@ -170,9 +209,35 @@ export default function DashboardPage() {
   return (
     <Shell>
       <div className="space-y-5 lg:space-y-6">
-        <NextStepCard resume={resume} step={step} reviewsToday={activity.reviewsToday} dailyGoal={dailyPrefs.dailyGoal} examPhase={phase} />
+        {intro}
+        {quizProgress && (
+          <Link className="study-secondary" href="/quiz">
+            Resume vocabulary quiz · {quizProgress}
+          </Link>
+        )}
+        <div className={grammarOnly || !grammarEnabled ? '' : 'grid gap-4 xl:grid-cols-[1.15fr_1fr]'}>
+          {home?.hasSession && <GrammarToday home={home} />}
+          {!grammarOnly && (
+            <NextStepCard
+              resume={resume}
+              step={step}
+              reviewsToday={activity.reviewsToday}
+              dailyGoal={dailyPrefs.dailyGoal}
+              examPhase={phase}
+            />
+          )}
+          {!home?.hasSession && <GrammarToday home={home} />}
+        </div>
+        {grammarOnly && (
+          <>
+            <StreakBadge stats={stats} />
+            <Link href="/study?start=1" className="study-secondary">
+              Flashcards
+            </Link>
+          </>
+        )}
 
-        {examGoal && (
+        {!grammarOnly && examGoal && (
           <ExamBanner
             plan={planForExam(examGoal.date, vocabularies, dailyPrefs)}
             newWordsLeft={newWords}
@@ -182,58 +247,69 @@ export default function DashboardPage() {
           />
         )}
 
-        {dailySummary}
+        {!grammarOnly && dailySummary}
         <LearningRewards expanded />
 
-        {/* Overview stats; "due now" lives in the next-step card and daily progress instead of a card of its own.
+        {!grammarOnly && (
+          <>
+            <details className="group">
+              <summary className="mb-4 cursor-pointer py-2 text-lg font-bold text-slate-800">
+                Vocabulary progress and forecast
+              </summary>
+              {/* Overview stats; "due now" lives in the next-step card and daily progress instead of a card of its own.
             "Mastered" is split in two: recognising a word on sight and being able to produce it. */}
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:first-child]:col-span-2 xl:[&>*:first-child]:col-span-1">
-          <StatCard
-            title="Total words"
-            value={totalWords}
-            subtitle="Words in your library"
-            icon={BookOpen}
-            color="blue"
-          />
-          <StatCard
-            title="New words"
-            value={newWords}
-            subtitle="Not yet studied"
-            icon={Sparkles}
-            color="amber"
-          />
-          <StatCard
-            title="Learning"
-            value={learningWords}
-            subtitle="In your review queue"
-            icon={Clock}
-            color="purple"
-          />
-          <StatCard
-            title="Recognise"
-            value={mastery.recognise}
-            subtitle="Review interval of 21+ days"
-            icon={Eye}
-            color="emerald"
-          />
-          <StatCard
-            title="Can recall"
-            value={mastery.canUse}
-            subtitle="Mastered through active recall"
-            icon={CheckCircle}
-            color="emerald"
-          />
-        </div>
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:first-child]:col-span-2 xl:[&>*:first-child]:col-span-1">
+                <StatCard
+                  title="Total words"
+                  value={totalWords}
+                  subtitle="Words in your library"
+                  icon={BookOpen}
+                  color="blue"
+                />
+                <StatCard
+                  title="New words"
+                  value={newWords}
+                  subtitle="Not yet studied"
+                  icon={Sparkles}
+                  color="amber"
+                />
+                <StatCard
+                  title="Learning"
+                  value={learningWords}
+                  subtitle="In your review queue"
+                  icon={Clock}
+                  color="purple"
+                />
+                <StatCard
+                  title="Recognise"
+                  value={mastery.recognise}
+                  subtitle="Review interval of 21+ days"
+                  icon={Eye}
+                  color="emerald"
+                />
+                <StatCard
+                  title="Can recall"
+                  value={mastery.canUse}
+                  subtitle="Mastered through active recall"
+                  icon={CheckCircle}
+                  color="emerald"
+                />
+              </div>
 
-        <DueForecast days={forecast} />
+              <div className="mt-4">
+                <DueForecast days={forecast} />
+              </div>
+            </details>
 
-        {/* Bottom Grid: Word of the Day & Mastery by topic */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2">
-            <WordOfTheDay vocabularies={vocabularies} />
-          </div>
-          <TopicMastery topics={topics} />
-        </div>
+            {/* Bottom Grid: Word of the Day & Mastery by topic */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2">
+                <WordOfTheDay vocabularies={vocabularies} />
+              </div>
+              <TopicMastery topics={topics} />
+            </div>
+          </>
+        )}
       </div>
     </Shell>
   );
