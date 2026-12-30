@@ -72,7 +72,7 @@ const pool = [
   makeWord({ id: '3', word: 'afford', meaning: 'du kha nang', wordType: 'verb' }),
   makeWord({ id: '4', word: 'ground', meaning: 'mat dat', wordType: 'noun' }),
   makeWord({ id: '5', word: 'collapse', meaning: 'sup do', wordType: 'verb' }),
-  makeWord({ id: '6', word: 'Affect', meaning: 'duplicate', wordType: 'verb' }),
+  makeWord({ id: '6', word: 'Affect', meaning: 'TAC DONG', wordType: 'verb' }),
 ];
 
 describe('quiz building', () => {

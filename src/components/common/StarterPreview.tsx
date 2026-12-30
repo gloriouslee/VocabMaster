@@ -45,12 +45,13 @@ export function StarterPreview({ className }: { className: string }) {
           <div aria-live="polite" aria-atomic="true">
             <p className="text-sm font-medium text-slate-600">{t('Sample','Thẻ')} {index + 1}/{STARTER_PACK.length} · {topic.folder}</p>
             <h3 className="mt-5 text-3xl font-bold tracking-tight">{card.word}</h3>
-            <p className="mt-1 text-sm italic text-slate-500">{ui(card.wordType)}</p>
+            <p className="mt-1 text-sm italic text-slate-500">{ui(card.wordType)} · {card.phonetic}</p>
             <div className="my-4 flex min-h-36 flex-col items-center justify-center rounded-2xl bg-blue-50 px-4 py-3">
               {revealed ? (
                 <>
                   <p lang="vi" className="text-lg font-semibold text-blue-800">{card.meaning}</p>
                   <p className="mt-2 text-sm leading-6 text-slate-700">{card.example}</p>
+                  <p className="mt-2 text-sm font-medium text-blue-800">{card.collocations.join(' · ')}</p>
                 </>
               ) : (
                 <>

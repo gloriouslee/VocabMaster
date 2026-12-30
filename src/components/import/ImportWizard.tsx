@@ -1,6 +1,7 @@
 'use client';
 
-import { useMessage } from '@/components/Appearance';
+import { ContentQuality } from '@/components/common/ContentQuality';
+import { useMessage, useText } from '@/components/Appearance';
 import React, { useState } from 'react';
 import {
   UploadCloud,
@@ -20,6 +21,7 @@ import {
   Info
 } from 'lucide-react';
 import {
+  splitListCell,
   LIST_CELL_SEPARATOR,
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_ROWS,
@@ -91,6 +93,7 @@ export function ImportWizard({
   onConfirmImport,
 }: ImportWizardProps) {
   const ui = useMessage();
+  const t = useText();
   const [step, setStep] = useState<'upload' | 'preview'>('upload');
   const [records, setRecords] = useState<ParsedImportRecord[]>([]);
   const [folderSelectionMode, setFolderSelectionMode] = useState<'existing' | 'new' | 'file'>('existing');
@@ -197,12 +200,12 @@ export function ImportWizard({
 
   const handleEditRecordChange = (
     id: string,
-    field: 'word' | 'meaning' | 'wordType',
+    field: 'word' | 'meaning' | 'wordType' | 'example' | 'phonetic' | 'collocations',
     val: string
   ) => {
     setRecords((prev) => {
       const edited = prev.map((record) =>
-        record.id === id ? { ...record, [field]: val } : record
+        record.id === id ? { ...record, [field]: field === 'collocations' ? splitListCell(val) : val } : record
       );
       const seen = new Set(existingVocabularies.map((vocab) => normalizeWord(vocab.word)));
 
@@ -431,6 +434,7 @@ export function ImportWizard({
             </div>
           </div>
 
+          <ContentQuality importing rows={records} existing={existingVocabularies} />
           {/* Folder Destination Selector */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
@@ -678,7 +682,20 @@ export function ImportWizard({
                         </td>
 
                         <td className="py-3 px-4 text-slate-500 italic max-w-xs truncate">
-                          {r.example || '-'}
+                          {isEditing ? <div className="grid min-w-48 gap-2 text-sm not-italic">
+                            <label>{t('Example','Ví dụ')}
+                              <textarea className="block min-h-20 w-full rounded-lg border bg-white p-2" value={r.example ?? ''}
+                                onChange={e => handleEditRecordChange(r.id,'example',e.target.value)} />
+                            </label>
+                            <label>{t('Pronunciation','Phiên âm')}
+                              <input className="block min-h-11 w-full rounded-lg border bg-white p-2" value={r.phonetic ?? ''}
+                                onChange={e => handleEditRecordChange(r.id,'phonetic',e.target.value)} />
+                            </label>
+                            <label>{t('Phrases (separate with ;)','Cụm từ (phân cách bằng ;)')}
+                              <input className="block min-h-11 w-full rounded-lg border bg-white p-2" defaultValue={r.collocations.join(LIST_CELL_SEPARATOR)}
+                                onChange={e => handleEditRecordChange(r.id,'collocations',e.target.value)} />
+                            </label>
+                          </div> : r.example || '-'}
                         </td>
 
                         <td className="py-3 px-4 text-slate-500 whitespace-nowrap" title={[...r.collocations, ...r.wordFamily, ...r.synonyms, r.notes].filter(Boolean).join(' · ')}>

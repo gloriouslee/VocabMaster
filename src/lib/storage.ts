@@ -577,6 +577,13 @@ export const StorageService = {
   },
 
   /** Recall rate of scheduled reviews by interval bucket, shortest first. */
+  async getDelayedReviews(start: Date) {
+    const userId = await currentUserId();
+    return fetchAll((from,to) => client().from('review_logs').select('vocabulary_id,rating')
+      .eq('user_id', userId).eq('relearn',false).gte('elapsed_days',7)
+      .gte('reviewed_at',start.toISOString()).order('id').range(from,to));
+  },
+
   async getRetentionSummary(): Promise<RetentionBucket[]> {
     const { data, error } = await client().rpc('review_retention_summary');
     if (error) throw error;
@@ -609,12 +616,12 @@ export const StorageService = {
     let added = 0;
     let skipped = 0;
     for (const topic of STARTER_PACK) {
-      const existing = folders.find((folder) => folder.parentId === null && folder.name.toLocaleLowerCase() === topic.folder.toLocaleLowerCase());
-      const folder = existing || await this.saveFolder({ name: topic.folder, parentId: null });
       const fresh = topic.words.filter((word) => !known.has(normalizeWord(word.word)));
       skipped += topic.words.length - fresh.length;
       if (fresh.length === 0) continue;
-      await this.bulkAddVocabularies(fresh.map((word) => ({ ...word, phonetic: '', folderId: folder.id })));
+      const existing = folders.find((folder) => folder.parentId === null && folder.name.toLocaleLowerCase() === topic.folder.toLocaleLowerCase());
+      const folder = existing || await this.saveFolder({ name: topic.folder, parentId: null });
+      await this.bulkAddVocabularies(fresh.map((word) => ({ ...word, folderId: folder.id })));
       fresh.forEach((word) => known.add(normalizeWord(word.word)));
       added += fresh.length;
     }

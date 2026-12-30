@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StorageService } from '@/lib/storage';
+import { STARTER_PACK } from '@/lib/starterPack';
+import { makeWord } from './fixtures';
 
 const { from, rpc } = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/supabase', () => ({
@@ -12,6 +14,36 @@ vi.mock('@/lib/supabase', () => ({
 beforeEach(() => vi.resetAllMocks());
 
 describe('dashboard data', () => {
+  it('reads only non-relearn reviews after a real gap of seven days within the report window', async () => {
+    const start = new Date('2026-12-20T00:00:00Z');
+    const query = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), gte: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({data:[]}),
+    };
+    from.mockReturnValue(query);
+    await StorageService.getDelayedReviews(start);
+    expect(from).toHaveBeenCalledWith('review_logs');
+    expect(query.eq.mock.calls).toEqual([['user_id','student'],['relearn',false]]);
+    expect(query.gte.mock.calls).toEqual([['elapsed_days',7],['reviewed_at',start.toISOString()]]);
+  });
+
+  it('does not write existing starter words, progress or empty folders on reimport', async () => {
+    const existing = STARTER_PACK.flatMap(t => t.words).map((w,i) => makeWord({
+      id:String(i),word:w.word.toUpperCase(),status:'mastered',notes:'keep',phonetic:'custom',intervalDays:28,
+    }));
+    const snapshot = structuredClone(existing);
+    const store = {...StorageService, getVocabularies:async () => existing, getFolders:async () => [],
+      saveFolder:vi.fn().mockResolvedValue({id:'new'}), bulkAddVocabularies:vi.fn()};
+    expect(await store.importStarterPack()).toEqual({added:0,skipped:40});
+    expect(store.saveFolder).not.toHaveBeenCalled();
+    expect(store.bulkAddVocabularies).not.toHaveBeenCalled();
+    expect(existing).toEqual(snapshot);
+    existing.shift();
+    expect(await store.importStarterPack()).toEqual({added:1,skipped:39});
+    expect(store.saveFolder).toHaveBeenCalledTimes(1);
+    expect(store.bulkAddVocabularies).toHaveBeenCalledExactlyOnceWith([{...STARTER_PACK[0].words[0],folderId:'new'}]);
+    expect(existing).toEqual(snapshot.slice(1));
+  });
   it('reads reduced columns and assembles concurrent pages in order even under a lower server limit', async () => {
     const range = vi.fn(async (start: number, end: number) => {
       const data = Array.from({ length: Math.min(2, end - start + 1, 7 - start) }, (_, i) => ({ id: String(i + start) }));

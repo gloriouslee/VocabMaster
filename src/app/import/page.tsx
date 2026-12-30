@@ -1,5 +1,6 @@
 'use client';
-import { useMessage } from '@/components/Appearance';
+import Link from 'next/link';
+import { useMessage, useText } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { Subject, Tabs } from '@/components/grammar/Navigation';
 
@@ -19,7 +20,10 @@ export default function Page() {
 
 function VocabularyPage() {
   const ui = useMessage();
+  const t = useText();
+  const [lastBatch, setLastBatch] = useState<string>();
   const [existingVocabularies, setExistingVocabularies] = useState<Vocabulary[]>([]);
+  const recent = lastBatch ? existingVocabularies.filter(w => w.importBatchId === lastBatch && !w.suspendedAt).slice(0,5) : [];
   const [folders, setFolders] = useState<Folder[]>([]);
   const [batches, setBatches] = useState<VocabularyImportBatch[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -80,13 +84,16 @@ function VocabularyPage() {
 
     // Folders are created in array order, so the target folder goes first and planned parents precede their children.
     const batch = await StorageService.createVocabularyImportBatch(sourceFileName, toInsert, [...plannedFolders, ...resolver.created]);
-    setFolders(await StorageService.getFolders());
+    setLastBatch(batch.id);
     setBatches((current) => [batch, ...current]);
     setNotice(ui("Imported {0} words from “{1}”. You can remove this batch from the history below.", batch.wordCount, batch.fileName));
     try {
-      setExistingVocabularies(await StorageService.getVocabularies());
+      const [words, refreshed] = await Promise.all([StorageService.getVocabularies(), StorageService.getFolders()]);
+      setExistingVocabularies(words);
+      setFolders(refreshed);
     } catch {
-      // The batch is already saved; a later page reload will refresh the local duplicate list.
+      setLoadError(t('Import saved. Reload before importing again to refresh duplicate checks.',
+        'Đã lưu danh sách. Tải lại trang trước khi nhập tiếp để cập nhật kiểm tra trùng lặp.'));
     }
   };
 
@@ -116,6 +123,12 @@ function VocabularyPage() {
           description={ui("Upload a file or paste a list. Check the words before adding them to your library.")} />
         {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{ui(loadError)}</p>}
         {notice && <p role="status" className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" />{notice}</p>}
+        {!!recent.length && <div className="flex flex-wrap gap-3">
+          <Link className="study-primary" href={'/study?start=1&ids=' + recent.map(w => w.id).join(',')}>
+            {t('Learn now','Học ngay')} · {recent.length}
+          </Link>
+          <Link className="study-secondary" href="/library">{t('Improve word data','Bổ sung học liệu')}</Link>
+        </div>}
         {!loadError && <ImportWizard existingVocabularies={existingVocabularies} folders={folders} onConfirmImport={handleConfirmImport} />}
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">

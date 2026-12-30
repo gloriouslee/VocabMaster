@@ -3,6 +3,7 @@
 import { useMessage } from '@/components/Appearance';
 import { useLabel, useText } from '@/components/Appearance';
 import { useEffect, useRef, useState } from 'react';
+import { ContextPractice } from './ContextPractice';
 import Link from 'next/link';
 import { ArrowRight, Check, CircleHelp, Pause, Volume2 } from 'lucide-react';
 import { ExampleText } from '@/components/common/ExampleText';
@@ -141,6 +142,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
           </div>
         </>}
       </div>
+      {saved !== null && (s.practice || saved === scored.length) && <ContextPractice words={scored.map(r => s.words[r.index])} />}
       {!!saved && <LearningRewards />}
     </section>
   );

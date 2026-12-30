@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, BookOpen, Check, Copy, Flag, Layers, Library, RefreshCw, Users } from 'lucide-react';
 import { Shell } from '@/components/layout/Shell';
 import { Avatar } from '@/components/layout/Avatar';
+import { SampleQuiz } from '@/components/explore/SampleQuiz';
 import { ReportDialog } from '@/components/explore/ReportDialog';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { CollectionDetail, CollectionWord, ExploreService, collectionLink } from '@/lib/explore';
@@ -163,6 +164,7 @@ function CollectionView() {
         </section>
       )}
 
+      {!!words.length && <SampleQuiz key={id} words={words} />}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 className="text-base font-bold text-slate-900">{ui("Preview")}</h2>

@@ -1,6 +1,7 @@
 import { DashboardWord, WeakWordStats } from '@/types';
 import type { QuizReviewOutcome } from './storage';
 import { shuffle } from './shuffle';
+import { senseKey } from './content';
 import { exampleGap, maskExample } from './cards';
 import { looseKey, normalizeWord } from './normalizeWord';
 import { canSpeak } from './speech';
@@ -143,7 +144,7 @@ export function dedupeWords(words: DashboardWord[]): DashboardWord[] {
   const seen = new Set<string>();
   return words.filter((word) => {
     if (word.suspendedAt) return false;
-    const key = normalizeWord(word.word);
+    const key = senseKey(word);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
