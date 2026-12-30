@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Volume2, VolumeX, Eye, Award, Pause, Undo2, AlertTriangle, Check, X, HelpCircle, MoreVertical, Flag, Flame, CalendarClock, Target, ArrowRight, PencilLine, PauseCircle } from 'lucide-react';
@@ -138,6 +139,7 @@ export function FlashcardDeck({
   onSaveNote,
   onSuspendWord,
 }: FlashcardDeckProps) {
+  const ui = useMessage();
   const [items, setItems] = useState<DeckItem[]>(() => vocabularies.map((vocab, position) => ({
     vocab,
     relearn: session.relearnFlags[position] || false,
@@ -305,8 +307,8 @@ export function FlashcardDeck({
     setUndoable(false);
     setEndedEarly(false);
     setSummary(null);
-    setError((cause instanceof Error ? cause.message : 'The session could not sync.') + ' Reload to check the saved position before continuing.');
-  }, []);
+    setError((cause instanceof Error ? ui(cause.message) : ui("The session could not sync.")) + " " + ui("Reload to check the saved position before continuing."));
+  }, [ui]);
 
   // One queue for the life of the deck: ratings go out in order while the learner keeps going.
   if (!queueRef.current) {
@@ -492,7 +494,7 @@ export function FlashcardDeck({
       setLeechNotice(null);
     } catch (cause) {
       setLeechNotice({ ...leechNotice, busy: false });
-      setError(cause instanceof Error ? cause.message : 'Unable to resume the word.');
+      setError(cause instanceof Error ? ui(cause.message) : ui("Unable to resume the word."));
     }
   };
 
@@ -506,7 +508,7 @@ export function FlashcardDeck({
     try {
       await onFinishSession(destination);
     } catch (finishError) {
-      setError(finishError instanceof Error ? finishError.message : 'Unable to close the saved study session.');
+      setError(finishError instanceof Error ? ui(finishError.message) : ui("Unable to close the saved study session."));
       setIsFinishing(false);
     }
   };
@@ -611,25 +613,25 @@ export function FlashcardDeck({
   }, []);
 
   // Wait for the saved preferences before showing any word prompt (and before auto-speaking it).
-  if (writingEnabled === null || autoSpeak === null) return <p role="status" className="text-sm text-slate-500">Loading study preferences…</p>;
+  if (writingEnabled === null || autoSpeak === null) return <p role="status" className="text-sm text-slate-500">{ui("Loading study preferences…")}</p>;
 
   const leechBanner = leechNotice && (
     <p role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-sm text-amber-900">
       <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" />
       <span className="flex-1">
-        Paused <strong>{leechNotice.word}</strong> after {leechNotice.lapses} lapses. It leaves your queue until you resume it from Weak words.
+        {ui("Paused")} <strong>{leechNotice.word}</strong> {ui("after")} {leechNotice.lapses} {ui("lapses. It leaves your queue until you resume it from Weak words.")}
       </span>
       <button type="button" onClick={() => void undoPause()} disabled={leechNotice.busy} className="min-h-[44px] touch-manipulation rounded-lg px-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60">
-        {leechNotice.busy ? 'Resuming…' : 'Undo'}
+        {leechNotice.busy ? ui("Resuming…") : ui("Undo")}
       </button>
     </p>
   );
 
   const syncStatus = (
     <p role="status" className={`text-xs font-medium ${offline || localUnavailable || syncFailed ? 'text-amber-800' : 'text-slate-600'}`}>
-      {syncFailed ? 'Sync interrupted' : localUnavailable ? 'Local backup unavailable. Keep this tab open until saved.'
-        : offline ? 'Offline · keep studying here. Ratings sync when you reconnect.'
-        : savingCount > 0 || undoable ? 'Saving your ratings…' : 'Progress saved'}
+      {syncFailed ? ui("Sync interrupted") : localUnavailable ? ui("Local backup unavailable. Keep this tab open until saved.")
+        : offline ? ui("Offline · keep studying here. Ratings sync when you reconnect.")
+        : savingCount > 0 || undoable ? ui("Saving your ratings…") : ui("Progress saved")}
     </p>
   );
 
@@ -652,40 +654,40 @@ export function FlashcardDeck({
         </div>
         <div>
           {syncStatus}
-          <h2 className="text-2xl font-extrabold text-slate-900">{endedEarly ? 'Session ended' : 'Study session complete!'}</h2>
-          <p className="mt-1 text-sm text-slate-500">You reviewed {total} {total === 1 ? 'card' : 'cards'} · {accuracy}% recalled · about {minutes} min</p>
+          <h2 className="text-2xl font-extrabold text-slate-900">{endedEarly ? ui("Session ended") : ui("Study session complete!")}</h2>
+          <p className="mt-1 text-sm text-slate-500">{ui("You reviewed")} {total} {total === 1 ? ui("card") : ui("cards")} · {accuracy}{ui("% recalled · about")} {minutes} {ui("min")}</p>
           {endedEarly && leftover > 0 && (
-            <p className="mt-1 text-xs text-slate-500">{leftover} {leftover === 1 ? 'card' : 'cards'} you did not reach stay due for your next session.</p>
+            <p className="mt-1 text-xs text-slate-500">{leftover} {leftover === 1 ? ui("card") : ui("cards")} {ui("you did not reach stay due for your next session.")}</p>
           )}
         </div>
 
         {/* Today's goal, before and after this session. */}
-        <section aria-label="Today's goal" className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left">
+        <section aria-label={ui("Today's goal")} className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left">
           <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="inline-flex items-center gap-1.5 font-bold text-slate-800"><Target className="h-4 w-4 text-blue-600" /> Today&rsquo;s goal</span>
+            <span className="inline-flex items-center gap-1.5 font-bold text-slate-800"><Target className="h-4 w-4 text-blue-600" /> {ui("Today’s goal")}</span>
             <span className="font-semibold text-slate-700">
-              {addedToday > 0 && <><span className="text-slate-400">{reviewsToday}</span> <ArrowRight className="inline h-3 w-3 text-slate-400" aria-hidden="true" /><span className="sr-only">to</span> </>}
-              {goalAfter} of {dailyGoal}
+              {addedToday > 0 && <><span className="text-slate-400">{reviewsToday}</span> <ArrowRight className="inline h-3 w-3 text-slate-400" aria-hidden="true" /><span className="sr-only">{ui("to")}</span> </>}
+              {goalAfter} / {dailyGoal}
             </span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={goalPercent} aria-valuemin={0} aria-valuemax={100}>
             <div className={`h-2 rounded-full transition-all duration-500 ${goalMet ? 'bg-emerald-500' : 'bg-blue-600'}`} style={{ width: `${goalPercent}%` }} />
           </div>
           <p className="text-xs text-slate-500">
-            {goalMet ? 'Daily goal reached.' : `${dailyGoal - goalAfter} more ${dailyGoal - goalAfter === 1 ? 'card' : 'cards'} to reach today's goal.`}
-            {practiceOnly && ' Extra practice does not change your goal or XP.'}
+            {goalMet ? ui("Daily goal reached.") : ui("{0} more {1} to reach today's goal.", dailyGoal - goalAfter, dailyGoal - goalAfter === 1 ? 'card' : 'cards')}
+            {practiceOnly && " " + ui("Extra practice does not change your goal or XP.")}
           </p>
           <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs font-semibold text-slate-600" aria-live="polite">
             {summary ? (
               <>
-                <span className="inline-flex items-center gap-1"><Flame className="h-3.5 w-3.5 text-orange-500" /> {summary.currentStreak}-day streak</span>
-                <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5 text-slate-500" /> Tomorrow: {summary.dueTomorrow} {summary.dueTomorrow === 1 ? 'card' : 'cards'} due</span>
+                <span className="inline-flex items-center gap-1"><Flame className="h-3.5 w-3.5 text-orange-500" /> {summary.currentStreak}{ui("-day streak")}</span>
+                <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5 text-slate-500" /> {ui("Tomorrow:")} {summary.dueTomorrow} {summary.dueTomorrow === 1 ? ui("card") : ui("cards")} {ui("due")}</span>
               </>
             ) : (
-              <span className="text-slate-400">{saving ? 'Saving your ratings…' : 'Loading streak…'}</span>
+              <span className="text-slate-400">{saving ? ui("Saving your ratings…") : ui("Loading streak…")}</span>
             )}
             {tackled.size > 0 && (
-              <span className="inline-flex items-center gap-1"><PencilLine className="h-3.5 w-3.5 text-amber-600" /> {tackled.size} tricky {tackled.size === 1 ? 'word' : 'words'} tackled</span>
+              <span className="inline-flex items-center gap-1"><PencilLine className="h-3.5 w-3.5 text-amber-600" /> {ui("{0} tricky {1} tackled", tackled.size, tackled.size === 1 ? "word" : "words")}</span>
             )}
           </div>
         </section>
@@ -694,7 +696,7 @@ export function FlashcardDeck({
         <div className="grid grid-cols-4 gap-2">
           {RATING_KEYS.map((key) => (
             <div key={key} className={`rounded-2xl border p-3 ${key === 'forgot' ? 'border-rose-100 bg-rose-50' : key === 'hard' ? 'border-amber-100 bg-amber-50' : key === 'good' ? 'border-blue-100 bg-blue-50' : 'border-emerald-100 bg-emerald-50'}`}>
-              <span className="block text-[10px] font-bold uppercase text-slate-600">{RATING_STYLES[key].label}</span>
+              <span className="block text-[10px] font-bold uppercase text-slate-600">{ui(RATING_STYLES[key].label)}</span>
               <span className="text-lg font-extrabold text-slate-900">{stats[key]}</span>
             </div>
           ))}
@@ -704,7 +706,7 @@ export function FlashcardDeck({
 
         {revisit.length > 0 && (
           <section aria-labelledby="revisit-title" className="space-y-2 rounded-2xl border border-amber-100 bg-amber-50/60 p-4 text-left">
-            <h3 id="revisit-title" className="text-xs font-bold uppercase tracking-wider text-amber-800">Words to revisit</h3>
+            <h3 id="revisit-title" className="text-xs font-bold uppercase tracking-wider text-amber-800">{ui("Words to revisit")}</h3>
             <p className="text-sm text-slate-700">
               {revisit.slice(0, REVISIT_PREVIEW).map((word, position) => (
                 <React.Fragment key={word.id}>
@@ -712,27 +714,27 @@ export function FlashcardDeck({
                   <span className="font-semibold text-slate-900" title={word.meaning}>{word.word}</span>
                 </React.Fragment>
               ))}
-              {revisit.length > REVISIT_PREVIEW && <span className="text-slate-500"> and {revisit.length - REVISIT_PREVIEW} more</span>}
+              {revisit.length > REVISIT_PREVIEW && <span className="text-slate-500"> {ui("and")} {revisit.length - REVISIT_PREVIEW} {ui("more")}</span>}
             </p>
             <Link href={quizLink(revisit.map((word) => word.id))} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 text-sm font-bold text-amber-800 hover:underline">
-              Quiz {revisit.length === 1 ? 'this word' : `these ${revisit.length} words`} <ArrowRight className="h-4 w-4" />
+              {ui("Quiz")} {revisit.length === 1 ? ui("this word") : ui("these {0} words", revisit.length)} <ArrowRight className="h-4 w-4" />
             </Link>
           </section>
         )}
 
-        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+        {error && <p role="alert" className="text-sm text-rose-700">{ui(error)}</p>}
         {undoable && (
           <button type="button" onClick={handleUndo} className="inline-flex min-h-[44px] items-center gap-1.5 touch-manipulation text-xs font-semibold text-slate-500 hover:text-slate-800">
-            <Undo2 className="h-3.5 w-3.5" /> Undo last rating
+            <Undo2 className="h-3.5 w-3.5" /> {ui("Undo last rating")}
           </button>
         )}
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <button type="button" onClick={() => void finishWith('more')} disabled={isFinishing} className="touch-manipulation rounded-2xl border border-slate-200 py-3.5 text-sm font-bold text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-60">
-            Study more
+            {ui("Study more")}
           </button>
           <button type="button" onClick={() => void finishWith('dashboard')} disabled={isFinishing} className="touch-manipulation rounded-2xl bg-slate-900 py-3.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:opacity-60">
-            {isFinishing ? 'Saving…' : 'Return to dashboard'}
+            {isFinishing ? ui("Saving…") : ui("Return to dashboard")}
           </button>
         </div>
       </div>
@@ -754,7 +756,7 @@ export function FlashcardDeck({
   const remainingReview = remaining.length - remainingNew - remainingRelearn - remainingLearning;
   const progressPercent = Math.round((index / items.length) * 100);
   const showRatingHelp = ratingHelpCount !== null && ratingHelpCount < RATING_HELP_CARDS;
-  const direction = writingPromptActive ? 'Recall: meaning → characters' : CARD_MODE_DIRECTION[cardMode];
+  const direction = writingPromptActive ? ui("Recall: meaning → characters") : CARD_MODE_DIRECTION[cardMode];
   const faceTappable = !showAnswer && !writingPromptActive && cardMode !== 'typing';
   const collocations = vocab.collocations || [];
   const wordFamily = vocab.wordFamily || [];
@@ -762,7 +764,7 @@ export function FlashcardDeck({
   const wordBlock = (
     <div className="flex items-center justify-center gap-2">
       <h2 className="min-w-0 text-3xl font-bold tracking-tight text-slate-900 [overflow-wrap:anywhere] sm:text-4xl">{vocab.word}</h2>
-      <button type="button" onClick={() => handleSpeak(vocab.word)} className={`${ICON_TAP} rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600`} title="Pronounce (P) · tap again or Shift+P for slow" aria-label={`Pronounce ${vocab.word}. Tap again within two seconds to hear it slowly.`}>
+      <button type="button" onClick={() => handleSpeak(vocab.word)} className={`${ICON_TAP} rounded-full text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600`} title={ui("Pronounce (P) · tap again or Shift+P for slow")} aria-label={ui("Pronounce {0}. Tap again within two seconds to hear it slowly.", vocab.word)}>
         <Volume2 className="h-5 w-5" />
       </button>
     </div>
@@ -774,13 +776,13 @@ export function FlashcardDeck({
     <div className="space-y-1.5 text-left">
       {showCollocations && (
         <p className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Collocations</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{ui("Collocations")}</span>
           {collocations.map((entry) => <span key={entry} className={CHIP}><HighlightedText text={entry} word={vocab.word} /></span>)}
         </p>
       )}
       {wordFamily.length > 0 && (
         <p className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Word family</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{ui("Word family")}</span>
           {wordFamily.map((entry) => <span key={entry} className={CHIP}>{entry}</span>)}
         </p>
       )}
@@ -788,15 +790,15 @@ export function FlashcardDeck({
   );
 
   return (
-    <div className={`mx-auto max-w-2xl space-y-3 [overflow-wrap:anywhere] md:space-y-4 md:pb-0 ${showAnswer ? 'pb-[calc(6rem+env(safe-area-inset-bottom))]' : 'pb-10'}`}>
+    <div className={`mx-auto max-w-2xl space-y-3 [overflow-wrap:anywhere] md:space-y-4 md:pb-0 ${showAnswer ? 'pb-[calc(8rem+env(safe-area-inset-bottom))]' : 'pb-10'}`}>
       {syncStatus}
-      {practiceOnly && <p className="text-sm text-slate-600">Extra practice · your review schedule will not change.</p>}
+      {practiceOnly && <p className="text-sm text-slate-600">{ui("Extra practice · your review schedule will not change.")}</p>}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Card {index + 1} of {items.length}</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{ui("Card {0} of {1}", index + 1, items.length)}</span>
         <div className="flex items-center gap-1">
           {undoable && (
-            <button type="button" onClick={handleUndo} aria-label="Undo last rating" title="Undo last rating (U)" className="tap-target inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-blue-700 hover:bg-blue-50">
-              <Undo2 className="h-4 w-4" /><span className="hidden sm:inline">Undo</span>
+            <button type="button" onClick={handleUndo} aria-label={ui("Undo last rating")} title={ui("Undo last rating (U)")} className="tap-target inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-blue-700 hover:bg-blue-50">
+              <Undo2 className="h-4 w-4" /><span className="hidden sm:inline">{ui("Undo")}</span>
             </button>
           )}
           <button
@@ -804,12 +806,12 @@ export function FlashcardDeck({
             onClick={toggleAutoSpeak}
             aria-pressed={autoSpeak}
             className={`inline-flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold hover:bg-slate-100 ${autoSpeak ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'}`}
-            title={autoSpeak ? 'Words are read aloud automatically. Click to mute.' : 'Words are not read aloud automatically. Click to turn on.'}
+            title={autoSpeak ? ui("Words are read aloud automatically. Click to mute.") : ui("Words are not read aloud automatically. Click to turn on.")}
           >
-            {autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />} Auto
+            {autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />} {ui("Auto")}
           </button>
-          <button type="button" onClick={toggleAccent} className="min-h-[44px] touch-manipulation rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="Switch pronunciation accent">
-            {accent === 'en-US' ? 'US' : 'UK'}
+          <button type="button" onClick={toggleAccent} className="min-h-[44px] touch-manipulation rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800" title={ui("Switch pronunciation accent")}>
+            {accent === 'en-US' ? ui("US") : ui("UK")}
           </button>
           <div ref={menuRef} className="relative">
             <button
@@ -818,19 +820,19 @@ export function FlashcardDeck({
               disabled={isBusy}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              aria-label="Session options"
+              aria-label={ui("Session options")}
               className={`${ICON_TAP} rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50`}
-              title="Pause or end the session. Your progress is saved after every rating."
+              title={ui("Pause or end the session. Your progress is saved after every rating.")}
             >
               <MoreVertical className="h-4 w-4" />
             </button>
             {menuOpen && (
-              <div role="menu" aria-label="Session options" className="absolute right-0 z-40 mt-1 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+              <div role="menu" aria-label={ui("Session options")} className="absolute right-0 z-40 mt-1 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
                 <button type="button" role="menuitem" onClick={() => void handlePause()} className={MENU_ITEM}>
-                  <Pause className="h-4 w-4 text-slate-500" /> Pause &amp; exit
+                  <Pause className="h-4 w-4 text-slate-500" /> {ui("Pause & exit")}
                 </button>
                 <button type="button" role="menuitem" onClick={handleEndEarly} className={MENU_ITEM}>
-                  <Flag className="h-4 w-4 text-slate-500" /> End session now
+                  <Flag className="h-4 w-4 text-slate-500" /> {ui("End session now")}
                 </button>
               </div>
             )}
@@ -838,28 +840,28 @@ export function FlashcardDeck({
         </div>
       </div>
 
-      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-label="Study progress" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-label={ui("Study progress")} aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-2 rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${progressPercent}%` }} />
       </div>
       <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">New {remainingNew}</span>
-        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">Review {remainingReview}</span>
-        {remainingLearning > 0 && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700" title="New cards coming back once more to earn their first day">Learning {remainingLearning}</span>}
-        {remainingRelearn > 0 && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">Relearn {remainingRelearn}</span>}
+        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">{ui("New")} {remainingNew}</span>
+        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">{ui("Review")} {remainingReview}</span>
+        {remainingLearning > 0 && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700" title={ui("New cards coming back once more to earn their first day")}>{ui("Learning")} {remainingLearning}</span>}
+        {remainingRelearn > 0 && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">{ui("Relearn")} {remainingRelearn}</span>}
       </div>
 
       {error && (
         <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> <span className="flex-1">{error}</span>
-          {syncFailed ? <button type="button" className="min-h-11 font-bold underline" onClick={() => window.location.reload()}>Reload</button> :
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="text-rose-500 hover:text-rose-800"><X className="h-4 w-4" /></button>}
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> <span className="flex-1">{ui(error)}</span>
+          {syncFailed ? <button type="button" className="min-h-11 font-bold underline" onClick={() => window.location.reload()}>{ui("Reload")}</button> :
+          <button type="button" onClick={() => setError(null)} aria-label={ui("Dismiss")} className="text-rose-500 hover:text-rose-800"><X className="h-4 w-4" /></button>}
         </p>
       )}
       {leechBanner}
 
       {/* Screen readers hear the answer as soon as it is revealed, even though focus moves to the rating bar. */}
       <p aria-live="polite" className="sr-only">
-        {showAnswer ? `Answer revealed: ${vocab.word}, ${vocab.meaning}.` : ''}
+        {showAnswer ? ui("Answer revealed: {0}, {1}.", vocab.word, vocab.meaning) : ''}
       </p>
 
       {/* Shorter on phones so the prompt, the answer and the rating bar fit one screen; the rating bar is fixed there. */}
@@ -871,25 +873,25 @@ export function FlashcardDeck({
         >
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-slate-600">
-              {vocab.wordType}{vocab.level ? ` • ${vocab.level}` : ''}
+              {ui(vocab.wordType)}{vocab.level ? ` • ${vocab.level}` : ''}
             </span>
             {relearn && (learningStep
-              ? <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700" title="Recall it once more and it earns its first day">Learning</span>
-              : <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700">Relearn</span>)}
+              ? <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700" title={ui("Recall it once more and it earns its first day")}>{ui("Learning")}</span>
+              : <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700">{ui("Relearn")}</span>)}
             {lapses >= LEECH_LAPSES && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800" title="You have forgotten this word several times. Try making your own example sentence.">
-                <AlertTriangle className="h-3 w-3" /> Tricky word · forgotten {lapses}×
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800" title={ui("You have forgotten this word several times. Try making your own example sentence.")}>
+                <AlertTriangle className="h-3 w-3" /> {ui("Tricky word · forgotten")} {lapses}×
               </span>
             )}
           </div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{direction}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{ui(direction)}</p>
 
           {/* Prompt side */}
           {writingPromptActive ? (
             <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Write the Chinese characters for</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{ui("Write the Chinese characters for")}</p>
               <p className="text-2xl font-bold leading-snug text-slate-900">{vocab.meaning}</p>
-              {vocab.phonetic && <p className="font-mono text-sm text-slate-600">Pinyin: {vocab.phonetic}</p>}
+              {vocab.phonetic && <p className="font-mono text-sm text-slate-600">{ui("Pinyin:")} {vocab.phonetic}</p>}
             </div>
           ) : cardMode === 'classic' && (
             <div className="space-y-2">
@@ -899,7 +901,7 @@ export function FlashcardDeck({
           )}
           {!writingPromptActive && (cardMode === 'reverse' || cardMode === 'typing') && (
             <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{cardMode === 'typing' ? 'Type the English word for' : 'What is the English word for'}</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{cardMode === 'typing' ? ui("Type the English word for") : ui("What is the English word for")}</p>
               <p className="text-2xl font-bold leading-snug text-slate-900">{vocab.meaning}</p>
             </div>
           )}
@@ -908,22 +910,22 @@ export function FlashcardDeck({
           )}
           {!writingPromptActive && cardMode === 'cloze' && masked && (
             <div className="space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Fill in the blank</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{ui("Fill in the blank")}</p>
               {/* After the reveal the blank is filled in and the word is highlighted. */}
               <p className="text-lg italic leading-relaxed text-slate-900">“{showAnswer ? <ExampleText vocab={vocab} /> : masked}”</p>
-              <p className="text-sm text-slate-600">Hint: {vocab.meaning}</p>
+              <p className="text-sm text-slate-600">{ui("Hint:")} {vocab.meaning}</p>
             </div>
           )}
           {!writingPromptActive && cardMode === 'collocationCloze' && (
             <div className="space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Complete the {cues.length === 1 ? 'collocation' : 'collocations'}</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{ui("Complete the")} {cues.length === 1 ? ui("collocation") : ui("collocations")}</p>
               <ul className="space-y-1 text-lg italic leading-relaxed text-slate-900">
                 {/* The blanks are filled in after the reveal, with the word highlighted. */}
                 {cues.map((cue) => (
                   <li key={cue.full}>{showAnswer ? <HighlightedText text={cue.full} word={vocab.word} /> : cue.masked}</li>
                 ))}
               </ul>
-              <p className="text-sm text-slate-600">Hint: {vocab.meaning}</p>
+              <p className="text-sm text-slate-600">{ui("Hint:")} {vocab.meaning}</p>
             </div>
           )}
 
@@ -937,24 +939,24 @@ export function FlashcardDeck({
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
-                aria-label="Type the English word"
-                placeholder="Type your answer…"
+                aria-label={ui("Type the English word")}
+                placeholder={ui("Type your answer…")}
                 className="min-h-[44px] min-w-0 flex-1 select-text rounded-xl border border-slate-300 px-3 py-2.5 text-center text-base outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-50"
               />
-              <button type="submit" disabled={!typed.trim()} className="min-h-[44px] touch-manipulation rounded-xl bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">Check</button>
+              <button type="submit" disabled={!typed.trim()} className="min-h-[44px] touch-manipulation rounded-xl bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">{ui("Check")}</button>
             </form>
           )}
 
           {!showAnswer && !writingPromptActive ? (
             <button type="button" onClick={cardMode === 'typing' ? giveUpTyping : reveal} className="inline-flex min-h-[44px] touch-manipulation items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:bg-blue-700">
-              <Eye className="h-4 w-4" /> {cardMode === 'typing' ? 'I don’t know' : 'Show answer'} <kbd className="hide-on-touch ml-1 rounded bg-white/20 px-1.5 text-[10px]">Space</kbd>
+              <Eye className="h-4 w-4" /> {cardMode === 'typing' ? ui("I don’t know") : ui("Show answer")} <kbd className="hide-on-touch ml-1 rounded bg-white/20 px-1.5 text-[10px]">{ui("Space")}</kbd>
             </button>
           ) : showAnswer ? (
             <div className="animate-fade-in w-full space-y-3 border-t border-slate-100 pt-5">
               {typedResult && (
                 <p className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold ${typedResult === 'correct' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
                   {typedResult === 'correct' ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
-                  {typedResult === 'correct' ? 'Correct!' : typedResult === 'wrong' ? `You typed “${typed}”` : 'Marked as forgotten'}
+                  {typedResult === 'correct' ? ui("Correct!") : typedResult === 'wrong' ? ui("You typed “{0}”", typed) : ui("Marked as forgotten")}
                 </p>
               )}
               {(cardMode !== 'classic' || writingPromptActive) && (
@@ -965,7 +967,7 @@ export function FlashcardDeck({
               )}
               {cardMode === 'classic' && (
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Vietnamese meaning</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">{ui("Vietnamese meaning")}</p>
                   <p className="mt-1 text-xl font-bold text-slate-900">{vocab.meaning}</p>
                 </div>
               )}
@@ -973,8 +975,8 @@ export function FlashcardDeck({
               {vocab.example && cardMode !== 'cloze' && (
                 <div className="rounded-2xl border border-slate-200/60 bg-slate-50 p-4 text-left">
                   <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Example sentence
-                    <button type="button" onClick={() => handleSpeak(vocab.example || '')} aria-label="Read the example sentence aloud" className={`${ICON_TAP} rounded-full normal-case text-slate-500 hover:bg-slate-200 hover:text-blue-600`}>
+                    {ui("Example sentence")}
+                    <button type="button" onClick={() => handleSpeak(vocab.example || '')} aria-label={ui("Read the example sentence aloud")} className={`${ICON_TAP} rounded-full normal-case text-slate-500 hover:bg-slate-200 hover:text-blue-600`}>
                       <Volume2 className="h-4 w-4" />
                     </button>
                   </p>
@@ -983,7 +985,7 @@ export function FlashcardDeck({
               )}
               {cardMode === 'cloze' && vocab.example && (
                 <button type="button" onClick={() => handleSpeak(vocab.example || '')} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-blue-600">
-                  <Volume2 className="h-4 w-4" /> Read the sentence aloud
+                  <Volume2 className="h-4 w-4" /> {ui("Read the sentence aloud")}
                 </button>
               )}
 
@@ -991,7 +993,7 @@ export function FlashcardDeck({
               <div className="text-left">
                 {noteOpen ? (
                   <label className="block space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Your note or sentence</span>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{ui("Your note or sentence")}</span>
                     <textarea
                       ref={noteRef}
                       value={noteDraft}
@@ -1000,27 +1002,27 @@ export function FlashcardDeck({
                       onKeyDown={(event) => { if (event.key === 'Escape') (event.target as HTMLTextAreaElement).blur(); }}
                       rows={2}
                       maxLength={1000}
-                      placeholder="A sentence from your own life, a memory hook, or a note to yourself…"
+                      placeholder={ui("A sentence from your own life, a memory hook, or a note to yourself…")}
                       className="w-full select-text rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-50"
                     />
                     <span className="block text-[11px] text-slate-500" aria-live="polite">
-                      {noteStatus === 'saving' ? 'Saving…' : noteStatus === 'saved' ? 'Saved.' : noteStatus === 'error' ? 'Could not save the note. Try again.' : 'Saved when you leave the box.'}
+                      {noteStatus === 'saving' ? ui("Saving…") : noteStatus === 'saved' ? ui("Saved.") : noteStatus === 'error' ? ui("Could not save the note. Try again.") : ui("Saved when you leave the box.")}
                     </span>
                   </label>
                 ) : note ? (
-                  <button type="button" onClick={openNote} className="flex w-full items-start gap-2 rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-left text-sm text-slate-800 hover:bg-amber-50" title="Edit your note">
+                  <button type="button" onClick={openNote} className="flex w-full items-start gap-2 rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-left text-sm text-slate-800 hover:bg-amber-50" title={ui("Edit your note")}>
                     <PencilLine className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     <span className="min-w-0 flex-1 whitespace-pre-wrap">{note}</span>
                   </button>
                 ) : (
                   <button type="button" onClick={openNote} className="inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-blue-600">
-                    <PencilLine className="h-4 w-4" /> Add a note or your own sentence
+                    <PencilLine className="h-4 w-4" /> {ui("Add a note or your own sentence")}
                   </button>
                 )}
               </div>
 
-              {typedResult === 'wrong' && <p className="text-xs text-slate-500">You typed it wrong, so Good and Easy are locked for this card.</p>}
-              {typedResult === 'skipped' && <p className="text-xs text-slate-500">“I don’t know” counts as Forgot: the word comes back in {RELEARN_GAP.forgot} cards.</p>}
+              {typedResult === 'wrong' && <p className="text-xs text-slate-500">{ui("You typed it wrong, so Good and Easy are locked for this card.")}</p>}
+              {typedResult === 'skipped' && <p className="text-xs text-slate-500">{ui("“I don’t know” counts as Forgot: the word comes back in")} {RELEARN_GAP.forgot} {ui("cards.")}</p>}
             </div>
           ) : null}
         </div>
@@ -1030,7 +1032,7 @@ export function FlashcardDeck({
           ref={ratingBarRef}
           tabIndex={-1}
           role="group"
-          aria-label="Rate this card"
+          aria-label={ui("Rate this card")}
           className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1.5 border-t border-slate-200 bg-slate-50 p-2 md:gap-2 md:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] outline-none transition-opacity md:static md:inset-auto md:z-auto md:border-slate-100 md:pb-3 ${showAnswer ? 'opacity-100' : 'invisible pointer-events-none md:visible md:opacity-40'}`}
         >
           {RATING_KEYS.map((rating, position) => (
@@ -1040,11 +1042,11 @@ export function FlashcardDeck({
               onClick={() => handleRating(rating)}
               disabled={!showAnswer || isBusy || syncFailed || locked.has(rating)}
               aria-disabled={locked.has(rating) || undefined}
-              title={locked.has(rating) ? 'Locked by your typed answer' : undefined}
+              title={locked.has(rating) ? ui("Locked by your typed answer") : undefined}
               className={`flex min-h-[56px] touch-manipulation flex-col items-center justify-center rounded-xl px-1 py-2 text-xs font-bold text-white shadow-sm transition-all active:scale-95 disabled:cursor-not-allowed ${RATING_STYLES[rating].className} ${suggested === rating ? 'ring-4 ring-offset-2 ring-blue-300' : ''} ${showAnswer && locked.has(rating) ? 'opacity-35 saturate-50' : ''}`}
             >
-              <span>{RATING_STYLES[rating].label} <kbd className="hide-on-touch ml-0.5 rounded bg-black/15 px-1 text-[10px] font-normal">{position + 1}</kbd></span>
-              <span className={`mt-0.5 text-[11px] font-medium leading-tight ${RATING_STYLES[rating].subClass}`}>{labels[rating]}</span>
+              <span>{ui(RATING_STYLES[rating].label)} <kbd className="hide-on-touch ml-0.5 rounded bg-black/15 px-1 text-[10px] font-normal">{position + 1}</kbd></span>
+              <span className={`mt-0.5 text-[11px] font-medium leading-tight ${RATING_STYLES[rating].subClass}`}>{ui(labels[rating])}</span>
             </button>
           ))}
         </div>
@@ -1054,24 +1056,24 @@ export function FlashcardDeck({
         <section aria-labelledby="rating-help-title" className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-slate-700">
           <div className="flex items-start justify-between gap-2">
             <h3 id="rating-help-title" className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-800">
-              <HelpCircle className="h-4 w-4" /> How to rate a card
+              <HelpCircle className="h-4 w-4" /> {ui("How to rate a card")}
             </h3>
-            <button type="button" onClick={dismissRatingHelp} className="min-h-[44px] touch-manipulation rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-100">Got it</button>
+            <button type="button" onClick={dismissRatingHelp} className="min-h-[44px] touch-manipulation rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-100">{ui("Got it")}</button>
           </div>
           <ul className="space-y-1.5">
             {RATING_HELP.map((entry) => (
               <li key={entry.rating} className="flex items-start gap-2">
                 <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${RATING_STYLES[entry.rating].dotClass}`} aria-hidden="true" />
-                <span><strong className="font-semibold text-slate-900">{entry.title}</strong> — {entry.text}</span>
+                <span><strong className="font-semibold text-slate-900">{ui(entry.title)}</strong> — {ui(entry.text)}</span>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-slate-500">The text under each button says exactly when the card comes back. This guide hides after {RATING_HELP_CARDS} cards.</p>
+          <p className="text-xs text-slate-500">{ui("The text under each button says exactly when the card comes back. This guide hides after")} {RATING_HELP_CARDS} {ui("cards.")}</p>
         </section>
       )}
 
-      <div className="flex min-h-[28px] items-center justify-between text-xs text-slate-500">
-        <span className="hide-on-touch">Shortcuts: <kbd className="rounded bg-slate-100 px-1">Space</kbd> reveal · <kbd className="rounded bg-slate-100 px-1">1–4</kbd> rate · <kbd className="rounded bg-slate-100 px-1">P</kbd> pronounce · <kbd className="rounded bg-slate-100 px-1">Shift+P</kbd> slow</span>
+      <div className="flex min-h-[28px] flex-wrap items-center justify-between text-xs text-slate-500">
+        <span className="hide-on-touch">{ui("Shortcuts:")} <kbd className="rounded bg-slate-100 px-1">{ui("Space")}</kbd> {ui("reveal ·")} <kbd className="rounded bg-slate-100 px-1">1–4</kbd> {ui("rate ·")} <kbd className="rounded bg-slate-100 px-1">P</kbd> {ui("pronounce ·")} <kbd className="rounded bg-slate-100 px-1">Shift+P</kbd> {ui("slow")}</span>
       </div>
     </div>
   );

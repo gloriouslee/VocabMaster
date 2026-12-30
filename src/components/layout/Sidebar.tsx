@@ -47,7 +47,7 @@ export function Sidebar({ onNavigate, today = null }: { onNavigate?: () => void;
       </div>
       <div className="px-4 py-4 flex-1">
         <div>
-          <nav aria-label="Main menu" className="space-y-1">
+          <nav aria-label={translate('Main menu')} className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (

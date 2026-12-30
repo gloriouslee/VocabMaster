@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { Subject, Tabs } from '@/components/grammar/Navigation';
 
@@ -17,6 +18,7 @@ export default function Page() {
 }
 
 function VocabularyPage() {
+  const ui = useMessage();
   const router = useRouter();
   const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -42,9 +44,9 @@ function VocabularyPage() {
         setMistakes(logs);
         setStats(weakStats);
       })
-      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load your weak words.'))
+      .catch((error) => setLoadError(error instanceof Error ? ui(error.message) : ui("Unable to load your weak words.")))
       .finally(() => setIsLoading(false));
-  }, []);
+  }, [ui]);
 
   useEffect(() => {
     load();
@@ -82,11 +84,11 @@ function VocabularyPage() {
         {grammarEnabled && <Tabs area="weak-words" active="vocabulary" />}
           {loadError && (
           <p role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-            <span>{loadError}</span>
-            <button type="button" onClick={load} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Try again</button>
+            <span>{ui(loadError)}</span>
+            <button type="button" onClick={load} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">{ui("Try again")}</button>
           </p>
         )}
-        {(isLoading || loadError) && <h1 className="sr-only">Weak words</h1>}
+        {(isLoading || loadError) && <h1 className="sr-only">{ui("Weak words")}</h1>}
         {isLoading ? (
           <div className="mx-auto h-48 max-w-4xl animate-pulse rounded-2xl bg-slate-200" />
         ) : loadError ? null : (

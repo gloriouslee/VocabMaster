@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import { useText } from '@/components/Appearance';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -9,6 +10,7 @@ import { topicStats } from '@/lib/grammar/model';
 import { field, link, practice, upload, useGrammar, Notice } from '@/components/grammar/shared';
 import { grammarEnabled } from '@/lib/grammar/api';
 export default function Grammar() {
+  const ui = useMessage();
   const text = useText();
   const { data, error, loading } = useGrammar();
   const [search, setSearch] = useState(''),
@@ -35,7 +37,7 @@ export default function Grammar() {
   if (!grammarEnabled)
     return (
       <Shell>
-        <Link href="/">Back home</Link>
+        <Link href="/">{ui("Back home")}</Link>
       </Shell>
     );
   return (
@@ -52,7 +54,7 @@ export default function Grammar() {
           <div className="flex flex-wrap gap-3">
             {data.publisher && (
               <Link href={upload} className={link}>
-                Manage sets
+                {ui("Manage sets")}
               </Link>
             )}
             {data.items.length > 0 && (

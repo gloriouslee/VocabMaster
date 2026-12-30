@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { LanguageSwitch, useText } from '@/components/Appearance';
 import React, { useEffect, useState } from 'react';
 import { StarterPreview } from '@/components/common/StarterPreview';
@@ -16,6 +17,7 @@ function nextFromUrl(): string {
 }
 
 export default function AuthPage() {
+  const ui = useMessage();
   const t = useText();
   const router = useRouter();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -52,7 +54,7 @@ export default function AuthPage() {
     setIsError(false);
     if (!supabase) {
       setIsError(true);
-      setMessage('Supabase is not configured. Add the project URL and publishable key to .env.local.');
+      setMessage(ui("Supabase is not configured. Add the project URL and publishable key to .env.local."));
       return;
     }
     setIsLoading(true);
@@ -85,7 +87,7 @@ export default function AuthPage() {
       }
     } catch (error) {
       setIsError(true);
-      setMessage(error instanceof Error ? error.message : 'Authentication failed.');
+      setMessage(error instanceof Error ? ui(error.message) : ui("Authentication failed."));
     } finally {
       setIsLoading(false);
     }
@@ -96,7 +98,7 @@ export default function AuthPage() {
     setIsError(false);
     if (!supabase) {
       setIsError(true);
-      setMessage('Supabase is not configured. Add the project URL and publishable key to .env.local.');
+      setMessage(ui("Supabase is not configured. Add the project URL and publishable key to .env.local."));
       return;
     }
     setIsLoading(true);
@@ -143,7 +145,7 @@ export default function AuthPage() {
           {message && (
             <div role={isError ? 'alert' : 'status'} className={`flex items-center gap-2 rounded-xl p-3 text-sm ${isError ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>
               {!isError && <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />}
-              {message}
+              {ui(message)}
             </div>
           )}
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel, useText } from '@/components/Appearance';
 import { isNextDayCheck } from '@/lib/adaptive';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -76,6 +77,7 @@ export function ScopeSelector({
   initialPracticeAhead = false,
   onStartStudy,
 }: ScopeSelectorProps) {
+  const ui = useMessage();
   const translate = useLabel();
   const t = useText();
   const [audio, setAudio] = useState(false);
@@ -160,7 +162,7 @@ export function ScopeSelector({
   if (!isLoading && !message && !vocabularies.length) {
     return (
       <div className="mx-auto max-w-3xl space-y-5">
-        <PageHeader title={translate("Learn & Practice")} icon={Layers} illustrated description="Use your own vocabulary to practise recall." />
+        <PageHeader title={translate("Learn & Practice")} icon={Layers} illustrated description={ui("Use your own vocabulary to practise recall.")} />
         <EmptyLibrary />
       </div>
     );
@@ -180,8 +182,8 @@ export function ScopeSelector({
           {isLoading ? translate("Preparing session…") : !availableCount ? translate("No cards planned") : t(`${cardsLabel} planned · About ${estimate} min`, `${availableCount} từ · Khoảng ${estimate} phút`)}
         </p>
       </PageHeader>
-      <section aria-label="Study plan" className="space-y-3 sm:space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-        <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Learning mode">
+      <section aria-label={ui("Study plan")} className="space-y-3 sm:space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label={ui("Learning mode")}>
           {([['learn', 'Learn & Practice'], ['quick', 'Quick review']] as const).map(([value, label]) =>
             <button key={value} type="button" aria-pressed={path === value} onClick={() => setPath(value)}
               className={'min-h-11 flex-1 rounded-lg px-2 text-sm font-semibold ' + (path === value ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600')}>
@@ -190,38 +192,38 @@ export function ScopeSelector({
           <Link href="/quiz" className="flex min-h-11 flex-1 items-center justify-center rounded-lg px-2 text-center text-sm font-semibold text-slate-600 hover:bg-white">{translate("Test yourself")}</Link>
         </div>
         {!!activeFolderIds.length && <p className="text-sm font-semibold text-blue-800 [overflow-wrap:anywhere]">
-          Topics · {folders.filter(f => activeFolderIds.includes(f.id)).map(f => f.name).join(', ')} and subtopics
+          {ui("Topics ·")} {folders.filter(f => activeFolderIds.includes(f.id)).map(f => f.name).join(', ')} {ui("and subtopics")}
         </p>}
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-amber-50 px-1 py-3"><p className="text-2xl font-bold text-amber-900">{dueReviews}</p><p className="text-xs font-semibold text-amber-700">{translate("Due")}</p></div>
           <div className="rounded-xl bg-blue-50 px-1 py-3"><p className="text-2xl font-bold text-blue-900">{newCount}</p><p className="text-xs font-semibold text-blue-700">{translate("New today")}</p></div>
-          <div className="rounded-xl bg-emerald-50 px-1 py-3"><p className="text-2xl font-bold text-emerald-900">{scoped.filter((word) => word.status === 'mastered').length}</p><p className="text-xs font-semibold text-emerald-700" title="Scheduled 21+ days ahead and produced from memory at least twice">{translate("Mastered")}</p></div>
+          <div className="rounded-xl bg-emerald-50 px-1 py-3"><p className="text-2xl font-bold text-emerald-900">{scoped.filter((word) => word.status === 'mastered').length}</p><p className="text-xs font-semibold text-emerald-700" title={ui("Scheduled 21+ days ahead and produced from memory at least twice")}>{translate("Mastered")}</p></div>
         </div>
 
         {activity.reviewsToday > 0 && (
           <p className="text-center text-xs text-slate-500">
-            Already today: {activity.reviewsToday} {activity.reviewsToday === 1 ? 'card' : 'cards'} reviewed, {activity.newToday} new {activity.newToday === 1 ? 'word' : 'words'} learned.
+            {t(`Already today: ${activity.reviewsToday} cards reviewed, ${activity.newToday} new words learned.`, `Hôm nay bạn đã ôn ${activity.reviewsToday} thẻ và học ${activity.newToday} từ mới.`)}
           </p>
         )}
         {deferred > 0 && !quick && (
           <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-            This session includes {plan.reviews} reviews. {deferred} more are available in another session.
+            {ui("This session includes")} {plan.reviews} {ui("reviews.")} {deferred} {ui("more are available in another session.")}
           </p>
         )}
         {pausedCount > 0 && (
           <p className="text-center text-xs text-slate-500">
-            {pausedCount} paused {pausedCount === 1 ? 'word is' : 'words are'} left out. <Link href="/weak-words" className="font-semibold text-blue-600 hover:underline">Resume them</Link> under Weak words.
+            {t(`${pausedCount} paused words left out.`, `Đã bỏ qua ${pausedCount} từ tạm dừng.`)} <Link href="/weak-words" className="font-semibold text-blue-600 hover:underline">{ui("Resume them")}</Link> {ui("under Weak words.")}
           </p>
         )}
         {overdueTotal >= BACKLOG_RESTART_THRESHOLD && overdueTotal > (dailyPrefs.maxReviews || 50) && examPhase !== 'day-before' && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-semibold">{overdueTotal} cards are overdue</p>
-            <p className="mt-1 text-xs">A big backlog is discouraging. Keep the {dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50} highest-risk reviews for today and spread the rest over the next 7 days.</p>
-            <button type="button" onClick={onSpreadBacklog} className="mt-2 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700">Spread my backlog</button>
+            <p className="font-semibold">{overdueTotal} {ui("cards are overdue")}</p>
+            <p className="mt-1 text-xs">{ui("A big backlog is discouraging. Keep the")} {dailyPrefs.maxReviews > 0 ? dailyPrefs.maxReviews : 50} {ui("highest-risk reviews for today and spread the rest over the next 7 days.")}</p>
+            <button type="button" onClick={onSpreadBacklog} className="mt-2 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700">{ui("Spread my backlog")}</button>
           </div>
         )}
 
-        {message && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{message}</p>}
+        {message && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{ui(message)}</p>}
 
         {!quick && <div className="grid grid-cols-3 items-stretch sm:grid-cols-6 gap-1.5" role="group" aria-label={translate("Session length")}>
           <div className="col-span-full flex flex-wrap items-center justify-between gap-x-2 text-sm font-semibold text-slate-800">
@@ -248,7 +250,7 @@ export function ScopeSelector({
         </div>}
         {(minutes !== null || quick) && plannedCount > availableCount && (
           <p className="text-center text-xs text-slate-500">
-            The {plannedCount - availableCount} cards that do not fit stay planned for your next session.
+            {ui("The")} {plannedCount - availableCount} {ui("cards that do not fit stay planned for your next session.")}
           </p>
         )}
 
@@ -266,7 +268,7 @@ export function ScopeSelector({
           : translate("Draft saved on this device. Finish to sync one result per word.")}</p>}
 
         {!isLoading && vocabularies.length > 0 && availableCount === 0 && !ahead && (
-          <p className="text-center text-sm text-slate-500">{quick ? 'Nothing is due here. Choose Learn & Practice to study new words.' : 'No words planned here. Customize your session to change topics or practice ahead.'}</p>
+          <p className="text-center text-sm text-slate-500">{quick ? ui("Nothing is due here. Choose Learn & Practice to study new words.") : ui("No words planned here. Customize your session to change topics or practice ahead.")}</p>
         )}
 
         <div className="border-t border-slate-100 pt-3">
@@ -295,7 +297,7 @@ export function ScopeSelector({
                   {translate("Card format")}
                   <select value={mode} onChange={(event) => setMode(event.target.value as StudyMode)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                     {(Object.keys(STUDY_MODE_LABELS) as StudyMode[]).map((value) => (
-                      <option key={value} value={value}>{STUDY_MODE_LABELS[value]}</option>
+                      <option key={value} value={value}>{ui(STUDY_MODE_LABELS[value])}</option>
                     ))}
                   </select>
                 </label>}
@@ -303,7 +305,7 @@ export function ScopeSelector({
                   {translate("New words per day")}
                   <select value={dailyPrefs.newPerDay} onChange={(event) => onChangePrefs({ ...dailyPrefs, newPerDay: Number(event.target.value) })} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                     {NEW_PER_DAY_OPTIONS.map((value) => (
-                      <option key={value} value={value}>{value === 0 ? translate("No limit") : `${value} new words`}</option>
+                      <option key={value} value={value}>{value === 0 ? translate("No limit") : ui("{0} new words", value)}</option>
                     ))}
                   </select>
                 </label>
@@ -311,7 +313,7 @@ export function ScopeSelector({
                   {translate("Most reviews per session")}
                   <select value={dailyPrefs.maxReviews} onChange={(event) => onChangePrefs({ ...dailyPrefs, maxReviews: Number(event.target.value) })} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800">
                     {MAX_REVIEW_OPTIONS.map((value) => (
-                      <option key={value} value={value}>{value === 0 ? translate("No cap") : `${value} reviews`}</option>
+                      <option key={value} value={value}>{value === 0 ? translate("No cap") : ui("{0} reviews", value)}</option>
                     ))}
                   </select>
                 </label>
@@ -321,18 +323,18 @@ export function ScopeSelector({
                 <input type="checkbox" checked={includeNotDue} onChange={(event) => setIncludeNotDue(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
                 <span>
                   <span className="block text-sm font-bold text-slate-900">{translate("Practice ahead")}</span>
-                  <span className="block text-xs text-slate-500">Include cards that are not due yet ({active.length} total). Ignores the review cap. This entire session leaves review schedules unchanged.</span>
+                  <span className="block text-xs text-slate-500">{ui("Include cards that are not due yet (")}{active.length} {ui("total). Ignores the review cap. This entire session leaves review schedules unchanged.")}</span>
                 </span>
               </label>}
 
               {folders.length > 0 && (
                 <div>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    {translate("Topics")} {activeFolderIds.length > 0 ? `(${activeFolderIds.length} selected, subfolders included)` : '(all)'}
+                    {translate("Topics")} {activeFolderIds.length > 0 ? ui("({0} selected, subfolders included)", activeFolderIds.length) : ui("(all)")}
                   </p>
                   <FolderPicker folders={folders} selectedIds={activeFolderIds} onToggle={toggleFolder} countFor={countFor} />
                   {activeFolderIds.length > 0 && (
-                    <button type="button" onClick={() => setSelectedFolderIds([])} className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-800">Clear selection</button>
+                    <button type="button" onClick={() => setSelectedFolderIds([])} className="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-800">{ui("Clear selection")}</button>
                   )}
                 </div>
               )}

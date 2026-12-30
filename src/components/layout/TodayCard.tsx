@@ -1,3 +1,4 @@
+import { useMessage } from '@/components/Appearance';
 import { useLabel, useText } from '@/components/Appearance';
 import React from 'react';
 import Link from 'next/link';
@@ -24,6 +25,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /** Sidebar card: today's progress at a glance, one tap to keep studying, and the exam countdown. */
 export function TodayCard({ today, onNavigate }: TodayCardProps) {
+  const ui = useMessage();
   const t = useText();
   const translate = useLabel();
   if (!today) {
@@ -46,7 +48,7 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
             viewBox="0 0 48 48"
             className="h-12 w-12 -rotate-90"
             role="img"
-            aria-label={`${today.reviewsToday} of ${today.dailyGoal} cards reviewed today`}
+            aria-label={ui("{0} of {1} cards reviewed today", today.reviewsToday, today.dailyGoal)}
           >
             <circle cx="24" cy="24" r={RADIUS} fill="none" strokeWidth="4" className="stroke-slate-200" />
             <circle
@@ -102,18 +104,18 @@ export function TodayCard({ today, onNavigate }: TodayCardProps) {
         {exam === null ? (
           <span>{translate('Set your exam date')}</span>
         ) : exam < 0 ? (
-          <span>Exam date passed. Set a new one</span>
+          <span>{ui("Exam date passed. Set a new one")}</span>
         ) : exam === 0 ? (
-          <span className="font-semibold text-amber-800">Your exam is today. Good luck!</span>
+          <span className="font-semibold text-amber-800">{ui("Your exam is today. Good luck!")}</span>
         ) : phase === 'day-before' ? (
-          <span className="font-semibold text-amber-800">Exam tomorrow: light review only</span>
+          <span className="font-semibold text-amber-800">{ui("Exam tomorrow: light review only")}</span>
         ) : phase === 'final-week' ? (
           <span>
-            <strong className="text-slate-900">{exam}</strong> days to go: final week, no new words
+            <strong className="text-slate-900">{exam}</strong> {ui("days to go: final week, no new words")}
           </span>
         ) : (
           <span>
-            <strong className="text-slate-900">{exam}</strong> days until your exam
+            <strong className="text-slate-900">{exam}</strong> {ui("days until your exam")}
           </span>
         )}
       </Link>

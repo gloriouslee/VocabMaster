@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel, useText } from '@/components/Appearance';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -38,6 +39,7 @@ async function finish(s: LearningSession) {
 }
 
 export function LearnSession({ initial, onPause }: { initial: LearningSession; onPause: () => void }) {
+  const ui = useMessage();
   const translate = useLabel();
   const t = useText();
   const [s, setSession] = useState(initial);
@@ -111,7 +113,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
   }, [s.turn, s.finished, intro, word]);
 
   const warning = error && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900">
-    {error} <button className={secondary} onClick={() => window.location.reload()}>{translate("Reload")}</button>
+    {ui(error)} <button className={secondary} onClick={() => window.location.reload()}>{translate("Reload")}</button>
   </div>;
 
   if (s.finished) return (
@@ -120,7 +122,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
         <p className="text-sm font-semibold text-blue-700">{translate('Learn & Practice')} · {s.questions} {t('answers','câu trả lời')}</p>
         <h1 className="text-2xl font-bold">{completed === total ? translate("Session complete") : translate("Session ended")}</h1>
         {scored.length ? <p className="text-lg">{t('You recalled','Bạn tự nhớ được')} <strong>{recalled.length}/{scored.length}</strong> {t('words without a hint on the final check.', 'từ ở lần kiểm tra cuối.')}</p> :
-          <p>No words were scored in this session.</p>}
+          <p>{ui("No words were scored in this session.")}</p>}
         <p className="text-sm text-slate-600">{recalled.filter(r => r.assisted).length} {t('recovered after help or a mistake','từ nhớ lại sau gợi ý hoặc trả lời sai')} · {completed - scored.length} {t('excluded','bỏ qua')} · {total - completed} {t('unfinished','chưa xong')}</p>
         {misses.length > 0 && <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
           <h2 className="mb-2 font-semibold">{translate("Review again")}</h2>
@@ -132,7 +134,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
           <p role="status">{translate("Saving results…")}</p> : <>
           <p role="status" className="text-sm text-blue-800">{s.practice ? translate("Practice only. Your XP and schedule are unchanged.") :
             saved ? t(`Saved ${saved} word${saved === 1 ? '' : 's'} to your review history.`, `Đã lưu ${saved} từ vào lịch sử ôn tập.`) : translate("No review dates changed.")}
-            {!s.practice && saved < scored.length && ' Words edited, paused, removed or reviewed elsewhere were skipped.'}</p>
+            {!s.practice && saved < scored.length && " " + ui("Words edited, paused, removed or reviewed elsewhere were skipped.")}</p>
           <div className="flex flex-wrap gap-2">
             <Link href="/" className="study-primary">{translate("Back home")}</Link>
             <Link href="/quiz" className="study-secondary">{translate("Test yourself")}</Link>
@@ -143,7 +145,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
     </section>
   );
 
-  const pronunciation = <button type="button" aria-label="Hear pronunciation" onClick={() => void speak(word.word)}
+  const pronunciation = <button type="button" aria-label={ui("Hear pronunciation")} onClick={() => void speak(word.word)}
     className="tap-target inline-grid shrink-0 place-items-center rounded-full bg-blue-50 text-blue-700"><Volume2 size={20} /></button>;
   const hints = q ? hintsFor(q, word.meaning, word.wordType) : [];
   const level = s.hintLevel ?? (s.hinted ? 1 : 0);
@@ -155,11 +157,11 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
         </div>
         <button type="button" className="study-secondary shrink-0 whitespace-nowrap" onClick={onPause}><Pause size={16} /> {translate("Pause")}</button>
       </div>
-      <div role="progressbar" aria-label="Words finished" aria-valuemin={0} aria-valuemax={total} aria-valuenow={completed} className="h-2 overflow-hidden rounded-full bg-slate-200">
+      <div role="progressbar" aria-label={ui("Words finished")} aria-valuemin={0} aria-valuemax={total} aria-valuenow={completed} className="h-2 overflow-hidden rounded-full bg-slate-200">
         <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: 100 * completed / total + '%' }} />
       </div>
       {warning}
-      {s.historyUnavailable && <p className="text-sm text-amber-800">Recent history unavailable. Exercises adapt to this session only.</p>}
+      {s.historyUnavailable && <p className="text-sm text-amber-800">{ui("Recent history unavailable. Exercises adapt to this session only.")}</p>}
       <section key={s.turn} className={panel + ' animate-fade-in space-y-4 border-t-4 border-t-blue-500'}>
         {task.round ? <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
           {task.round === 'final' ? translate("Final challenge") : translate("Next-day check")} {translate("· No hints")}
@@ -173,7 +175,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
         {intro && <>
           <div>
             <div className="flex items-center gap-3"><h3 className="text-3xl font-bold">{word.word}</h3>{pronunciation}</div>
-            <p className="text-sm text-slate-600">{[word.wordType, word.phonetic, word.level].filter(Boolean).join(' · ')}</p>
+            <p className="text-sm text-slate-600">{[ui(word.wordType), word.phonetic, word.level].filter(Boolean).join(' · ')}</p>
           </div>
           <p lang="vi" className="text-xl font-semibold">{word.meaning}</p>
           {word.example && <p className="rounded-xl bg-blue-50 p-4 leading-7"><ExampleText vocab={word} /></p>}
@@ -204,7 +206,7 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
             <div className="answer-action bg-white"><button disabled={blocked || !input.trim()} className="study-primary w-full">{translate("Check")}</button></div>
           </form>)}
           {!f && level > 0 && <div role="status" className="space-y-1 rounded-xl bg-blue-50 p-3 text-sm font-medium text-blue-900">
-            {hints.slice(0, level).map((hint, i) => <p key={i}>{i + 1}. {hint}</p>)}
+            {hints.slice(0, level).map((hint, i) => <p key={i}>{i + 1}. {audio && i === 0 ? hint : t(hint, hint.replace(/^Starts with /, 'Bắt đầu bằng ').replace(/^(.*?) · /, (_, type) => ui(type) + ' · ').replace(/ missing characters?$/, ' ký tự còn thiếu').replace(/ characters?$/, ' ký tự'))}</p>)}
           </div>}
           {!f && !blocked && <div className="flex flex-wrap items-center justify-between gap-2">
             {!task.round && level < hints.length &&
@@ -216,14 +218,14 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
               <p className="flex items-center gap-2 font-bold">{f.correct && <Check size={18} />}
                 {f.correct ? (s.hinted ? translate("Correct with a hint") : translate("Correct!")) : f.near ? translate("Almost! Check the spelling.") : translate("Let’s review")}</p>
               {!f.correct && !f.skip && <p className="text-sm">{translate("Your answer ·")} {f.response}</p>}
-              {f.spelling && <p className="font-semibold">{f.spelling.message}</p>}
+              {f.spelling && <p className="font-semibold">{t(f.spelling.message, f.spelling.message.replace(/^Add /, 'Thêm ').replace(/^Remove /, 'Bỏ ').replace(/^Use /, 'Dùng ').replace(' instead of ', ' thay cho ').replace(/^Swap /, 'Đổi ').replace(' to ', ' thành ').replace(' at position ', ' ở vị trí '))}</p>}
               {peer && <p className="border-b border-amber-200 pb-2">{t('You chose','Bạn đã chọn')} <b>{peer.word}</b> · {peer.meaning}</p>}
               {q.mask && <p className="text-sm">{translate("Missing letters ·")} <strong>{q.missing?.split('').join(' · ')}</strong></p>}
               <div className="flex items-center gap-2"><b>{word.word}</b>{pronunciation}</div>
               <p lang="vi">{word.meaning}</p>
-              {q.correctAnswer !== word.word && q.type !== 'mcq' && <p>Form in this sentence · <strong>{q.correctAnswer}</strong></p>}
+              {q.correctAnswer !== word.word && q.type !== 'mcq' && <p>{ui("Form in this sentence ·")} <strong>{q.correctAnswer}</strong></p>}
               {word.example && <p className="text-sm leading-6"><ExampleText vocab={word} /></p>}
-              {!f.correct && task.misses >= 2 && <p className="text-sm">We’ll put this word aside for now.</p>}
+              {!f.correct && task.misses >= 2 && <p className="text-sm">{ui("We’ll put this word aside for now.")}</p>}
             </div>
             <div className="answer-action bg-white"><button className="study-primary w-full" autoFocus onClick={() => update(advance(s))}>{translate("Continue")} <ArrowRight size={16} /></button></div>
           </>}

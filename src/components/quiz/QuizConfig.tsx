@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useText } from '@/components/Appearance';
 
 import { EmptyLibrary } from '@/components/common/EmptyLibrary';
@@ -80,6 +81,7 @@ export function QuizConfig({
   onDiscardResume,
   onStartQuiz,
 }: QuizConfigProps) {
+  const ui = useMessage();
   const t = useText();
   const sourceLabels: Record<QuizSource, string> = {
     random: 'Từ ngẫu nhiên', weak: 'Từ cần ôn', due: 'Từ đến hạn', mastered: 'Từ đã thuộc',
@@ -172,7 +174,7 @@ export function QuizConfig({
   const flagged = new Set(performance.filter(a => a.flagged).map(a => a.vocabularyId));
   const modes = [...new Set(performance.filter(a => !a.flagged).map(a => a.mode))];
   const requestedCount = count === 0 ? available : Math.min(count, available ?? count);
-  const formatLabel = format === 'mixed' && scoped.length < 4 ? 'typing for small decks' : FORMAT_LABELS[format].split(' (')[0].toLowerCase();
+  const formatLabel = format === 'mixed' && scoped.length < 4 ? ui("typing for small decks") : FORMAT_LABELS[format].split(' (')[0].toLowerCase();
   const summaryLine = t(
     `${requestedCount} of ${available} · ${SOURCE_LABELS[source].toLowerCase()} · ${formatLabel}`,
     `${requestedCount}/${available} · ${sourceLabels[source]} · ${format === 'mixed' && scoped.length < 4 ? 'Gõ từ' : formatLabels[format]}`,
@@ -232,24 +234,24 @@ export function QuizConfig({
       {tooFewWords && (
         <p className="text-center text-sm text-slate-500">
           {scoped.length === 0
-            ? 'Add vocabulary to this scope to begin a quiz.'
-            : `Add ${minimum - scoped.length} more unique ${minimum - scoped.length === 1 ? 'word' : 'words'} to create this quiz, or choose a typed format such as "Type the word".`}
+            ? ui("Add vocabulary to this scope to begin a quiz.")
+            : ui("Add {0} more unique {1} to create this quiz, or choose a typed format such as \"Type the word\".", minimum - scoped.length, minimum - scoped.length === 1 ? 'word' : 'words')}
         </p>
       )}
       {noVoice && (
         <p className="text-center text-sm text-slate-500">
-          This device cannot read words aloud, so listening and dictation quizzes are unavailable here. Pick another question format.
+          {ui("This device cannot read words aloud, so listening and dictation quizzes are unavailable here. Pick another question format.")}
         </p>
       )}
       {!tooFewWords && noSourceWords && (
         <p className="text-center text-sm text-slate-500">
           {source === 'due'
-            ? 'Nothing is due in this scope right now.'
+            ? ui("Nothing is due in this scope right now.")
             : source === 'mastered'
-              ? 'No words are mastered yet in this scope: a word needs a 21-day interval and two correct answers from memory.'
+              ? ui("No words are mastered yet in this scope: a word needs a 21-day interval and two correct answers from memory.")
               : source === 'weak'
-                ? 'No words meet the weak-word criteria in this scope yet.'
-                : 'No words are available in this scope.'} Pick another word source.
+                ? ui("No words meet the weak-word criteria in this scope yet.")
+                : ui("No words are available in this scope.")} {ui("Pick another word source.")}
         </p>
       )}
 
@@ -299,20 +301,20 @@ export function QuizConfig({
 
             {format === 'mixed' && (
               <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                Mixed picks the format by how well you know each word: new words get multiple choice{speechAvailable ? ' or listening' : ''}, words in progress get reverse, fill-in-the-blank{speechAvailable ? ' or dictation' : ''}, and words you review at a week or more must be typed (from the meaning or into a blank).
+                {ui("Mixed picks the format by how well you know each word: new words get multiple choice")}{speechAvailable ? " " + ui("or listening") : ''}{ui(", words in progress get reverse, fill-in-the-blank")}{speechAvailable ? " " + ui("or dictation") : ''}{ui(", and words you review at a week or more must be typed (from the meaning or into a blank).")}
               </p>
             )}
 
             {source === 'weak' && (
               <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                Weak words are ones you forgot in flashcards in the last 60 days (each Good since then forgives one slip), got wrong in a quiz and have not yet recovered, or that have a low ease score. If you have fewer than the number requested, the quiz is shorter.
+                {ui("Weak words are ones you forgot in flashcards in the last 60 days (each Good since then forgives one slip), got wrong in a quiz and have not yet recovered, or that have a low ease score. If you have fewer than the number requested, the quiz is shorter.")}
               </p>
             )}
 
             {folders.length > 0 && (
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Topics {selectedFolderIds.length > 0 ? `(${selectedFolderIds.length} selected, subfolders included)` : '(whole library)'}
+                  {ui("Topics")} {selectedFolderIds.length > 0 ? ui("({0} selected, subfolders included)", selectedFolderIds.length) : ui("(whole library)")}
                 </p>
                 <FolderPicker folders={folders} selectedIds={selectedFolderIds} onToggle={toggleFolder} countFor={countFor} />
                 {selectedFolderIds.length > 0 && (
@@ -328,19 +330,19 @@ export function QuizConfig({
         <div className="border-t border-slate-100 pt-4">
           {performance.length > 0 && (
             <details className="mb-4 rounded-xl border border-slate-200 px-4 text-sm">
-              <summary className="min-h-11 cursor-pointer py-3 font-semibold text-slate-800">Recall by question type</summary>
-              <p className="mb-3 text-xs text-slate-600">Based on available data from your last {recent.length} {recent.length === 1 ? 'quiz' : 'quizzes'}. Unaided accuracy excludes hints and flagged questions.</p>
+              <summary className="min-h-11 cursor-pointer py-3 font-semibold text-slate-800">{ui("Recall by question type")}</summary>
+              <p className="mb-3 text-xs text-slate-600">{ui("Based on available data from your last")} {recent.length} {recent.length === 1 ? ui("quiz") : ui("quizzes")}{ui(". Unaided accuracy excludes hints and flagged questions.")}</p>
               {modes.filter(mode => Object.hasOwn(TYPE_LABELS, mode)).map(mode => {
                 const group = performance.filter(a => a.mode === mode && !a.flagged);
                 const independent = group.filter(a => !a.hinted);
                 return (
                   <div key={mode} className="mb-3 flex flex-wrap justify-between gap-1 text-sm">
-                    <span className="font-semibold">{TYPE_LABELS[mode as QuizQuestionType]}</span>
-                    <span>{independent.length ? independent.filter(a => a.correct).length + '/' + independent.length : '—'} unaided · {group.length - independent.length} with hints</span>
+                    <span className="font-semibold">{ui(TYPE_LABELS[mode as QuizQuestionType])}</span>
+                    <span>{independent.length ? independent.filter(a => a.correct).length + '/' + independent.length : '—'} {ui("unaided ·")} {group.length - independent.length} {ui("with hints")}</span>
                   </div>
                 );
               })}
-              {flagged.size > 0 && <p className="text-xs font-semibold text-amber-800">Flagged words to check in your library</p>}
+              {flagged.size > 0 && <p className="text-xs font-semibold text-amber-800">{ui("Flagged words to check in your library")}</p>}
               {flagged.size > 0 && vocabularies.filter(word => flagged.has(word.id)).map(word => (
                 <Link className="inline-flex min-h-11 items-center pr-4 font-semibold text-blue-700 underline" key={word.id}
                   href={'/library?q=' + encodeURIComponent(word.word)}>{word.word}</Link>

@@ -1,9 +1,11 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React, { useEffect, useState } from 'react';
 import { recoveryLink, recoveryUser, supabase } from '@/lib/supabase';
 
 export function RecoveryGate({ children }: { children: React.ReactNode }) {
+  const ui = useMessage();
   const [mounted, setMounted] = useState(false);
   const [user, setUser] = useState<string | null>();
   const [error, setError] = useState('');
@@ -20,14 +22,14 @@ export function RecoveryGate({ children }: { children: React.ReactNode }) {
 
   if (!mounted) return children;
   // Defer rendering the form until the callback has been verified.
-  if (user === undefined) return <main className="p-8 text-center" role="status">Checking your reset link…</main>;
+  if (user === undefined) return <main className="p-8 text-center" role="status">{ui("Checking your reset link…")}</main>;
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || !supabase || !user) return;
     const fields = new FormData(event.currentTarget);
     const password = String(fields.get('password'));
-    if (password !== fields.get('confirm')) return setError('The passwords do not match.');
+    if (password !== fields.get('confirm')) return setError(ui("The passwords do not match."));
     setBusy(true);
     setError('');
     try {
@@ -37,7 +39,7 @@ export function RecoveryGate({ children }: { children: React.ReactNode }) {
       if (result.error) throw result.error;
       setDone(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to update your password. Try again.');
+      setError(cause instanceof Error ? ui(cause.message) : ui("Unable to update your password. Try again."));
     } finally {
       setBusy(false);
     }
@@ -47,22 +49,22 @@ export function RecoveryGate({ children }: { children: React.ReactNode }) {
     <main className="grid min-h-svh place-items-center bg-slate-50 p-4">
       <section className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="text-sm font-bold text-blue-700">LinguaDesk</p>
-        <h1 className="text-2xl font-bold tracking-tight">{done ? 'Password updated' : user ? 'Choose a new password' : 'This link is invalid or expired'}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{done ? ui("Password updated") : user ? ui("Choose a new password") : ui("This link is invalid or expired")}</h1>
         {done || !user ? (
           <button className="study-primary w-full" onClick={() => window.location.replace(done ? '/' : '/auth')}>
-            {done ? 'Continue learning' : 'Back to sign in'}
+            {done ? ui("Continue learning") : ui("Back to sign in")}
           </button>
         ) : (
           <form className="space-y-4" onSubmit={submit}>
             {['password', 'confirm'].map(name => (
               <label key={name} className="block text-sm font-semibold">
-                {name === 'password' ? 'New password' : 'Confirm new password'}
+                {name === 'password' ? ui("New password") : ui("Confirm new password")}
                 <input type="password" className="mt-2 block h-12 w-full rounded-xl border border-slate-300 px-3 text-base"
                   name={name} autoComplete="new-password" required minLength={6} />
               </label>
             ))}
-            {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-            <button disabled={busy} className="study-primary w-full">{busy ? 'Saving…' : 'Update password'}</button>
+            {error && <p role="alert" className="text-sm text-rose-700">{ui(error)}</p>}
+            <button disabled={busy} className="study-primary w-full">{busy ? ui("Saving…") : ui("Update password")}</button>
           </form>
         )}
       </section>

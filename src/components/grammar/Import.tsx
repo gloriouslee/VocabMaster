@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -21,12 +22,13 @@ import {
 import { field, link, Notice, panel, practice, useAction, useGrammar } from './shared';
 
 function Example({ q }: { q: Exercise }) {
+  const ui = useMessage();
   const [response, setResponse] = useState('');
   const [checked, setChecked] = useState(false);
   return (
     <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm [overflow-wrap:anywhere]">
       <p className="text-slate-600">
-        {q.topic} · {labels[q.type]}
+        {q.topic} · {ui(labels[q.type])}
       </p>
       <p className="whitespace-pre-wrap text-base font-medium">{q.prompt}</p>
       {q.type === 'mcq' ? (
@@ -49,9 +51,9 @@ function Example({ q }: { q: Exercise }) {
         ))
       ) : (
         <input
-          aria-label="Try a sample answer"
+          aria-label={ui("Try a sample answer")}
           className={field}
-          placeholder="Type your answer"
+          placeholder={ui("Type your answer")}
           value={response}
           onChange={(e) => {
             setResponse(e.target.value);
@@ -63,15 +65,15 @@ function Example({ q }: { q: Exercise }) {
         />
       )}
       <button type="button" className={link} disabled={!response.trim()} onClick={() => setChecked(true)}>
-        Check answer
+        {ui("Check answer")}
       </button>
       {checked && (
         <p role="status" className="font-semibold">
-          {matches(q, response) ? 'Correct' : 'No match for this answer'}
+          {matches(q, response) ? ui("Correct") : ui("No match for this answer")}
         </p>
       )}
       <details>
-        <summary className="cursor-pointer font-semibold text-blue-700">Answer & explanation</summary>
+        <summary className="cursor-pointer font-semibold text-blue-700">{ui("Answer & explanation")}</summary>
         <p>{[answerText(q, q.answer), ...q.alternatives].join(' / ')}</p>
         <p>{q.explanation}</p>
       </details>
@@ -79,6 +81,7 @@ function Example({ q }: { q: Exercise }) {
   );
 }
 export default function Import() {
+  const ui = useMessage();
   const params = useSearchParams();
   const { data, error, loading } = useGrammar(),
     { run, busy, warning } = useAction();
@@ -156,35 +159,35 @@ export default function Import() {
       setLimit(25);
       setFileIndex((i) => i + 1);
       setTable(undefined);
-      setNotice('Draft saved. Review the questions before publishing.');
+      setNotice(ui("Draft saved. Review the questions before publishing."));
     });
   }
   function change(s: Release, op: 'archive' | 'publish') {
     const message =
       op === 'publish'
-        ? 'Publish to all signed-in learners? Updated IDs will also change in existing sets.'
-        : 'Remove this release? Earlier published versions will become available again where applicable. Learner history stays intact.';
+        ? ui("Publish to all signed-in learners? Updated IDs will also change in existing sets.")
+        : ui("Remove this release? Earlier published versions will become available again where applicable. Learner history stays intact.");
     if (!window.confirm(message)) return;
     void run(async () => {
       await grammar(op, { id: s.id });
       setSets(await grammar('editor'));
       reset();
-      setNotice(op === 'publish' ? 'Published to all learners.' : 'Release removed.');
+      setNotice(op === 'publish' ? ui("Published to all learners.") : ui("Release removed."));
     });
   }
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <PageHeader
         icon={FileSpreadsheet}
-        title="Grammar exercises"
-        description="Use the Exercises sheet or a UTF-8 CSV. One row per question, up to 1,000 questions and 5 MB."
+        title={ui("Grammar exercises")}
+        description={ui("Use the Exercises sheet or a UTF-8 CSV. One row per question, up to 1,000 questions and 5 MB.")}
       >
         <a className="study-secondary" href="/Grammar-Import-v1.xlsx" download>
           <Download size={16} />
-          Excel template
+          {ui("Excel template")}
         </a>
         <button className={link} onClick={() => csv('Grammar-Import', [columns])}>
-          CSV template
+          {ui("CSV template")}
         </button>
       </PageHeader>
       <Notice message={warning || error || loadError} />
@@ -194,12 +197,12 @@ export default function Import() {
         </p>
       )}
       {loading ? (
-        'Loading…'
+        ui("Loading…")
       ) : !data.publisher ? (
         <section className={panel}>
-          Only publishers can upload exercises.{' '}
+          {ui("Only publishers can upload exercises.")}{' '}
           <Link className={link} href="/grammar">
-            See published topics
+            {ui("See published topics")}
           </Link>
         </section>
       ) : (
@@ -208,9 +211,9 @@ export default function Import() {
             {!table && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-blue-50 p-4">
                 <div>
-                  <p>Try all four question types</p>
+                  <p>{ui("Try all four question types")}</p>
                   <p className="mt-1 font-normal text-slate-600">
-                    Check sample answers here before saving a draft. Only published sets reach learners.
+                    {ui("Check sample answers here before saving a draft. Only published sets reach learners.")}
                   </p>
                 </div>
                 <button
@@ -220,17 +223,17 @@ export default function Import() {
                     reset();
                     setHeaders(sample[0]);
                     setSource('LinguaDesk sample.csv');
-                    setTitle('English grammar · Sample set');
+                    setTitle(ui('English grammar · Sample set'));
                     setTable({ rows: sample, formulas: new Map() });
                   }}
                 >
-                  Load sample set
+                  {ui("Load sample set")}
                 </button>
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               <label>
-                Default topic for blank cells
+                {ui("Default topic for blank cells")}
                 <select
                   className={field}
                   value={topic}
@@ -239,7 +242,7 @@ export default function Import() {
                     reset();
                   }}
                 >
-                  <option value="">Use file codes</option>
+                  <option value="">{ui("Use file codes")}</option>
                   {topics.map((t) => (
                     <option key={t.code} value={t.code}>
                       {t.code} · {t.english}
@@ -248,7 +251,7 @@ export default function Import() {
                 </select>
               </label>
               <label>
-                Excel or CSV file
+                {ui("Excel or CSV file")}
                 <input
                   key={fileIndex}
                   type="file"
@@ -274,25 +277,23 @@ export default function Import() {
             </div>
             {table && (
               <p className="break-all font-normal text-slate-600">
-                Previewing {source}
-                {source.toLowerCase().endsWith('.xlsx') ? ' · Exercises' : ''}
+                {ui("Previewing")} {source}
+                {source.toLowerCase().endsWith('.xlsx') ? " " + ui("· Exercises") : ''}
               </p>
             )}
             <details className="font-normal">
-              <summary className={link + ' cursor-pointer'}>Question formats and update rules</summary>
+              <summary className={link + ' cursor-pointer'}>{ui("Question formats and update rules")}</summary>
               <p>
-                For mcq, fill A–B, A–C or A–D and enter one letter. For gap, use one ___ and enter only the missing
-                words. For correct and rewrite, give the full sentence with exact case and punctuation.
+                {ui("For mcq, fill A–B, A–C or A–D and enter one letter. For gap, use one ___ and enter only the missing words. For correct and rewrite, give the full sentence with exact case and punctuation.")}
               </p>
               <p className="mt-2">
-                Separate alternatives with ||. Reuse ExerciseID when updating a prompt. Without an ID, changing a
-                prompt may create another question. Export your set to keep assigned IDs.
+                {ui("Separate alternatives with ||. Reuse ExerciseID when updating a prompt. Without an ID, changing a prompt may create another question. Export your set to keep assigned IDs.")}
               </p>
             </details>
             {table && (
               <>
                 <label className="block">
-                  Set title
+                  {ui("Set title")}
                   <input
                     className={field}
                     value={title}
@@ -301,11 +302,11 @@ export default function Import() {
                   />
                 </label>
                 <details open={!!check.issue}>
-                  <summary className="cursor-pointer py-2 text-blue-700">Map columns</summary>
+                  <summary className="cursor-pointer py-2 text-blue-700">{ui("Map columns")}</summary>
                   <div className="grid gap-3 sm:grid-cols-3">
                     {table.rows[0].map((h, i) => (
                       <label key={i} className="[overflow-wrap:anywhere]">
-                        {h || 'Column ' + (i + 1)}
+                        {h || ui("Column") + " " + (i + 1)}
                         <select
                           className={field}
                           value={headers[i]}
@@ -314,7 +315,7 @@ export default function Import() {
                             reset();
                           }}
                         >
-                          <option value="">Ignore</option>
+                          <option value="">{ui("Ignore")}</option>
                           {columns.map((c) => (
                             <option key={c}>{c}</option>
                           ))}
@@ -325,40 +326,40 @@ export default function Import() {
                 </details>
                 <Notice message={check.issue} />
                 <p>
-                  {accepted.filter((r) => r.kind === 'new').length} new · {duplicates.length} duplicates ·{' '}
-                  {conflicts.length} conflicts · {errors.length} errors
+                  {accepted.filter((r) => r.kind === 'new').length} {ui("new ·")} {duplicates.length} {ui("duplicates ·")}{' '}
+                  {conflicts.length} {ui("conflicts ·")} {errors.length} {ui("errors")}
                 </p>
                 <p className="font-normal text-slate-600 [overflow-wrap:anywhere]">
-                  {Array.from(counts, ([key, n]) => (key || 'No code') + ' × ' + n).join(' · ')}
+                  {Array.from(counts, ([key, n]) => (key || ui("No code")) + ' × ' + n).join(' · ')}
                 </p>
                 {rows.slice(page * 25, page * 25 + 25).map((r) => (
                   <details className="border-t pt-2" key={r.line} open={r.kind === 'conflict'}>
                     <summary className="cursor-pointer py-2 [overflow-wrap:anywhere]">
-                      Row {r.line} · {r.kind} · {r.exercise.prompt.slice(0, 90)}
+                      {ui("Row")} {r.line} · {ui(r.kind)} · {r.exercise.prompt.slice(0, 90)}
                     </summary>
                     <div className="grid gap-2 font-normal sm:grid-cols-2">
                       {r.existing && (
                         <div>
-                          Current
+                          {ui("Current")}
                           <Example q={r.existing} />
                         </div>
                       )}
                       <div>
-                        File
+                        {ui("File")}
                         <Example key={JSON.stringify(r.exercise)} q={r.exercise} />
                       </div>
                     </div>
                     {r.kind === 'conflict' && (
                       <label>
-                        Choose a version
+                        {ui("Choose a version")}
                         <select
                           className={field}
                           value={choices[r.line] || ''}
                           onChange={(e) => setChoices({ ...choices, [r.line]: e.target.value })}
                         >
-                          <option value="">Choose…</option>
-                          <option value="keep">Keep existing and skip row</option>
-                          <option value="replace">Use file in new release</option>
+                          <option value="">{ui("Choose…")}</option>
+                          <option value="keep">{ui("Keep existing and skip row")}</option>
+                          <option value="replace">{ui("Use file in new release")}</option>
                         </select>
                       </label>
                     )}
@@ -367,7 +368,7 @@ export default function Import() {
                 {rows.length > 25 && (
                   <div className="flex flex-wrap items-center gap-3">
                     <button className="study-secondary" disabled={!page} onClick={() => setPage(page - 1)}>
-                      Previous
+                      {ui("Previous")}
                     </button>
                     {page + 1} / {Math.ceil(rows.length / 25)}
                     <button
@@ -375,7 +376,7 @@ export default function Import() {
                       disabled={(page + 1) * 25 >= rows.length}
                       onClick={() => setPage(page + 1)}
                     >
-                      Next
+                      {ui("Next")}
                     </button>
                   </div>
                 )}
@@ -384,7 +385,7 @@ export default function Import() {
                     <div className="max-h-48 overflow-auto font-normal text-rose-800">
                       {errors.map((r) => (
                         <p key={r.line}>
-                          Row {r.line} · {r.errors.join(' / ')}
+                          {ui("Row")} {r.line} · {r.errors.map(error => ui(error)).join(' / ')}
                         </p>
                       ))}
                     </div>
@@ -393,15 +394,15 @@ export default function Import() {
                       onClick={() =>
                         csv('Rejected', [
                           [...table.rows[0], 'Row', 'Reason'],
-                          ...errors.map((r) => [...r.values, String(r.line), r.errors.join(' / ')]),
+                          ...errors.map((r) => [...r.values, String(r.line), r.errors.map(error => ui(error)).join(' / ')]),
                         ])
                       }
                     >
-                      Download rejected rows
+                      {ui("Download rejected rows")}
                     </button>
                     <label className="flex items-center gap-2">
                       <input type="checkbox" checked={partial} onChange={(e) => setPartial(e.target.checked)} />
-                      Import valid rows only
+                      {ui("Import valid rows only")}
                     </label>
                   </>
                 )}
@@ -415,19 +416,19 @@ export default function Import() {
                   }
                   onClick={save}
                 >
-                  {busy ? 'Saving…' : 'Save draft'}
+                  {busy ? ui("Saving…") : ui("Save draft")}
                 </button>
                 {duplicates.length === rows.length && !!rows.length && (
-                  <p>These exercises already exist. No changes to save.</p>
+                  <p>{ui("These exercises already exist. No changes to save.")}</p>
                 )}
               </>
             )}
           </fieldset>
-          <h2 className="text-lg font-bold">Your releases</h2>
+          <h2 className="text-lg font-bold">{ui("Your releases")}</h2>
           {sets.map((s) => (
             <section className={panel + ' space-y-3'} key={s.id}>
               <h3 className="font-bold [overflow-wrap:anywhere]">
-                {s.title} · {s.status} · {s.rows.length}
+                {s.title} · {ui(s.status)} · {s.rows.length}
               </h3>
               <div className="flex flex-wrap gap-3">
                 <button
@@ -437,26 +438,26 @@ export default function Import() {
                     setExpanded(expanded === s.id ? '' : s.id);
                   }}
                 >
-                  Preview
+                  {ui("Preview")}
                 </button>
                 {s.status === 'draft' ? (
                   <button className="study-primary" disabled={busy} onClick={() => change(s, 'publish')}>
-                    Publish
+                    {ui("Publish")}
                   </button>
                 ) : (
                   <Link className="study-primary" href={practice + '&set=' + s.id}>
-                    Practise set
+                    {ui("Practise set")}
                   </Link>
                 )}
                 <button className={link} onClick={() => csv(s.title, [columns, ...s.rows.map(fields)])}>
-                  Export with IDs
+                  {ui("Export with IDs")}
                 </button>
                 <button
                   disabled={busy}
                   className="min-h-11 text-sm font-semibold text-rose-700"
                   onClick={() => change(s, 'archive')}
                 >
-                  {s.status === 'draft' ? 'Discard draft' : 'Archive release'}
+                  {s.status === 'draft' ? ui("Discard draft") : ui("Archive release")}
                 </button>
               </div>
 
@@ -467,7 +468,7 @@ export default function Import() {
                     {q.previous && (
                       <details>
                         <summary className={link + ' cursor-pointer'}>
-                          {q.live === q.version ? 'Previous version before this release' : 'Earlier revision'}
+                          {q.live === q.version ? ui("Previous version before this release") : ui("Earlier revision")}
                         </summary>
                         <Example q={q.previous} />
                       </details>
@@ -476,7 +477,7 @@ export default function Import() {
                 ))}
               {expanded === s.id && s.rows.length > limit && (
                 <button className={link} onClick={() => setLimit(limit + 25)}>
-                  Show more · {limit}/{s.rows.length}
+                  {ui("Show more ·")} {limit}/{s.rows.length}
                 </button>
               )}
             </section>

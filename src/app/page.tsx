@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { GrammarToday, useHome } from '@/components/grammar/Plan';
@@ -37,6 +38,7 @@ import { masteryCounts, topicProgress } from '@/lib/progress';
 import { SETTINGS_UPDATED_EVENT } from '@/lib/settings';
 
 export default function DashboardPage() {
+  const ui = useMessage();
   const translate = useLabel();
   const { home } = useHome();
   const grammarOnly = home?.plan.subject === 'grammar';
@@ -104,9 +106,9 @@ export default function DashboardPage() {
         setStats(userStats);
         setActivity(todayActivity);
       })
-      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load dashboard data.'))
+      .catch((error) => setLoadError(error instanceof Error ? ui(error.message) : ui("Unable to load dashboard data.")))
       .finally(() => setMounted(true));
-  }, []);
+  }, [ui]);
 
   const totalWords = vocabularies.length;
   const newWords = vocabularies.filter((v) => v.status === 'new' && !v.suspendedAt).length;
@@ -162,13 +164,13 @@ export default function DashboardPage() {
       <Shell>
         <GrammarToday home={home} noWords />
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          <p>{loadError}</p>
+          <p>{ui(loadError)}</p>
           <button
             type="button"
             className="mt-2 min-h-11 font-semibold underline"
             onClick={() => window.location.reload()}
           >
-            Try again
+            {ui("Try again")}
           </button>
         </div>
       </Shell>
@@ -273,37 +275,37 @@ export default function DashboardPage() {
             "Mastered" is split in two: recognising a word on sight and being able to produce it. */}
               <div className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:first-child]:col-span-2 xl:[&>*:first-child]:col-span-1">
                 <StatCard
-                  title="Total words"
+                  title={ui("Total words")}
                   value={totalWords}
-                  subtitle="Words in your library"
+                  subtitle={ui("Words in your library")}
                   icon={BookOpen}
                   color="blue"
                 />
                 <StatCard
-                  title="New words"
+                  title={ui("New words")}
                   value={newWords}
-                  subtitle="Not yet studied"
+                  subtitle={ui("Not yet studied")}
                   icon={Sparkles}
                   color="amber"
                 />
                 <StatCard
                   title={translate("Learning")}
                   value={learningWords}
-                  subtitle="In your review queue"
+                  subtitle={ui("In your review queue")}
                   icon={Clock}
                   color="purple"
                 />
                 <StatCard
-                  title="Recognise"
+                  title={ui("Recognise")}
                   value={mastery.recognise}
-                  subtitle="Review interval of 21+ days"
+                  subtitle={ui("Review interval of 21+ days")}
                   icon={Eye}
                   color="emerald"
                 />
                 <StatCard
-                  title="Can recall"
+                  title={ui("Can recall")}
                   value={mastery.canUse}
-                  subtitle="Mastered through active recall"
+                  subtitle={ui("Mastered through active recall")}
                   icon={CheckCircle}
                   color="emerald"
                 />

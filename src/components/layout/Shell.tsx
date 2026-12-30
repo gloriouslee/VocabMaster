@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useText } from "@/components/Appearance";
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -31,11 +32,12 @@ const DATA_ERROR = 'Some of your study data could not be loaded. Check your conn
 
 /** Slide-in menu for small screens: Escape and the backdrop close it, and the page stops scrolling behind it. */
 function MobileMenu({ today, onClose }: { today: TodaySummary | null; onClose: () => void }) {
+  const ui = useMessage();
   const panelRef = useModalBehavior<HTMLDivElement>(onClose);
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
-      <button type="button" aria-label="Close menu" onClick={onClose} className="absolute inset-0 bg-slate-900/50" />
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1} className="absolute left-0 top-0 h-full overflow-y-auto outline-none">
+      <button type="button" aria-label={ui("Close menu")} onClick={onClose} className="absolute inset-0 bg-slate-900/50" />
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={ui("Menu")} tabIndex={-1} className="absolute left-0 top-0 h-full overflow-y-auto outline-none">
         <Sidebar today={today} onNavigate={onClose} />
       </div>
     </div>
@@ -54,6 +56,7 @@ function todaySummary(activity: { reviewsToday: number } | null, dueNow: number 
 }
 
 export function Shell({ children, requireAuth = true, hideMobileNav = false }: ShellProps) {
+  const ui = useMessage();
   const t = useText();
   const router = useRouter();
   const [authReady, setAuthReady] = useState(false);
@@ -68,7 +71,7 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
   useEffect(() => {
     if (recoveryLink) return;
     if (!supabase) {
-      setAuthError('Supabase is not configured. Add the project URL and publishable key to .env.local.');
+      setAuthError(ui("Supabase is not configured. Add the project URL and publishable key to .env.local."));
       setAuthReady(true);
       return;
     }
@@ -137,7 +140,7 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
       window.removeEventListener(SETTINGS_UPDATED_EVENT, refreshPreferences);
       authListener.subscription.unsubscribe();
     };
-  }, [requireAuth, router]);
+  }, [requireAuth, router, ui]);
 
   const handleSignOut = async () => {
     if (!supabase) return;
@@ -151,7 +154,7 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
   };
 
   if (authError && !userEmail) {
-    return <div role="alert" className="min-h-screen p-8 text-sm text-rose-700">{authError}</div>;
+    return <div role="alert" className="min-h-screen p-8 text-sm text-rose-700">{ui(authError)}</div>;
   }
 
   // Only the session lookup (local, no network) gates rendering; everything else streams in.
@@ -183,8 +186,8 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
         <main id="main-content" tabIndex={-1} className="outline-none flex-1 p-4 md:p-6 lg:p-8 max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))] max-w-[1440px] w-full mx-auto">
           {banner && (
             <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-              <span className="flex-1">{banner}</span>
-              <button type="button" onClick={() => { setAuthError(null); setDataError(null); }} aria-label="Dismiss" className="text-rose-500 hover:text-rose-800"><X className="h-4 w-4" /></button>
+              <span className="flex-1">{ui(banner)}</span>
+              <button type="button" onClick={() => { setAuthError(null); setDataError(null); }} aria-label={ui("Dismiss")} className="text-rose-500 hover:text-rose-800"><X className="h-4 w-4" /></button>
             </p>
           )}
           {children}

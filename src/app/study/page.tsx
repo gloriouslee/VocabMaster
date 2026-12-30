@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { Tabs } from '@/components/grammar/Navigation';
 
@@ -65,6 +66,7 @@ function StartParamBridge({ onChange }: { onChange: (params: { start: boolean; f
 }
 
 export default function StudyPage() {
+  const ui = useMessage();
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
   const [vocabularies, setVocabularies] = useState<StudyWord[]>([]);
@@ -168,9 +170,9 @@ export default function StudyPage() {
         setStudySession(resumedSession);
         setSessionQueue(resumedQueue);
       })
-      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load study data.'))
+      .catch((error) => setLoadError(error instanceof Error ? ui(error.message) : ui("Unable to load study data.")))
       .finally(() => setIsLoading(false));
-  }, []);
+  }, [ui]);
 
   // The exam's final week locks new words and puts weak cards first; the day before is a light review.
   const finalWeek = finalWeekQueueOptions(examPhase(examGoal));
@@ -181,14 +183,14 @@ export default function StudyPage() {
     StorageService.getWordDetails(ids)
       .then(async details => {
         if (details.length !== ids.length || details.some(word => word.suspendedAt)) {
-          throw new Error('Your library changed. Reload to start with the latest words.');
+          throw new Error(ui("Your library changed. Reload to start with the latest words."));
         }
         const writing = window.localStorage.getItem('vocabmaster.chineseWritingEnabled') === 'true'
           && details.some(v => HAN_SCRIPT.test(v.word));
         if (path !== 'manual' && !writing) {
           const owner = libraryOwner.current;
           const history = path === 'learn' ? await StorageService.getQuizResults(HISTORY_LIMIT).catch(() => null) : [];
-          if (!owner || await StorageService.currentUserId() !== owner) throw Error('Account changed. Reload to study.');
+          if (!owner || await StorageService.currentUserId() !== owner) throw Error(ui("Account changed. Reload to study."));
           setLearning(writeLearning(beginLearning(owner, details, practiceOnly, path === 'learn' ? {
             profiles: profilesFor(history ?? []), audio, historyUnavailable: !history,
           } : undefined)));
@@ -198,7 +200,7 @@ export default function StudyPage() {
         setStudySession(session);
         setSessionQueue(details);
       })
-      .catch((error) => setMessage(error instanceof Error ? error.message : 'Unable to save study session.'))
+      .catch((error) => setMessage(error instanceof Error ? ui(error.message) : ui("Unable to save study session.")))
       .finally(() => setIsStarting(false));
   };
 
@@ -210,7 +212,7 @@ export default function StudyPage() {
       try {
         persistSetting(PREFS_KEY, JSON.stringify(nextPrefs));
       } catch {
-        setMessage('Device storage is unavailable. Free some space or enable storage to save your session.');
+        setMessage(ui("Device storage is unavailable. Free some space or enable storage to save your session."));
         return;
       }
       setPrefs(nextPrefs);
@@ -228,14 +230,14 @@ export default function StudyPage() {
     }
     if (options.path === 'quick') pool = pool.filter(word => word.status !== 'new');
     if (pool.length === 0) {
-      setMessage('No vocabulary words found in the selected topics.');
+      setMessage(ui("No vocabulary words found in the selected topics."));
       return;
     }
     if (!options.includeNotDue) {
       const now = Date.now();
       pool = pool.filter((word) => word.status === 'new' || new Date(word.nextReviewAt).getTime() <= now);
       if (pool.length === 0) {
-        setMessage('Nothing is due in this scope. Turn on practice ahead to review other words.');
+        setMessage(ui("Nothing is due in this scope. Turn on practice ahead to review other words."));
         return;
       }
     }
@@ -247,8 +249,8 @@ export default function StudyPage() {
     );
     if (queue.length === 0) {
       setMessage(finalWeek.lockNewWords
-        ? 'Nothing is due, and new words are paused until your exam. Turn on practice ahead to review other words.'
-        : "You have reached today's new-word limit and nothing else is due. Raise the limit or turn on practice ahead.");
+        ? ui("Nothing is due, and new words are paused until your exam. Turn on practice ahead to review other words.")
+        : ui("You have reached today's new-word limit and nothing else is due. Raise the limit or turn on practice ahead."));
       return;
     }
     let ordered = queue;
@@ -310,7 +312,7 @@ export default function StudyPage() {
     const scope = new Set<string>();
     for (const id of selected) getFolderScopeIds(folders, id).forEach((scopeId) => scope.add(scopeId));
     if (paramFolder && !selected.length) {
-      setMessage('This topic is no longer available. Choose a topic to continue.');
+      setMessage(ui("This topic is no longer available. Choose a topic to continue."));
       return;
     }
     startRef.current({
@@ -321,7 +323,7 @@ export default function StudyPage() {
       mode: prefs.mode,
       minutes: launch.current.minutes,
     }, false);
-  }, [autoStart, isLoading, prefsReady, learning, sessionQueue, studySession, loadError, folders, prefs, paramFolder, router]);
+  }, [autoStart, isLoading, prefsReady, learning, sessionQueue, studySession, loadError, folders, prefs, paramFolder, router, ui]);
 
   const handleChangePrefs = (next: DailyPrefs) => {
     setDailyPrefs(next);
@@ -353,14 +355,14 @@ export default function StudyPage() {
       setUndoSpread(undo ? null : changes.map(({ id, expected, target }) => ({ id, expected: target, target: expected })));
       setMessage(null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Unable to reschedule your backlog.');
+      setMessage(error instanceof Error ? ui(error.message) : ui("Unable to reschedule your backlog."));
     } finally {
       setIsStarting(false);
     }
   };
 
   const handleRecordRating = async (vocabId: string, rating: Rating, expectedIndex: number, cardMode: CardMode) => {
-    if (!studySession) throw new Error('Your saved study session is unavailable. Please reload the page.');
+    if (!studySession) throw new Error(ui("Your saved study session is unavailable. Please reload the page."));
     // The card side goes along so productive answers count towards mastery and the review log says what was shown.
     const updatedSession = await StorageService.recordStudySessionReview(studySession.id, vocabId, rating, expectedIndex, cardMode);
     setStudySession(updatedSession);
@@ -421,17 +423,17 @@ export default function StudyPage() {
         <StartParamBridge onChange={handleAutoStartParam} />
       </Suspense>
       <div className="space-y-6">
-        {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError} <button className="min-h-11 font-bold underline" onClick={() => window.location.reload()}>Retry</button></p>}
-        {studySession && <h1 className="sr-only">Flashcard study</h1>}
+        {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{ui(loadError)} <button className="min-h-11 font-bold underline" onClick={() => window.location.reload()}>{ui("Retry")}</button></p>}
+        {studySession && <h1 className="sr-only">{ui("Flashcard study")}</h1>}
 
         {learning ? <LearnSession initial={learning} onPause={handlePauseSession} /> : !sessionQueue || !studySession ? (
           <>
           {grammarEnabled && <Tabs area="quiz" active="vocabulary" />}
-          {finalWeek.note && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">{finalWeek.note}</p>}
+          {finalWeek.note && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">{ui(finalWeek.note)}</p>}
           {undoSpread && (
             <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm text-emerald-900">
-              <span>Moved {undoSpread.length} reviews to the next 7 days.</span>
-              <button className="min-h-11 px-2 font-bold underline" disabled={isStarting} onClick={() => void applySpread(undoSpread, true)}>Undo</button>
+              <span>{ui("Moved")} {undoSpread.length} {ui("reviews to the next 7 days.")}</span>
+              <button className="min-h-11 px-2 font-bold underline" disabled={isStarting} onClick={() => void applySpread(undoSpread, true)}>{ui("Undo")}</button>
             </div>
           )}
           <ScopeSelector
@@ -471,9 +473,9 @@ export default function StudyPage() {
         )}
         {spread && (
           <ConfirmDialog
-            title="Spread overdue cards?"
-            message={`Keep the ${dailyPrefs.maxReviews || 50} highest-risk reviews for today and move ${spread.changes.length} others? ${spread.preview}`}
-            confirmLabel="Spread backlog"
+            title={ui("Spread overdue cards?")}
+            message={ui("Keep the {0} highest-risk reviews for today and move {1} others? {2}", dailyPrefs.maxReviews || 50, spread.changes.length, spread.preview.replace(/[A-Za-z]+/g, day => ui(day)))}
+            confirmLabel={ui("Spread backlog")}
             busy={isStarting}
             onConfirm={() => void applySpread(spread.changes)}
             onCancel={() => setSpread(null)}

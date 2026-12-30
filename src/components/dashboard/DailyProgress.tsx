@@ -1,3 +1,4 @@
+import { useMessage } from '@/components/Appearance';
 import { useLabel } from '@/components/Appearance';
 import React from 'react';
 import { Target, CheckCircle2, Sparkles, Clock } from 'lucide-react';
@@ -14,6 +15,7 @@ interface DailyProgressProps {
 
 /** Today's goal and the three counters behind it; the call to action lives in NextStepCard. */
 export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday, dueNow }: DailyProgressProps) {
+  const ui = useMessage();
   const translate = useLabel();
   const progressPercent = Math.min(100, Math.round((reviewsToday / dailyGoal) * 100));
   const goalMet = reviewsToday >= dailyGoal;
@@ -26,11 +28,11 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
             <Target className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-base">Personal goal</h3>
+            <h3 className="font-bold text-slate-900 text-base">{ui("Personal goal")}</h3>
             <label className="text-xs text-slate-500">
               {translate("Review")}{' '}
               <select
-                aria-label="Daily review goal"
+                aria-label={ui("Daily review goal")}
                 value={dailyGoal}
                 onChange={(event) => onChangeGoal(Number(event.target.value))}
                 className="rounded border border-slate-200 bg-white px-1 py-0.5 text-xs font-semibold text-slate-700"
@@ -39,12 +41,12 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
                   <option key={option} value={option}>{option}</option>
                 ))}
               </select>{' '}
-              cards per day
+              {ui("cards per day")}
             </label>
           </div>
         </div>
         <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${goalMet ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-blue-50 text-blue-700 border-blue-100'}`}>
-          {goalMet ? 'Goal reached' : `${progressPercent}% done`}
+          {goalMet ? ui("Goal reached") : ui("{0}% done", progressPercent)}
         </span>
       </div>
 
@@ -53,7 +55,7 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
         aria-valuenow={progressPercent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label="Daily goal progress"
+        aria-label={ui("Daily goal progress")}
         className="w-full bg-slate-100 rounded-full h-3 mb-5 overflow-hidden"
       >
         <div
@@ -66,14 +68,14 @@ export function DailyProgress({ dailyGoal, onChangeGoal, reviewsToday, newToday,
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center space-x-3">
           <CheckCircle2 className="w-5 h-5 text-emerald-500" />
           <div>
-            <p className="text-[11px] font-medium text-slate-500">Reviewed today</p>
+            <p className="text-[11px] font-medium text-slate-500">{ui("Reviewed today")}</p>
             <p className="text-lg font-bold text-slate-900">{reviewsToday} <span className="text-xs font-medium text-slate-500">/ {dailyGoal}</span></p>
           </div>
         </div>
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center space-x-3">
           <Sparkles className="w-5 h-5 text-amber-500" />
           <div>
-            <p className="text-[11px] font-medium text-slate-500">New words learned</p>
+            <p className="text-[11px] font-medium text-slate-500">{ui("New words learned")}</p>
             <p className="text-lg font-bold text-slate-900">{newToday}</p>
           </div>
         </div>

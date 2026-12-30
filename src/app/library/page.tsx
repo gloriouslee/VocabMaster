@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel } from '@/components/Appearance';
 import { PageHeader } from '@/components/layout/PageHeader';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
@@ -32,6 +33,7 @@ function SearchParamBridge({ onChange, onFolder }: { onChange: (query: string) =
 }
 
 export default function LibraryPage() {
+  const ui = useMessage();
   const translate = useLabel();
   const [mounted, setMounted] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -87,7 +89,7 @@ export default function LibraryPage() {
     try {
       await refreshData();
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Unable to load your library.');
+      setLoadError(error instanceof Error ? ui(error.message) : ui("Unable to load your library."));
     } finally {
       setMounted(true);
     }
@@ -124,9 +126,9 @@ export default function LibraryPage() {
     try {
       const { added } = await ExploreService.sync(collectionId);
       await refreshData();
-      setToast({ id: Date.now(), message: added > 0 ? `Added ${added} new ${added === 1 ? 'word' : 'words'}` : 'Already up to date' });
+      setToast({ id: Date.now(), message: added > 0 ? ui("Added {0} new {1}", added, added === 1 ? 'word' : 'words') : ui("Already up to date") });
     } catch (error) {
-      setToast({ id: Date.now(), message: error instanceof Error ? error.message : 'Unable to sync this collection.' });
+      setToast({ id: Date.now(), message: error instanceof Error ? ui(error.message) : ui("Unable to sync this collection.") });
     }
   };
 
@@ -135,7 +137,7 @@ export default function LibraryPage() {
       await StorageService.saveFolder({ name, parentId });
       await refreshData();
     } catch (error) {
-      setToast({ id: Date.now(), message: error instanceof Error ? error.message : 'Unable to create folder.' });
+      setToast({ id: Date.now(), message: error instanceof Error ? ui(error.message) : ui("Unable to create folder.") });
     }
   };
 
@@ -144,7 +146,7 @@ export default function LibraryPage() {
       await StorageService.renameFolder(id, newName);
       await refreshData();
     } catch (error) {
-      setToast({ id: Date.now(), message: error instanceof Error ? error.message : 'Unable to rename folder.' });
+      setToast({ id: Date.now(), message: error instanceof Error ? ui(error.message) : ui("Unable to rename folder.") });
     }
   };
 
@@ -154,7 +156,7 @@ export default function LibraryPage() {
     const scope = getFolderScopeIds(folders, id);
     const subfolders = scope.size - 1;
     const wordCount = vocabularies.filter((word) => word.folderId && scope.has(word.folderId)).length;
-    setFolderDeleteMessage(`Delete “${folder.name}”${subfolders > 0 ? ` and its ${subfolders} ${subfolders === 1 ? 'subfolder' : 'subfolders'}` : ''}?${wordCount > 0 ? `\n\n${wordCount} ${wordCount === 1 ? 'word' : 'words'} will stay in your library as uncategorized.` : ''}`);
+    setFolderDeleteMessage(ui("Delete “{0}”{1}?{2}", folder.name, subfolders > 0 ? ' ' + ui('and its {0} {1}', subfolders, subfolders === 1 ? 'subfolder' : 'subfolders') : '', wordCount > 0 ? '\n\n' + ui('{0} {1} will stay in your library as uncategorized.', wordCount, wordCount === 1 ? 'word' : 'words') : ''));
     setFolderPendingDelete(folder);
   };
 
@@ -173,7 +175,7 @@ export default function LibraryPage() {
       setFolderPendingDelete(null);
       await refreshData();
     } catch (error) {
-      setToast({ id: Date.now(), message: error instanceof Error ? error.message : 'Unable to delete folder.' });
+      setToast({ id: Date.now(), message: error instanceof Error ? ui(error.message) : ui("Unable to delete folder.") });
     } finally {
       setConfirmBusy(false);
     }
@@ -200,35 +202,35 @@ export default function LibraryPage() {
       const restorable = word.status === 'new';
       setToast({
         id: Date.now(),
-        message: `Deleted "${word.word}"`,
-        actionLabel: restorable ? 'Undo' : undefined,
+        message: ui("Deleted \"{0}\"", word.word),
+        actionLabel: restorable ? ui("Undo") : undefined,
         onAction: restorable
           ? async () => {
             try {
               await StorageService.addVocabulary({ ...word });
               await refreshData();
             } catch (error) {
-              setToast({ id: Date.now(), message: error instanceof Error ? error.message : 'Unable to restore the word.' });
+              setToast({ id: Date.now(), message: error instanceof Error ? ui(error.message) : ui("Unable to restore the word.") });
             }
           }
           : undefined,
       });
     } catch (error) {
-      setToast({ id: Date.now(), message: error instanceof Error ? error.message : 'Unable to delete vocabulary.' });
+      setToast({ id: Date.now(), message: error instanceof Error ? ui(error.message) : ui("Unable to delete vocabulary.") });
     }
   };
 
   const loadWord = async (id: string, action: 'edit' | 'delete') => {
     try {
       const [word] = await StorageService.getWordDetails([id]);
-      if (!word) throw new Error('This word is no longer available. Reload your library.');
+      if (!word) throw new Error(ui("This word is no longer available. Reload your library."));
       if (action === 'edit') {
         setEditingVocab(word);
         setIsModalOpen(true);
       } else if (word.status === 'new') await deleteVocab(word);
       else setWordPendingDelete(word);
     } catch (cause) {
-      setToast({ id: Date.now(), message: cause instanceof Error ? cause.message : 'Unable to load this word.' });
+      setToast({ id: Date.now(), message: cause instanceof Error ? ui(cause.message) : ui("Unable to load this word.") });
     }
   };
 
@@ -262,8 +264,8 @@ export default function LibraryPage() {
       <div className="space-y-6">
         {loadError && (
           <p role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-            <span>{loadError}</span>
-            <button type="button" onClick={() => { setMounted(false); void loadLibrary(); }} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Try again</button>
+            <span>{ui(loadError)}</span>
+            <button type="button" onClick={() => { setMounted(false); void loadLibrary(); }} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">{ui("Try again")}</button>
           </p>
         )}
         <PageHeader title={translate("Vocabulary library")} icon={BookOpen} illustrated description={translate("Organize your words by topic and choose what to review.")}>
@@ -275,7 +277,7 @@ export default function LibraryPage() {
         </PageHeader>
 
         {!loadError && vocabularies.length > 0 && (
-          <dl aria-label="Library overview" className="grid grid-cols-4 divide-x divide-slate-100 rounded-2xl border border-slate-200 bg-white py-3 text-center shadow-sm">
+          <dl aria-label={ui("Library overview")} className="grid grid-cols-4 divide-x divide-slate-100 rounded-2xl border border-slate-200 bg-white py-3 text-center shadow-sm">
             {[
               ['Total', vocabularies.length],
               ['Due', dueCount],
@@ -286,7 +288,7 @@ export default function LibraryPage() {
                 <dt className="text-[11px] font-medium text-slate-600 sm:text-sm">
                   {label === 'Due' && dueCount > 0 ? (
                     <>
-                      <Link href="/study" aria-label={`Review ${dueCount} due`} className="font-semibold text-blue-700 underline underline-offset-2 after:absolute after:inset-0 sm:hidden">{translate("Review")}</Link>
+                      <Link href="/study" aria-label={ui("Review {0} due", dueCount)} className="font-semibold text-blue-700 underline underline-offset-2 after:absolute after:inset-0 sm:hidden">{translate("Review")}</Link>
                       <span className="hidden sm:inline">{translate("Due")}</span>
                     </>
                   ) : translate(String(label))}
@@ -302,7 +304,7 @@ export default function LibraryPage() {
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
           <details className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm xl:hidden">
             <summary className="cursor-pointer text-sm font-semibold text-slate-800">
-              {translate("Topics")} <span className="ml-1 font-normal text-slate-500">({folders.length}) · {selectedFolderId ? folders.find((folder) => folder.id === selectedFolderId)?.name || 'All topics' : translate("All topics")}</span>
+              {translate("Topics")} <span className="ml-1 font-normal text-slate-500">({folders.length}) · {selectedFolderId ? folders.find((folder) => folder.id === selectedFolderId)?.name || ui("All topics") : translate("All topics")}</span>
             </summary>
             <div className="pt-3">
               <FolderTree
@@ -371,8 +373,8 @@ export default function LibraryPage() {
             onChanged={() => void refreshData().catch(() => undefined)}
           />
         )}
-        {wordPendingDelete && <ConfirmDialog title={`Delete “${wordPendingDelete.word}”?`} message="This word has been studied, so its review history and schedule will be removed for good." confirmLabel="Delete word" destructive busy={confirmBusy} onConfirm={() => void confirmDeleteWord()} onCancel={() => setWordPendingDelete(null)} />}
-        {folderPendingDelete && <ConfirmDialog title="Delete folder?" message={folderDeleteMessage} confirmLabel="Delete folder" destructive busy={confirmBusy} onConfirm={() => void confirmDeleteFolder()} onCancel={() => setFolderPendingDelete(null)} />}
+        {wordPendingDelete && <ConfirmDialog title={ui("Delete “{0}”?", wordPendingDelete.word)} message={ui("This word has been studied, so its review history and schedule will be removed for good.")} confirmLabel={ui("Delete word")} destructive busy={confirmBusy} onConfirm={() => void confirmDeleteWord()} onCancel={() => setWordPendingDelete(null)} />}
+        {folderPendingDelete && <ConfirmDialog title={ui("Delete folder?")} message={folderDeleteMessage} confirmLabel={ui("Delete folder")} destructive busy={confirmBusy} onConfirm={() => void confirmDeleteFolder()} onCancel={() => setFolderPendingDelete(null)} />}
 
         {/* Add/Edit Modal */}
         <VocabModal

@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React from 'react';
 import { useModalBehavior } from './useModalBehavior';
 
@@ -12,6 +13,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Confirm', destru
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const ui = useMessage();
   const panelRef = useModalBehavior<HTMLDivElement>(() => { if (!busy) onCancel(); });
 
   return (
@@ -31,8 +33,8 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Confirm', destru
           <p id="confirm-dialog-message" className="mt-2 whitespace-pre-line text-sm text-slate-600">{message}</p>
         </div>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onCancel} disabled={busy} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
-          <button type="button" onClick={onConfirm} disabled={busy} className={`rounded-lg px-3 py-2 text-sm font-bold text-white disabled:opacity-60 ${destructive ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'}`}>{busy ? 'Working…' : confirmLabel}</button>
+          <button type="button" onClick={onCancel} disabled={busy} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{ui("Cancel")}</button>
+          <button type="button" onClick={onConfirm} disabled={busy} className={`rounded-lg px-3 py-2 text-sm font-bold text-white disabled:opacity-60 ${destructive ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'}`}>{busy ? ui("Working…") : ui(confirmLabel)}</button>
         </div>
       </div>
     </div>

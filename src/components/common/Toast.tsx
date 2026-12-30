@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
@@ -18,6 +19,7 @@ interface ToastProps {
 
 /** Bottom-of-screen notice with an optional action such as Undo. */
 export function Toast({ toast, onDismiss, durationMs = 8000 }: ToastProps) {
+  const ui = useMessage();
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
 
@@ -32,7 +34,7 @@ export function Toast({ toast, onDismiss, durationMs = 8000 }: ToastProps) {
   return (
     <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6">
       <div className="animate-fade-in flex max-w-md items-start gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl">
-        <span className="min-w-0 flex-1 break-words leading-relaxed">{toast.message}</span>
+        <span className="min-w-0 flex-1 break-words leading-relaxed">{ui(toast.message)}</span>
         {toast.actionLabel && toast.onAction && (
           <button
             type="button"
@@ -45,7 +47,7 @@ export function Toast({ toast, onDismiss, durationMs = 8000 }: ToastProps) {
             {toast.actionLabel}
           </button>
         )}
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="shrink-0 rounded p-1 text-slate-400 hover:text-white">
+        <button type="button" onClick={onDismiss} aria-label={ui("Dismiss")} className="shrink-0 rounded p-1 text-slate-400 hover:text-white">
           <X className="h-4 w-4" />
         </button>
       </div>

@@ -1,3 +1,4 @@
+import { useMessage } from '@/components/Appearance';
 import React from 'react';
 import Link from 'next/link';
 import { CalendarCheck } from 'lucide-react';
@@ -19,13 +20,15 @@ export function goalThatCovers(cardsPerDay: number): number {
   return GOAL_OPTIONS.find((option) => option >= cardsPerDay) ?? GOAL_OPTIONS[GOAL_OPTIONS.length - 1];
 }
 
-const plural = (count: number, noun: string) => `${count} ${count === 1 ? noun : `${noun}s`}`;
+
 
 export function ExamBanner({ plan, newWordsLeft, dailyGoal, currentNewPerDay, onRaiseGoal }: ExamBannerProps) {
+  const ui = useMessage();
+  const plural = (count: number, noun: string) => `${count} ${ui(count === 1 ? noun : noun + "s")}`;
   if (plan.isPast) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-sm">
-        Your exam date has passed. <Link href="/settings" className="font-semibold text-blue-600 hover:underline">Set a new date</Link> in Settings.
+        {ui("Your exam date has passed.")} <Link href="/settings" className="font-semibold text-blue-600 hover:underline">{ui("Set a new date")}</Link> {ui("in Settings.")}
       </div>
     );
   }
@@ -35,25 +38,25 @@ export function ExamBanner({ plan, newWordsLeft, dailyGoal, currentNewPerDay, on
   const limitTooLow = currentNewPerDay > 0 && plan.newPerDayNeeded > currentNewPerDay;
   const goalTooLow = plan.cardsPerDayNeeded > dailyGoal;
   const suggestedGoal = goalThatCovers(plan.cardsPerDayNeeded);
-  const headline = plan.daysLeft === 0 ? 'Your exam is today. Good luck!' : `${plural(plan.daysLeft, 'day')} until your exam`;
+  const headline = plan.daysLeft === 0 ? ui("Your exam is today. Good luck!") : ui("{0} until your exam", plural(plan.daysLeft, 'day'));
 
   const finalPhase = plan.phase === 'final-week' || plan.phase === 'day-before';
   let detail: string;
   if (plan.phase === 'day-before') {
-    detail = `Light review only: up to ${LIGHT_REVIEW_CARDS} of your weakest cards, then rest. No new words.`;
+    detail = ui("Light review only: up to {0} of your weakest cards, then rest. No new words.", LIGHT_REVIEW_CARDS);
   } else if (plan.phase === 'final-week') {
-    detail = `Final week: new words are paused and sessions put weak and recently learned cards first. Expect about ${plural(plan.reviewsPerDayNeeded, 'review')} a day${plan.daysLeft > 1 ? '; the day before the exam is a light review only' : ''}.`;
+    detail = ui("Final week: new words are paused and sessions put weak and recently learned cards first. Expect about {0} a day{1}.", plural(plan.reviewsPerDayNeeded, 'review'), plan.daysLeft > 1 ? ui('; the day before the exam is a light review only') : '');
   } else if (newWordsLeft === 0) {
-    detail = `You have started every word in your library. About ${plural(plan.reviewsPerDayNeeded, 'review')} a day keeps them on schedule.`;
+    detail = ui("You have started every word in your library. About {0} a day keeps them on schedule.", plural(plan.reviewsPerDayNeeded, 'review'));
   } else {
-    detail = `${plural(newWordsLeft, 'new word')} to start by ${plan.lastNewWordDate}: about ${plan.newPerDayNeeded} new plus ${plural(plan.reviewsPerDayNeeded, 'review')} a day, ${plan.cardsPerDayNeeded} cards in all.`;
+    detail = ui("{0} to start by {1}: about {2} new plus {3} a day, {4} cards in all.", plural(newWordsLeft, 'new word'), plan.lastNewWordDate, plan.newPerDayNeeded, plural(plan.reviewsPerDayNeeded, 'review'), plan.cardsPerDayNeeded);
   }
   const statusLine = plan.status === 'unstarted'
-    ? `${plural(newWordsLeft, 'word')} still unstudied. Your current plan only covers reviews.`
+    ? ui("{0} still unstudied. Your current plan only covers reviews.", plural(newWordsLeft, 'word'))
     : behind
-    ? `Behind: you need about ${plural(plan.cardsPerDayNeeded, 'card')} a day${goalTooLow ? `, and your goal is ${dailyGoal}` : ''}${limitTooLow ? `; your new-word limit of ${currentNewPerDay} is too low` : ''}.`
+    ? ui("Behind: you need about {0} a day{1}{2}.", plural(plan.cardsPerDayNeeded, 'card'), goalTooLow ? ui(', and your goal is {0}', dailyGoal) : '', limitTooLow ? ui('; your new-word limit of {0} is too low', currentNewPerDay) : '')
     : tight
-      ? `Tight: ${plan.cardsPerDayNeeded} of your ${dailyGoal} cards a day are spoken for.`
+      ? ui("Tight: {0} of your {1} cards a day are spoken for.", plan.cardsPerDayNeeded, dailyGoal)
       : null;
 
   const styles = behind || plan.status === 'unstarted'
@@ -73,18 +76,18 @@ export function ExamBanner({ plan, newWordsLeft, dailyGoal, currentNewPerDay, on
         </div>
       </div>
       {plan.status === 'unstarted' ? (
-        <Link href="/settings#exam" className="shrink-0 text-sm font-semibold text-amber-900 underline">Review my plan</Link>
+        <Link href="/settings#exam" className="shrink-0 text-sm font-semibold text-amber-900 underline">{ui("Review my plan")}</Link>
       ) : finalPhase && (
-        <Link href="/quiz?source=weak" className="shrink-0 text-xs font-bold text-blue-700 hover:underline">Quiz my weak words</Link>
+        <Link href="/quiz?source=weak" className="shrink-0 text-xs font-bold text-blue-700 hover:underline">{ui("Quiz my weak words")}</Link>
       )}
       {behind && !finalPhase && (
         <div className="flex shrink-0 flex-wrap items-center gap-3">
           {goalTooLow && suggestedGoal > dailyGoal && (
             <button type="button" onClick={() => onRaiseGoal(suggestedGoal)} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700">
-              Raise goal to {suggestedGoal}
+              {ui("Raise goal to")} {suggestedGoal}
             </button>
           )}
-          <Link href="/settings" className="text-xs font-bold text-amber-800 hover:underline">{limitTooLow ? 'Raise new-word limit' : 'Adjust my plan'}</Link>
+          <Link href="/settings" className="text-xs font-bold text-amber-800 hover:underline">{limitTooLow ? ui("Raise new-word limit") : ui("Adjust my plan")}</Link>
         </div>
       )}
     </div>

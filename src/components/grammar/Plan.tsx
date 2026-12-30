@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import { useEffect, useState } from 'react';
 import { useText } from '@/components/Appearance';
 import Link from 'next/link';
@@ -70,6 +71,7 @@ export function GrammarToday({ home, noWords = false }: { home?: Home; noWords?:
   );
 }
 export function GrammarPlan() {
+  const ui = useMessage();
   const { home, error } = useHome();
   const { run, busy, warning } = useAction();
   const [draft, setDraft] = useState<Plan>();
@@ -80,7 +82,7 @@ export function GrammarPlan() {
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-semibold">
-          Daily subjects
+          {ui("Daily subjects")}
           <select
             className={field}
             value={plan.subject}
@@ -89,14 +91,14 @@ export function GrammarPlan() {
               setSaved(false);
             }}
           >
-            <option value="vocabulary">Vocabulary</option>
-            <option value="grammar">Grammar</option>
-            <option value="both">Both</option>
+            <option value="vocabulary">{ui("Vocabulary")}</option>
+            <option value="grammar">{ui("Grammar")}</option>
+            <option value="both">{ui("Both")}</option>
           </select>
         </label>
         {plan.subject !== 'vocabulary' && (
           <label className="text-sm font-semibold">
-            Grammar questions per day
+            {ui("Grammar questions per day")}
             <select
               className={field}
               value={plan.goal}
@@ -107,7 +109,7 @@ export function GrammarPlan() {
             >
               {[0, 5, 10, 20].map((n) => (
                 <option value={n} key={n}>
-                  {n || 'Off'}
+                  {n || ui("Off")}
                 </option>
               ))}
             </select>
@@ -124,13 +126,13 @@ export function GrammarPlan() {
           })
         }
       >
-        {saved ? 'Plan saved' : 'Save subjects'}
+        {saved ? ui("Plan saved") : ui("Save subjects")}
       </button>
       <Notice message={warning} />
       {plan.subject !== 'vocabulary' && (
         <p className="text-sm text-slate-600">
-          Grammar milestones · {Math.min(3, home.resolved)}/3 mistakes corrected on another day ·{' '}
-          {Math.min(5, home.transfer)}/5 topics with a new question answered correctly on a later day.
+          {ui("Grammar milestones ·")} {Math.min(3, home.resolved)}{ui("/3 mistakes corrected on another day ·")}{' '}
+          {Math.min(5, home.transfer)}{ui("/5 topics with a new question answered correctly on a later day.")}
         </p>
       )}
     </div>

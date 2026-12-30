@@ -50,7 +50,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     catch { setTemporary(true); }
   }
   return <Display.Provider value={{ ...prefs, change }}>
-    {temporary && <p role="status">Display preferences apply to this tab only.</p>}
+    {temporary && <p role="status">{prefs.language === 'vi' ? 'Tùy chọn hiển thị chỉ áp dụng cho thẻ trình duyệt này.' : 'Display preferences apply to this tab only.'}</p>}
     {children}
   </Display.Provider>;
 }
@@ -62,6 +62,21 @@ export function useText() {
 }
 
 const unchanged = (label: string) => label;
+function formatMessage(template: string, ...values: unknown[]) {
+  if (!values.length) return template;
+  return template.replace(/\{(\d+)\}/g, (placeholder, index) =>
+    Number(index) < values.length ? String(values[Number(index)]) : placeholder,
+  );
+}
+
+function formatVietnamese(template: string, ...values: unknown[]) {
+  return formatMessage(vietnameseLabel(template), ...values);
+}
+
+export function useMessage() {
+  return useContext(Display).language === 'vi' ? formatVietnamese : formatMessage;
+}
+
 export function useLabel() {
   return useContext(Display).language === 'vi' ? vietnameseLabel : unchanged;
 }

@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -25,6 +26,7 @@ import { Tabs } from './Navigation';
 import { field, panel, link, upload, Notice, useGrammar, useAction } from './shared';
 
 function Explanation({ q }: { q: Feedback }) {
+  const ui = useMessage();
   return (
     <div
       className={
@@ -34,24 +36,24 @@ function Explanation({ q }: { q: Feedback }) {
     >
       <strong>
         {q.excluded
-          ? 'Excluded'
+          ? ui("Excluded")
           : q.correct
             ? q.hinted
-              ? 'Correct with a hint'
-              : 'Correct'
+              ? ui("Correct with a hint")
+              : ui("Correct")
             : q.type === 'rewrite'
               ? 'Chưa khớp đáp án đã nhập'
-              : 'Review this answer'}
+              : ui("Review this answer")}
       </strong>
-      <p>Your answer · {answerText(q, q.response) || 'No answer'}</p>
-      <p>Accepted · {[answerText(q, q.answer), ...q.alternatives].join(' / ')}</p>
+      <p>{ui("Your answer ·")} {answerText(q, q.response) || ui("No answer")}</p>
+      <p>{ui("Accepted ·")} {[answerText(q, q.answer), ...q.alternatives].join(' / ')}</p>
       {q.explanation && (
         <p lang="vi" className="whitespace-pre-wrap">
           {q.explanation}
         </p>
       )}
       <Link className={link} href={'/grammar/' + q.topic} target="_blank" rel="noopener">
-        Review {q.topic} · {byCode.get(q.topic)?.english}
+        {ui("Review")} {q.topic} · {byCode.get(q.topic)?.english}
       </Link>
     </div>
   );
@@ -67,6 +69,7 @@ function Prompt({
   answer: (value: string, excluded: boolean) => void;
   hint: () => void;
 }) {
+  const ui = useMessage();
   const [value, setValue] = useState('');
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -82,7 +85,7 @@ function Prompt({
       }}
     >
       <p className="text-sm font-semibold text-blue-700">
-        {q.topic} · {labels[q.type]}
+        {q.topic} · {ui(labels[q.type])}
       </p>
       <h1 id="prompt" className="whitespace-pre-wrap text-xl font-semibold leading-relaxed sm:text-2xl">
         {q.prompt}
@@ -111,11 +114,11 @@ function Prompt({
       ) : (
         <label className="block text-sm text-slate-600">
           {q.type === 'gap'
-            ? 'Enter only the missing words. Case is ignored.'
-            : 'Enter the full sentence. Case and punctuation matter.'}
+            ? ui("Enter only the missing words. Case is ignored.")
+            : ui("Enter the full sentence. Case and punctuation matter.")}
           <input
             ref={input}
-            aria-label="Your answer"
+            aria-label={ui("Your answer")}
             disabled={busy}
             className={field}
             value={value}
@@ -134,15 +137,15 @@ function Prompt({
       ) : (
         <button type="button" disabled={busy} onClick={hint} className={link}>
           <Lightbulb size={16} />
-          Show hint · no XP
+          {ui("Show hint · no XP")}
         </button>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <button className="study-primary" disabled={busy || !value.trim()}>
-          Submit answer
+          {ui("Submit answer")}
         </button>
         <button type="button" className="study-secondary" disabled={busy} onClick={() => answer('', false)}>
-          I don’t know
+          {ui("I don’t know")}
         </button>
         <button
           type="button"
@@ -150,13 +153,14 @@ function Prompt({
           disabled={busy}
           onClick={() => answer(value, true)}
         >
-          Exclude question
+          {ui("Exclude question")}
         </button>
       </div>
     </form>
   );
 }
 export default function Practice() {
+  const ui = useMessage();
   const params = useSearchParams();
   const { data, loading, error, refresh } = useGrammar();
   const { busy, run, warning } = useAction();
@@ -269,16 +273,16 @@ export default function Practice() {
         <div className="mx-auto max-w-2xl space-y-4 [overflow-wrap:anywhere]">
           <header className="flex items-center justify-between gap-3 text-sm font-semibold">
             <span>
-              {isRetry ? 'Retry · no XP' : s.mode === 'quick' ? 'Quick check' : 'Scheduled review'} · {index}/
+              {isRetry ? ui("Retry · no XP") : s.mode === 'quick' ? ui("Quick check") : ui("Scheduled review")} · {index}/
               {questions.length}
             </span>
             <button className="study-secondary" disabled={busy} onClick={pause}>
               <Pause size={16} />
-              {isRetry ? 'Exit' : 'Pause'}
+              {isRetry ? ui("Exit") : ui("Pause")}
             </button>
           </header>
           <progress
-            aria-label="Answered"
+            aria-label={ui("Answered")}
             className="block h-2 w-full accent-blue-600"
             max={questions.length}
             value={index}
@@ -293,11 +297,11 @@ export default function Practice() {
             )}
             {done ? (
               <button ref={focus} disabled={busy} className="study-primary" onClick={() => finish(s)}>
-                {busy ? 'Saving…' : 'View results'}
+                {busy ? ui("Saving…") : ui("View results")}
               </button>
             ) : feedback ? (
               <button ref={focus} className="study-primary" onClick={() => setSession({ ...s, feedback: null })}>
-                Next question
+                {ui("Next question")}
               </button>
             ) : (
               <Prompt
@@ -328,35 +332,35 @@ export default function Practice() {
           <section className={panel + ' space-y-3'}>
             <h1 className="text-2xl font-bold">
               {scored.length
-                ? 'Grammar results · ' + right.length + '/' + scored.length
-                : 'All questions excluded'}
+                ? ui("Grammar results ·") + " " + right.length + '/' + scored.length
+                : ui("All questions excluded")}
             </h1>
             {scored.length ? (
               <>
                 <p>
-                  {right.length - hinted} independent · {hinted} with hints · {results.length - scored.length}{' '}
-                  excluded · {marked.length} flagged
+                  {right.length - hinted} {ui("independent ·")} {hinted} {ui("with hints ·")} {results.length - scored.length}{' '}
+                  {ui("excluded ·")} {marked.length} {ui("flagged")}
                 </p>
                 <p className="text-sm text-slate-600">
                   {sessionMode === 'quick'
-                    ? 'Your review dates stayed the same.'
-                    : 'Your review schedule was updated.'}{' '}
-                  Earn 5 XP per independent correct answer, once per question per day.
+                    ? ui("Your review dates stayed the same.")
+                    : ui("Your review schedule was updated.")}{' '}
+                  {ui("Earn 5 XP per independent correct answer, once per question per day.")}
                 </p>
               </>
             ) : (
-              <p>No score, XP or review changes saved.</p>
+              <p>{ui("No score, XP or review changes saved.")}</p>
             )}
             {redo.length > 0 && (
               <p className="font-semibold text-blue-700">
-                Retry · {redo.filter((r) => r.correct && !r.excluded).length}/
-                {redo.filter((r) => !r.excluded).length} correct · original score unchanged
+                {ui("Retry ·")} {redo.filter((r) => r.correct && !r.excluded).length}/
+                {redo.filter((r) => !r.excluded).length} {ui("correct · original score unchanged")}
               </p>
             )}
             <div className="flex flex-wrap gap-3">
               {misses.length > 0 && (
                 <button className="study-primary" onClick={beginRetry}>
-                  Retry missed · {misses.length}
+                  {ui("Retry missed ·")} {misses.length}
                 </button>
               )}
               <button
@@ -366,7 +370,7 @@ export default function Practice() {
                   void refresh();
                 }}
               >
-                New practice
+                {ui("New practice")}
               </button>
             </div>
           </section>
@@ -387,7 +391,7 @@ export default function Practice() {
                     })
                   }
                 >
-                  {marked.includes(r.version) ? 'Flagged for review' : 'Flag for review'}
+                  {marked.includes(r.version) ? ui("Flagged for review") : ui("Flag for review")}
                 </button>
               )}
             </section>
@@ -400,39 +404,39 @@ export default function Practice() {
       <div className="mx-auto max-w-3xl space-y-5">
         <Tabs area="quiz" active="grammar" />
         <PageHeader
-          title="Grammar practice"
+          title={ui("Grammar practice")}
           icon={BookOpen}
-          description="Choose a topic or practise across published sets."
+          description={ui("Choose a topic or practise across published sets.")}
         />
         <Notice message={error || warning} />
         {loading ? (
-          <p>Loading questions…</p>
+          <p>{ui("Loading questions…")}</p>
         ) : (
           <>
             {data.active && (
               <div className={panel + ' flex flex-wrap items-center gap-3'}>
                 <strong className="mr-auto">
-                  Paused · {data.active.answered}/{data.active.count} answered
+                  {ui("Paused ·")} {data.active.answered}/{data.active.count} {ui("answered")}
                 </strong>
                 <button
                   className="study-primary"
                   disabled={busy}
                   onClick={() => run(async () => open(await grammar('resume', { id: data.active?.id })))}
                 >
-                  Resume
+                  {ui("Resume")}
                 </button>
                 <button
                   className={link}
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm('Discard this unfinished session and its answers?'))
+                    if (window.confirm(ui('Discard this unfinished session and its answers?')))
                       void run(async () => {
                         await grammar('discard', { id: data.active?.id });
                         await refresh();
                       });
                   }}
                 >
-                  Discard
+                  {ui("Discard")}
                 </button>
               </div>
             )}
@@ -440,18 +444,18 @@ export default function Practice() {
               <div className={panel}>
                 <p>
                   {data.publisher
-                    ? 'Import your first set, then publish it to start.'
-                    : 'No exercises available yet. You can read the lessons or switch to vocabulary.'}
+                    ? ui("Import your first set, then publish it to start.")
+                    : ui("No exercises available yet. You can read the lessons or switch to vocabulary.")}
                 </p>
                 <Link className={link} href={data.publisher ? upload : '/grammar'}>
-                  {data.publisher ? 'Import exercises' : 'Browse lessons'}
+                  {data.publisher ? ui("Import exercises") : ui("Browse lessons")}
                 </Link>
               </div>
             ) : (
               <fieldset className={panel + ' min-w-0 space-y-5 text-sm font-semibold'} disabled={busy}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label>
-                    Topics
+                    {ui("Topics")}
                     <select
                       className={field}
                       value=""
@@ -460,7 +464,7 @@ export default function Practice() {
                         setSet('');
                       }}
                     >
-                      <option value="">{codes.length ? 'Add another topic' : 'All topics'}</option>
+                      <option value="">{codes.length ? ui("Add another topic") : ui("All topics")}</option>
                       {topics
                         .filter((t) => !codes.includes(t.code) && data.items.some((q) => q.topic === t.code))
                         .map((t) => (
@@ -471,9 +475,9 @@ export default function Practice() {
                     </select>
                   </label>
                   <label>
-                    Exercise set
+                    {ui("Exercise set")}
                     <select className={field} value={set} onChange={(e) => setSet(e.target.value)}>
-                      <option value="">All sets</option>
+                      <option value="">{ui("All sets")}</option>
                       {options.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.title}
@@ -497,20 +501,20 @@ export default function Practice() {
                 )}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label>
-                    Questions
+                    {ui("Questions")}
                     <select className={field} value={source} onChange={(e) => setSource(e.target.value)}>
-                      <option value="all">All · due first</option>
-                      <option value="due">Due today or earlier</option>
-                      <option value="errors">Open mistakes</option>
-                      <option value="weak">Weak topics · new contexts</option>
+                      <option value="all">{ui("All · due first")}</option>
+                      <option value="due">{ui("Due today or earlier")}</option>
+                      <option value="errors">{ui("Open mistakes")}</option>
+                      <option value="weak">{ui("Weak topics · new contexts")}</option>
                     </select>
                   </label>
                   <label>
-                    Session length
+                    {ui("Session length")}
                     <select className={field} value={count} onChange={(e) => setCount(Number(e.target.value))}>
                       {[5, 10, 20, 0].map((n) => (
                         <option value={n} key={n}>
-                          {n || 'All'}
+                          {n || ui("All")}
                         </option>
                       ))}
                     </select>
@@ -532,11 +536,11 @@ export default function Practice() {
                       onChange={() => setMode(m)}
                     />
                     <span>
-                      {m === 'quick' ? 'Quick check' : 'Scheduled review'}
+                      {m === 'quick' ? ui("Quick check") : ui("Scheduled review")}
                       <span className="mt-1 block font-normal text-slate-600">
                         {m === 'quick'
-                          ? 'See answers at the end. Keep review dates unchanged.'
-                          : 'Get feedback after each answer. Update review dates on completion.'}
+                          ? ui("See answers at the end. Keep review dates unchanged.")
+                          : ui("Get feedback after each answer. Update review dates on completion.")}
                       </span>
                     </span>
                   </label>
@@ -544,18 +548,18 @@ export default function Practice() {
                 {size ? (
                   <>
                     <p>
-                      {items.length} available · {due} due
-                      {items.every((i) => i.last) ? ' · Revisiting previous questions' : ''}
+                      {items.length} {ui("available ·")} {due} {ui("due")}
+                      {items.every((i) => i.last) ? " " + ui("· Revisiting previous questions") : ''}
                     </p>
                     {!data.active && (
                       <button className="study-primary w-full" onClick={start}>
-                        Start · {size} {size === 1 ? 'question' : 'questions'}
+                        {ui("Start ·")} {size} {size === 1 ? ui("question") : ui("questions")}
                       </button>
                     )}
                   </>
                 ) : (
                   <p>
-                    No questions match.{' '}
+                    {ui("No questions match.")}{' '}
                     <button
                       className={link}
                       onClick={() => {
@@ -564,7 +568,7 @@ export default function Practice() {
                         setSource('all');
                       }}
                     >
-                      Show all questions
+                      {ui("Show all questions")}
                     </button>
                   </p>
                 )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel, useText } from '@/components/Appearance';
 import React from 'react';
 import Image from 'next/image';
@@ -19,6 +20,7 @@ interface HeaderProps {
 }
 
 export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: HeaderProps) {
+  const ui = useMessage();
   const translate = useLabel();
   const t = useText();
   const streakDays = stats?.currentStreak || 0;
@@ -81,7 +83,7 @@ export function Header({ stats, userEmail, profile, onSignOut, onMenuClick }: He
               className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors shadow-sm"
             >
               <User className="w-3.5 h-3.5" />
-              <span>Sign In / Register</span>
+              <span>{ui("Sign In / Register")}</span>
             </Link>
           </div>
         )}

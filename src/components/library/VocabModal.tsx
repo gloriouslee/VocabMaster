@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React, { useState, useEffect } from 'react';
 import { X, Save, ChevronDown, ChevronRight } from 'lucide-react';
 import { Vocabulary, Folder, WordType, VocabStatus } from '@/types';
@@ -41,6 +42,7 @@ interface ChipInputProps {
  * text; Backspace on an empty box removes the last chip. Pasting "a; b, c" adds three.
  */
 function ChipInput({ id, label, placeholder, values, onChange }: ChipInputProps) {
+  const ui = useMessage();
   const [draft, setDraft] = useState('');
 
   const commit = (text: string) => {
@@ -59,7 +61,7 @@ function ChipInput({ id, label, placeholder, values, onChange }: ChipInputProps)
         {values.map((entry) => (
           <span key={entry} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-2.5 pr-1 text-xs font-medium text-slate-700">
             {entry}
-            <button type="button" onClick={() => remove(entry)} aria-label={`Remove ${entry}`} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700">
+            <button type="button" onClick={() => remove(entry)} aria-label={ui("Remove {0}", entry)} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700">
               <X className="h-3 w-3" />
             </button>
           </span>
@@ -95,6 +97,7 @@ function ChipInput({ id, label, placeholder, values, onChange }: ChipInputProps)
 }
 
 function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: Omit<VocabModalProps, 'isOpen'>) {
+  const ui = useMessage();
   const [word, setWord] = useState(initialData?.word ?? '');
   const [meaning, setMeaning] = useState(initialData?.meaning ?? '');
   const [wordType, setWordType] = useState<WordType>(initialData?.wordType ?? 'noun');
@@ -141,7 +144,7 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
       });
       onClose();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Unable to save vocabulary.');
+      setError(saveError instanceof Error ? ui(saveError.message) : ui("Unable to save vocabulary."));
     } finally {
       setIsSaving(false);
     }
@@ -160,12 +163,12 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
       >
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 id="vocab-modal-title" className="text-lg font-bold text-slate-900">
-            {initialData ? 'Edit Vocabulary Word' : 'Add New IELTS Word'}
+            {initialData ? ui("Edit Vocabulary Word") : ui("Add New IELTS Word")}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={ui("Close")}
             className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
           >
             <X className="h-5 w-5" />
@@ -173,17 +176,17 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+          {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{ui(error)}</p>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="vocab-word" className="mb-1 block font-semibold text-slate-700">
-                Word <span className="text-red-500">*</span>
+                {ui("Word")} <span className="text-red-500">*</span>
               </label>
               <input
                 id="vocab-word"
                 type="text"
                 required
-                placeholder="e.g. Mitigate"
+                placeholder={ui("e.g. Mitigate")}
                 value={word}
                 onChange={(e) => setWord(e.target.value)}
                 className={inputClass}
@@ -191,28 +194,28 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
             </div>
             <div>
               <label htmlFor="vocab-type" className="mb-1 block font-semibold text-slate-700">
-                Word Type <span className="text-red-500">*</span>
+                {ui("Word Type")} <span className="text-red-500">*</span>
               </label>
               <select
                 id="vocab-type"
                 value={wordType}
                 onChange={(e) => setWordType(e.target.value as WordType)}
-                className={`${inputClass} bg-white capitalize`}
+                className={`${inputClass} bg-white`}
               >
-                {WORD_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                {WORD_TYPES.map((item) => <option key={item.value} value={item.value}>{ui(item.label)}</option>)}
               </select>
             </div>
           </div>
 
           <div>
             <label htmlFor="vocab-meaning" className="mb-1 block font-semibold text-slate-700">
-              Vietnamese Meaning <span className="text-red-500">*</span>
+              {ui("Vietnamese Meaning")} <span className="text-red-500">*</span>
             </label>
             <input
               id="vocab-meaning"
               type="text"
               required
-              placeholder="e.g. Giảm thiểu, làm dịu bớt"
+              placeholder={ui("e.g. Giảm thiểu, làm dịu bớt")}
               value={meaning}
               onChange={(e) => setMeaning(e.target.value)}
               className={inputClass}
@@ -222,12 +225,12 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="vocab-phonetic" className="mb-1 block font-semibold text-slate-700">
-                Phonetic (Optional)
+                {ui("Phonetic (Optional)")}
               </label>
               <input
                 id="vocab-phonetic"
                 type="text"
-                placeholder="e.g. /ˈmɪt.ɪ.ɡeɪt/"
+                placeholder={ui("e.g. /ˈmɪt.ɪ.ɡeɪt/")}
                 value={phonetic}
                 onChange={(e) => setPhonetic(e.target.value)}
                 className={`${inputClass} font-mono`}
@@ -235,12 +238,12 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
             </div>
             <div>
               <label htmlFor="vocab-level" className="mb-1 block font-semibold text-slate-700">
-                Level / IELTS Band
+                {ui("Level / IELTS Band")}
               </label>
               <input
                 id="vocab-level"
                 type="text"
-                placeholder="e.g. Band 7.5"
+                placeholder={ui("e.g. Band 7.5")}
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
                 className={inputClass}
@@ -250,7 +253,7 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
 
           <div>
             <label htmlFor="vocab-folder" className="mb-1 block font-semibold text-slate-700">
-              Topic Folder
+              {ui("Topic Folder")}
             </label>
             <select
               id="vocab-folder"
@@ -258,7 +261,7 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
               onChange={(e) => setFolderId(e.target.value || null)}
               className={`${inputClass} bg-white`}
             >
-              <option value="">(Uncategorized)</option>
+              <option value="">{ui("(Uncategorized)")}</option>
               {folders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -269,12 +272,12 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
 
           <div>
             <label htmlFor="vocab-example" className="mb-1 block font-semibold text-slate-700">
-              Example Sentence (Optional)
+              {ui("Example Sentence (Optional)")}
             </label>
             <textarea
               id="vocab-example"
               rows={3}
-              placeholder="e.g. Governments must mitigate climate change impacts."
+              placeholder={ui("e.g. Governments must mitigate climate change impacts.")}
               value={example}
               onChange={(e) => setExample(e.target.value)}
               className={inputClass}
@@ -290,24 +293,24 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
               aria-controls="vocab-more"
               className="flex w-full items-center justify-between text-sm font-semibold text-slate-700"
             >
-              More: collocations, word family, synonyms, notes
+              {ui("More: collocations, word family, synonyms, notes")}
               {showMore ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             </button>
             {showMore && (
               <div id="vocab-more" className="mt-3 space-y-4">
-                <ChipInput id="vocab-collocations" label="Collocations" placeholder="e.g. mitigate the impact, mitigate risk" values={collocations} onChange={setCollocations} />
-                <ChipInput id="vocab-word-family" label="Word family" placeholder="e.g. mitigation, mitigating" values={wordFamily} onChange={setWordFamily} />
-                <ChipInput id="vocab-synonyms" label="Synonyms" placeholder="e.g. alleviate, reduce" values={synonyms} onChange={setSynonyms} />
-                <p className="-mt-2 text-[11px] text-slate-500">Press Enter or type a comma after each entry. Collocations that contain the word become gap-fill cards.</p>
+                <ChipInput id="vocab-collocations" label={ui("Collocations")} placeholder={ui("e.g. mitigate the impact, mitigate risk")} values={collocations} onChange={setCollocations} />
+                <ChipInput id="vocab-word-family" label={ui("Word family")} placeholder={ui("e.g. mitigation, mitigating")} values={wordFamily} onChange={setWordFamily} />
+                <ChipInput id="vocab-synonyms" label={ui("Synonyms")} placeholder={ui("e.g. alleviate, reduce")} values={synonyms} onChange={setSynonyms} />
+                <p className="-mt-2 text-[11px] text-slate-500">{ui("Press Enter or type a comma after each entry. Collocations that contain the word become gap-fill cards.")}</p>
                 <div>
                   <label htmlFor="vocab-notes" className="mb-1 block font-semibold text-slate-700">
-                    Notes or your own sentence
+                    {ui("Notes or your own sentence")}
                   </label>
                   <textarea
                     id="vocab-notes"
                     rows={2}
                     maxLength={1000}
-                    placeholder="A sentence from your own life, a memory hook, or a note to yourself"
+                    placeholder={ui("A sentence from your own life, a memory hook, or a note to yourself")}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     className={inputClass}
@@ -324,7 +327,7 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
               disabled={isSaving}
               className="rounded-xl border border-slate-300 px-4 py-2 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
             >
-              Cancel
+              {ui("Cancel")}
             </button>
             <button
               type="submit"
@@ -332,7 +335,7 @@ function VocabForm({ onClose, onSave, folders, initialData, defaultFolderId }: O
               className="inline-flex items-center space-x-2 rounded-xl bg-blue-600 px-5 py-2 font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              <span>{isSaving ? 'Saving…' : 'Save Vocabulary'}</span>
+              <span>{isSaving ? ui("Saving…") : ui("Save Vocabulary")}</span>
             </button>
           </div>
         </form>

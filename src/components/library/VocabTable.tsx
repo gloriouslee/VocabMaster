@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel } from '@/components/Appearance';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useText } from '@/components/Appearance';
@@ -68,6 +69,7 @@ export function VocabTable({
   onEditWord,
   onDeleteWord,
 }: VocabTableProps) {
+  const ui = useMessage();
   const translate = useLabel();
   const t = useText();
   const [picks, setPicks] = useState<string[]>([]);
@@ -81,7 +83,7 @@ export function VocabTable({
   const [history, setHistory] = useState<ReturnType<typeof profilesFor>>();
   const [selected, setSelected] = useState<DashboardWord>();
   const skillButton = (word: DashboardWord) => <button type="button" onClick={() => setSelected(word)}
-    aria-label={'Skills for ' + word.word} className="min-h-11 px-2 text-xs font-semibold text-blue-700 hover:underline">{translate("Skills")}</button>;
+    aria-label={ui("Skills for") + " " + word.word} className="min-h-11 px-2 text-xs font-semibold text-blue-700 hover:underline">{translate("Skills")}</button>;
   const [searchQuery, setSearchQuery] = useState(externalSearch);
   useEffect(() => setSearchQuery(externalSearch), [externalSearch]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -93,23 +95,23 @@ export function VocabTable({
       const ids = JSON.parse(localStorage.getItem(key) || '[]');
       if (Array.isArray(ids)) setFavorites(ids.filter(v => typeof v === 'string'));
       setFavoriteKey(key);
-    }).catch(() => { if (active) setNotice('Favorites unavailable'); });
+    }).catch(() => { if (active) setNotice(ui("Favorites unavailable")); });
     return () => { active = false; };
-  }, []);
+  }, [ui]);
   const needsHistory = ['listening','spelling','recall','forgotten'].includes(statusFilter);
   useEffect(() => {
     if (!needsHistory || history) return;
     let active = true;
     StorageService.getQuizResults(HISTORY_LIMIT).then(rows => {
       if (active) setHistory(profilesFor(rows));
-    }).catch(() => { if (active) setNotice('Could not load recent history.'); });
+    }).catch(() => { if (active) setNotice(ui("Could not load recent history.")); });
     return () => { active = false; };
-  }, [history, needsHistory]);
+  }, [history, needsHistory, ui]);
 
   function toggleStar(id: string) {
     const next = favorites.includes(id) ? favorites.filter(item => item !== id) : [...favorites, id];
     try { localStorage.setItem(favoriteKey, JSON.stringify(next)); setFavorites(next); }
-    catch { setNotice('Could not save favorites.'); }
+    catch { setNotice(ui("Could not save favorites.")); }
   }
   const selectWord = (word: DashboardWord) => <label className="flex min-h-11 min-w-8 items-center justify-center">
     <input type="checkbox" className="h-5 w-5" aria-label={t('Select ', 'Chọn ') + word.word} checked={picks.includes(word.id)}
@@ -237,7 +239,7 @@ export function VocabTable({
   };
 
   return (
-    <section aria-label="Vocabulary list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section aria-label={ui("Vocabulary list")} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {selected && <WordSkills word={selected} words={vocabularies} onClose={() => setSelected(undefined)} />}
       <div className="space-y-3 border-b border-slate-200 p-3 sm:p-5">
         <div className="flex items-center gap-2">
@@ -268,7 +270,7 @@ export function VocabTable({
               <Filter className="hidden h-4 w-4 text-slate-400 sm:block" />
               <span className="max-sm:sr-only">{translate("Status")}</span>
               <select
-                aria-label="Filter by status"
+                aria-label={ui("Filter by status")}
                 value={statusFilter}
                 onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}
                 className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none"
@@ -289,11 +291,11 @@ export function VocabTable({
               </select>
             </label>
             <label className="inline-flex min-h-11 min-w-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs font-semibold focus-within:ring-2 focus-within:ring-blue-500 text-slate-600">
-              <span className="max-sm:sr-only">Sort</span>
-              <select aria-label="Sort words" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none">
+              <span className="max-sm:sr-only">{ui("Sort")}</span>
+              <select aria-label={ui("Sort words")} value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none">
                 <option value="newest">{translate("Newest")}</option>
                 <option value="az">A–Z</option>
-                <option value="due">Review soonest</option>
+                <option value="due">{ui("Review soonest")}</option>
               </select>
             </label>
             {selectedFolderName && (
@@ -336,18 +338,18 @@ export function VocabTable({
             <Search className="h-5 w-5" />
           </span>
           <h2 className="text-base font-bold text-slate-900">
-            {vocabularies.length === 0 ? 'Your library is ready for its first words' : translate("No words match these filters")}
+            {vocabularies.length === 0 ? ui("Your library is ready for its first words") : translate("No words match these filters")}
           </h2>
           <p className="mt-1 max-w-sm text-sm text-slate-500">
             {vocabularies.length === 0
-              ? 'Add a word or import a vocabulary file to start building your collection.'
+              ? ui("Add a word or import a vocabulary file to start building your collection.")
               : translate("Try another search or remove a filter to see more results.")}
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             {vocabularies.length === 0 ? (
               <>
-                <button onClick={onAddWord} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"><Plus className="h-4 w-4" /> Add a word</button>
-                <Link href="/import" className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Import a file</Link>
+                <button onClick={onAddWord} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"><Plus className="h-4 w-4" /> {ui("Add a word")}</button>
+                <Link href="/import" className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{ui("Import a file")}</Link>
               </>
             ) : (
               <button type="button" onClick={clearFilters} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{translate("Clear filters")}</button>
@@ -361,7 +363,7 @@ export function VocabTable({
               <thead>
                 <tr className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   <th className="w-[26%] px-5 py-3">{translate("Word")}</th>
-                  <th className="px-5 py-3">Meaning & example</th>
+                  <th className="px-5 py-3">{ui("Meaning & example")}</th>
                   <th className="px-5 py-3">{translate("Topic")}</th>
                   <th className="px-5 py-3">{translate("Status")}</th>
                   <th className="px-5 py-3 text-right">{translate("Actions")}</th>
@@ -373,11 +375,11 @@ export function VocabTable({
                     <td className="px-5 py-4">
                       <div className="flex items-start gap-2">
                         {selectWord(vocab)}
-                        <button onClick={() => handleSpeak(vocab.word)} aria-label={`Pronounce ${vocab.word}`} title={translate("Listen")} className="mt-0.5 rounded-md p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Volume2 className="h-4 w-4" /></button>
+                        <button onClick={() => handleSpeak(vocab.word)} aria-label={ui("Pronounce {0}", vocab.word)} title={translate("Listen")} className="mt-0.5 rounded-md p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Volume2 className="h-4 w-4" /></button>
                         <div className="min-w-0">
                           <button className="text-left text-[15px] font-bold leading-snug text-slate-900 hover:underline" onClick={() => setSelected(vocab)}>{vocab.word}</button>
                           {vocab.phonetic && <p className="mt-0.5 break-words font-mono text-[13px] text-slate-600">{vocab.phonetic}</p>}
-                          <p className="mt-1 text-[11px] capitalize text-slate-500">{vocab.wordType}{vocab.level ? ` · ${vocab.level}` : ''}</p>
+                          <p className="mt-1 text-[11px] text-slate-500">{ui(vocab.wordType)}{vocab.level ? ` · ${vocab.level}` : ''}</p>
                         </div>
                       </div>
                     </td>
@@ -394,8 +396,8 @@ export function VocabTable({
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1.5">
                         {star(vocab)}{skillButton(vocab)}
-                        <button onClick={() => onEditWord(vocab)} aria-label={`Edit ${vocab.word}`} title="Edit word" className="tap-target inline-flex items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Edit className="h-4 w-4" /></button>
-                        <button onClick={() => onDeleteWord(vocab.id)} aria-label={`Delete ${vocab.word}`} title="Delete word" className="tap-target inline-flex items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
+                        <button onClick={() => onEditWord(vocab)} aria-label={ui("Edit {0}", vocab.word)} title={ui("Edit word")} className="tap-target inline-flex items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Edit className="h-4 w-4" /></button>
+                        <button onClick={() => onDeleteWord(vocab.id)} aria-label={ui("Delete {0}", vocab.word)} title={ui("Delete word")} className="tap-target inline-flex items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </td>
                   </tr>
@@ -410,11 +412,11 @@ export function VocabTable({
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-1">
                     {selectWord(vocab)}
-                    <button onClick={() => handleSpeak(vocab.word)} aria-label={`Pronounce ${vocab.word}`} className="tap-target -ml-2 -mt-2 inline-flex items-center justify-center rounded-md text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Volume2 className="h-4 w-4" /></button>
+                    <button onClick={() => handleSpeak(vocab.word)} aria-label={ui("Pronounce {0}", vocab.word)} className="tap-target -ml-2 -mt-2 inline-flex items-center justify-center rounded-md text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Volume2 className="h-4 w-4" /></button>
                     <div className="min-w-0">
                       <button className="max-w-full break-words text-left text-base font-bold text-slate-900 hover:underline" onClick={() => setSelected(vocab)}>{vocab.word}</button>
                       {vocab.phonetic && <p className="mt-0.5 font-mono text-xs text-slate-500">{vocab.phonetic}</p>}
-                      <p className="mt-1 text-xs capitalize text-slate-500">{vocab.wordType}{vocab.level ? ` · ${vocab.level}` : ''}</p>
+                      <p className="mt-1 text-xs text-slate-500">{ui(vocab.wordType)}{vocab.level ? ` · ${vocab.level}` : ''}</p>
                     </div>
                   </div>
                   {getStatusBadge(vocab.status)}
@@ -422,12 +424,12 @@ export function VocabTable({
                 <div className="pl-9">
                   <p className="text-sm font-medium leading-relaxed text-slate-800">{vocab.meaning}</p>
                   {vocab.example && <p className="mt-1 text-xs italic leading-relaxed text-slate-500">“{vocab.example}”</p>}
-                  <span title={vocab.folderId ? folderPaths.get(vocab.folderId) : translate("Uncategorized")} className="mt-3 inline-block max-w-full whitespace-normal break-words rounded-lg bg-slate-100 px-2.5 py-1 text-xs leading-tight text-slate-600">{vocab.folderId ? folderPaths.get(vocab.folderId) || 'Uncategorized' : translate("Uncategorized")}</span>
+                  <span title={vocab.folderId ? folderPaths.get(vocab.folderId) : translate("Uncategorized")} className="mt-3 inline-block max-w-full whitespace-normal break-words rounded-lg bg-slate-100 px-2.5 py-1 text-xs leading-tight text-slate-600">{vocab.folderId ? folderPaths.get(vocab.folderId) || ui("Uncategorized") : translate("Uncategorized")}</span>
                   {/* Edit sits on the left and Delete alone on the right so a thumb aiming at one cannot land on the other. */}
                   <div className="mt-2 flex items-center justify-between gap-4">
                     <button onClick={() => onEditWord(vocab)} className="tap-target inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-blue-50 hover:text-blue-600"><Edit className="h-4 w-4" aria-hidden="true" /> {translate("Edit")}</button>
                     {star(vocab)}{skillButton(vocab)}
-                    <button onClick={() => onDeleteWord(vocab.id)} aria-label={`Delete ${vocab.word}`} className="tap-target inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
+                    <button onClick={() => onDeleteWord(vocab.id)} aria-label={ui("Delete {0}", vocab.word)} className="tap-target inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 </div>
               </li>
@@ -437,7 +439,7 @@ export function VocabTable({
       )}
       {filtered.length > PAGE_SIZE && <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 sm:px-5">
         <button type="button" onClick={() => setPage((value) => Math.max(0, value - 1))} disabled={page === 0} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40">{translate("Previous")}</button>
-        <span className="text-xs text-slate-500">Page {page + 1} of {pageCount}</span>
+        <span className="text-xs text-slate-500">{ui("Page")} {page + 1} {ui("of")} {pageCount}</span>
         <button type="button" onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))} disabled={page + 1 >= pageCount} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40">{translate("Next")}</button>
       </div>}
     </section>

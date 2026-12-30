@@ -2,7 +2,7 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Play, FileSpreadsheet, CalendarRange, HelpCircle, CheckCircle2, Sparkles, Clock, LucideIcon } from 'lucide-react';
-import { useText } from '@/components/Appearance';
+import { useLabel, useText } from '@/components/Appearance';
 import { learningBudget, NextStep, TIME_BUDGET_OPTIONS, TimeBudget } from '@/lib/dailyPlan';
 import { ExamPhase, finalWeekQueueOptions } from '@/lib/examGoal';
 
@@ -135,6 +135,7 @@ const tones = {
 /** The dashboard's opening card: one clear next step and the button that starts it. */
 export function NextStepCard({ step, reviewsToday, dailyGoal, examPhase, resume }: NextStepCardProps) {
   const t = useText();
+  const translate = useLabel();
   const [duration, setDuration] = React.useState<TimeBudget | null>(null);
   const budget = learningBudget(step.reviews, step.newCards, duration);
   const due = Math.min(step.reviews, budget.count);
@@ -173,7 +174,7 @@ export function NextStepCard({ step, reviewsToday, dailyGoal, examPhase, resume 
           <p className="mt-1 text-sm text-slate-600">{resume ? t(content.detail, `Còn ${resume.remaining} mục trong phiên đã lưu.`) : timed ?
             t(`About ${budget.minutes} min`, `Khoảng ${budget.minutes} phút`) : t(content.detail, 'Bạn có thể luyện thêm hoặc quay lại vào ngày mai.')}</p>
           {timed && !!step.deferredReviews && <p className="text-sm">{step.deferredReviews} {t('more due next session', 'từ đến hạn ở phiên sau')}</p>}
-          {examNote && <p className="mt-1 text-xs font-semibold text-amber-700">{examNote}</p>}
+          {examNote && <p className="mt-1 text-xs font-semibold text-amber-700">{translate(examNote)}</p>}
         </div>
       </div>
       <div className="mt-5 space-y-3">

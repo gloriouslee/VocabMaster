@@ -1,5 +1,6 @@
 'use client';
 
+import { useLabel } from '@/components/Appearance';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Folder as FolderIcon } from 'lucide-react';
 import { Folder } from '@/types';
@@ -14,6 +15,7 @@ interface FolderPickerProps {
 
 /** Nested multi-select list of topic folders. */
 export function FolderPicker({ folders, selectedIds, onToggle, countFor }: FolderPickerProps) {
+  const ui = useLabel();
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
 
   const childrenByParent = useMemo(() => {
@@ -50,7 +52,7 @@ export function FolderPicker({ folders, selectedIds, onToggle, countFor }: Folde
             <button
               type="button"
               onClick={() => toggleCollapsed(folder.id)}
-              aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${folder.name}`}
+              aria-label={`${ui(isCollapsed ? 'Expand' : 'Collapse')} ${folder.name}`}
               className="rounded p-0.5 text-slate-400 hover:bg-slate-200/60"
             >
               {isCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}

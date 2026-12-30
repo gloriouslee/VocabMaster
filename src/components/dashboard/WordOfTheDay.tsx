@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React, { useState, useEffect } from 'react';
 import { Volume2, Sparkles, RefreshCw, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
@@ -12,6 +13,7 @@ interface WordOfTheDayProps {
 }
 
 export function WordOfTheDay({ vocabularies }: WordOfTheDayProps) {
+  const ui = useMessage();
   const [currentWord, setCurrentWord] = useState<DashboardWord | null>(null);
 
   useEffect(() => {
@@ -37,9 +39,9 @@ export function WordOfTheDay({ vocabularies }: WordOfTheDayProps) {
   if (!currentWord) {
     return (
       <div className="bg-gradient-to-br from-slate-900 via-slate-850 to-indigo-950 p-6 rounded-2xl text-white shadow-xl border border-slate-800">
-        <h3 className="font-bold text-sm text-slate-200 uppercase tracking-wider">Word of the Day</h3>
-        <p className="text-sm text-slate-300 mt-3">Your vocabulary list is empty. Add a word or import a list to see it here.</p>
-        <Link href="/library" className="inline-block mt-4 text-xs font-semibold text-indigo-300 hover:text-white">Add vocabulary</Link>
+        <h3 className="font-bold text-sm text-slate-200 uppercase tracking-wider">{ui("Word of the Day")}</h3>
+        <p className="text-sm text-slate-300 mt-3">{ui("Your vocabulary list is empty. Add a word or import a list to see it here.")}</p>
+        <Link href="/library" className="inline-block mt-4 text-xs font-semibold text-indigo-300 hover:text-white">{ui("Add vocabulary")}</Link>
       </div>
     );
   }
@@ -52,15 +54,15 @@ export function WordOfTheDay({ vocabularies }: WordOfTheDayProps) {
             <Sparkles className="w-4 h-4 text-amber-400" />
           </span>
           <h3 className="font-bold text-sm text-slate-200 uppercase tracking-wider">
-            Word of the Day
+            {ui("Word of the Day")}
           </h3>
         </div>
         <button
           type="button"
           onClick={handleShuffle}
-          aria-label="Show another word"
+          aria-label={ui("Show another word")}
           className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
-          title="Randomize word"
+          title={ui("Randomize word")}
         >
           <RefreshCw className="w-4 h-4" />
         </button>
@@ -75,21 +77,21 @@ export function WordOfTheDay({ vocabularies }: WordOfTheDayProps) {
           <button
             type="button"
             onClick={() => handleSpeak(currentWord.word)}
-            aria-label={`Pronounce ${currentWord.word}`}
+            aria-label={ui("Pronounce {0}", currentWord.word)}
             className="p-1.5 text-slate-400 hover:text-indigo-300 rounded-full hover:bg-slate-800 transition-colors"
-            title="Listen Pronunciation"
+            title={ui("Listen Pronunciation")}
           >
             <Volume2 className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 capitalize">
-          {currentWord.wordType}{currentWord.level ? ` • ${currentWord.level}` : ''}
+        <div className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 border border-indigo-500/30 text-indigo-300">
+          {ui(currentWord.wordType)}{currentWord.level ? ` • ${currentWord.level}` : ''}
         </div>
 
         <div className="pt-2 border-t border-slate-800">
           <p className="text-sm font-medium text-emerald-400">
-            Meaning: <span className="text-white">{currentWord.meaning}</span>
+            {ui("Meaning:")} <span className="text-white">{currentWord.meaning}</span>
           </p>
           {currentWord.example && (
             <p className="text-xs text-slate-300 mt-2 italic bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
@@ -110,7 +112,7 @@ export function WordOfTheDay({ vocabularies }: WordOfTheDayProps) {
           href="/study"
           className="inline-flex items-center space-x-2 text-xs font-semibold text-indigo-300 hover:text-white transition-colors"
         >
-          <span>Start Spaced Repetition Study</span>
+          <span>{ui("Start Spaced Repetition Study")}</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>

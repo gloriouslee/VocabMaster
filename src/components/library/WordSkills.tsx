@@ -1,3 +1,4 @@
+import { useMessage } from '@/components/Appearance';
 import { useLabel } from '@/components/Appearance';
 import Link from 'next/link';
 import { speak } from '@/lib/speech';
@@ -11,6 +12,7 @@ import type { DashboardWord } from '@/types';
 const keys = Object.keys(skills) as Skill[];
 
 export function WordSkills({ word, words, onClose }: { word: DashboardWord; words: DashboardWord[]; onClose: () => void }) {
+  const ui = useMessage();
   const translate = useLabel();
   const ref = useModalBehavior<HTMLDivElement>(onClose);
   const [detail, setDetail] = useState<Vocabulary>();
@@ -46,11 +48,11 @@ export function WordSkills({ word, words, onClose }: { word: DashboardWord; word
         {!!detail?.collocations.length && <p className="mt-2">{detail.collocations.join(' · ')}</p>}
         {detail?.notes && <p className="mt-2 whitespace-pre-wrap">{detail.notes}</p>}
         <p className="mt-2 text-xs text-slate-600">{word.suspendedAt ? translate("Paused") : word.status === 'new' ? translate("New") :
-          'Next review · ' + new Date(word.nextReviewAt).toLocaleDateString()}</p>
+          ui("Next review ·") + " " + new Date(word.nextReviewAt).toLocaleDateString()}</p>
       </header>
-      {error ? <p role="alert">Could not load recent history. Reopen to retry.</p> : !profile ?
+      {error ? <p role="alert">{ui("Could not load recent history. Reopen to retry.")}</p> : !profile ?
         <p role="status">{translate("Loading skills…")}</p> : <>
-        <p className="text-xs leading-5 text-slate-600">Independent answers in the last 8 checks per skill, from your {HISTORY_LIMIT} most recent sessions and quizzes.</p>
+        <p className="text-xs leading-5 text-slate-600">{ui("Independent answers in the last 8 checks per skill, from your")} {HISTORY_LIMIT} {ui("most recent sessions and quizzes.")}</p>
         <dl className="space-y-3">{keys.map(skill => {
           const recent = profile[skill] ?? [];
           const passed = recent.filter(t => t.outcome === 'pass').length;

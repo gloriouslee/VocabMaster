@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import { useLabel } from '@/components/Appearance';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -12,6 +13,7 @@ const Errors = dynamic(() => import('./Errors'));
 const paths = { quiz: '/quiz', import: '/import', 'weak-words': '/weak-words' };
 type Area = keyof typeof paths;
 export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'grammar' }) {
+  const ui = useMessage();
   const translate = useLabel();
   const path = paths[area];
   const tabs = [
@@ -24,7 +26,7 @@ export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'gra
   ];
   return (
     <nav
-      aria-label={area === 'quiz' ? 'Practice' : area === 'import' ? 'Import type' : 'Mistakes'}
+      aria-label={area === 'quiz' ? ui('Practice') : area === 'import' ? ui("Import type") : ui('Mistakes')}
       className="mx-auto mb-5 flex max-w-3xl rounded-xl border border-slate-200 bg-white p-1 text-center text-sm font-semibold"
     >
       {tabs.map(([key, label, href]) => (
@@ -55,9 +57,10 @@ function Switch({ area, children }: { area: Area; children: ReactNode }) {
   );
 }
 export function Subject({ area, children }: { area: Area; children: ReactNode }) {
+  const ui = useMessage();
   if (!grammarEnabled) return children;
   return (
-    <Suspense fallback={<p className="p-6">Loading…</p>}>
+    <Suspense fallback={<p className="p-6">{ui("Loading…")}</p>}>
       <Switch area={area}>{children}</Switch>
     </Suspense>
   );

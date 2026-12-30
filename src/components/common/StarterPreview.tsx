@@ -1,6 +1,6 @@
 'use client';
 
-import { useText } from '@/components/Appearance';
+import { useText, useMessage } from '@/components/Appearance';
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { ArrowRight, Layers, X } from 'lucide-react';
@@ -9,6 +9,7 @@ import { STARTER_PACK } from '@/lib/starterPack';
 // One real card per topic. Previewing never writes a review or starts a session.
 export function StarterPreview({ className }: { className: string }) {
   const t = useText();
+  const ui = useMessage();
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -44,7 +45,7 @@ export function StarterPreview({ className }: { className: string }) {
           <div aria-live="polite" aria-atomic="true">
             <p className="text-sm font-medium text-slate-600">{t('Sample','Thẻ')} {index + 1}/{STARTER_PACK.length} · {topic.folder}</p>
             <h3 className="mt-5 text-3xl font-bold tracking-tight">{card.word}</h3>
-            <p className="mt-1 text-sm italic text-slate-500">{card.wordType}</p>
+            <p className="mt-1 text-sm italic text-slate-500">{ui(card.wordType)}</p>
             <div className="my-4 flex min-h-36 flex-col items-center justify-center rounded-2xl bg-blue-50 px-4 py-3">
               {revealed ? (
                 <>

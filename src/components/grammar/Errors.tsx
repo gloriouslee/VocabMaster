@@ -1,21 +1,23 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import Link from 'next/link';
 import { useState } from 'react';
 import { topics } from '@/lib/grammar/catalog';
 import { field, link, panel, practice, Notice, useGrammar } from './shared';
 export default function Errors() {
+  const ui = useMessage();
   const { data, error, loading } = useGrammar();
   const [set, setSet] = useState('');
   const scope = data.items.filter((q) => !set || q.sets.includes(set));
   const issues = scope.filter((q) => q.mistake || q.flagged);
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-2xl font-bold">Grammar errors</h1>
+      <h1 className="text-2xl font-bold">{ui("Grammar errors")}</h1>
       <p className="text-slate-600">
-        Answer independently on a later day to clear a mistake. Flagged questions stay marked for review.
+        {ui("Answer independently on a later day to clear a mistake. Flagged questions stay marked for review.")}
       </p>
-      <select aria-label="Exercise set" className={field} value={set} onChange={(e) => setSet(e.target.value)}>
-        <option value="">All sets</option>
+      <select aria-label={ui("Exercise set")} className={field} value={set} onChange={(e) => setSet(e.target.value)}>
+        <option value="">{ui("All sets")}</option>
         {data.sets.map((s) => (
           <option key={s.id} value={s.id}>
             {s.title}
@@ -24,15 +26,15 @@ export default function Errors() {
       </select>
       <Notice message={error} />
       {loading
-        ? 'Loading…'
+        ? ui("Loading…")
         : !error &&
           !issues.length && (
             <p className={panel}>
               {scope.some((q) => q.last)
-                ? 'No open mistakes in this selection.'
-                : 'No practice yet in this selection.'}{' '}
+                ? ui("No open mistakes in this selection.")
+                : ui("No practice yet in this selection.")}{' '}
               <Link className={link} href={practice}>
-                Practise grammar
+                {ui("Practise grammar")}
               </Link>
             </p>
           )}
@@ -46,7 +48,7 @@ export default function Errors() {
             {items.map((q) => (
               <p key={q.id} className="whitespace-pre-wrap border-t py-3 [overflow-wrap:anywhere]">
                 {q.prompt}
-                {q.flagged && <strong className="ml-2 text-sm text-amber-800">Flagged</strong>}
+                {q.flagged && <strong className="ml-2 text-sm text-amber-800">{ui("Flagged")}</strong>}
               </p>
             ))}
             <Link
@@ -60,7 +62,7 @@ export default function Errors() {
                 (items.some((q) => q.mistake) ? '&source=errors' : '')
               }
             >
-              Practise topic
+              {ui("Practise topic")}
             </Link>
           </section>
         ) : null;

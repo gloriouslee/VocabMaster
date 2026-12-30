@@ -1,10 +1,12 @@
+import { useMessage } from '@/components/Appearance';
 import Link from 'next/link';
 export function Brand({ onClick }: { onClick?: () => void }) {
+  const ui = useMessage();
   return (
     <Link
       href="/"
       onClick={onClick}
-      aria-label="LinguaDesk home"
+      aria-label={ui("LinguaDesk home")}
       className="inline-flex shrink-0 items-center gap-2.5 text-[23px] font-bold leading-none tracking-[-.045em] text-slate-900"
     >
       <svg aria-hidden="true" width="33" height="33" viewBox="0 0 32 32">

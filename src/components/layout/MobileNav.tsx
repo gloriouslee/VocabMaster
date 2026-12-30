@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import React from 'react';
@@ -17,6 +18,7 @@ const ITEMS = [
 
 /** Bottom tab bar for small screens; "More" opens the full menu drawer. */
 export function MobileNav({ onMore }: { onMore: () => void }) {
+  const ui = useMessage();
   const translate = useLabel();
   const pathname = usePathname();
   // Pages reached only through the drawer light up the "More" tab instead.
@@ -26,7 +28,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
 
   return (
     <nav
-      aria-label="Primary"
+      data-primary aria-label={ui("Primary")}
       className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {ITEMS.map(({ label, href, icon: Icon }) => {

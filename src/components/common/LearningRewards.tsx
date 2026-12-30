@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useLabel, useText } from '@/components/Appearance';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -9,6 +10,7 @@ import { StorageService } from '@/lib/storage';
 
 /** Mount on the dashboard or after a confirmed save, never during a pending write. */
 export function LearningRewards({ expanded = false }: { expanded?: boolean }) {
+  const ui = useMessage();
   const t = useText();
   const translate = useLabel();
   const [credits, setCredits] = useState<Credits | null>(null);
@@ -24,11 +26,11 @@ export function LearningRewards({ expanded = false }: { expanded?: boolean }) {
 
   if (failed) return (
     <p className="text-sm text-slate-600">
-      XP unavailable. <button type="button" className="min-h-11 font-semibold text-blue-700 underline"
-        onClick={() => { setFailed(false); setRetry(value => value + 1); }}>Refresh XP</button>
+      {ui("XP unavailable.")} <button type="button" className="min-h-11 font-semibold text-blue-700 underline"
+        onClick={() => { setFailed(false); setRetry(value => value + 1); }}>{ui("Refresh XP")}</button>
     </p>
   );
-  if (!credits) return <div aria-busy="true" aria-label="Loading XP" className="h-20 animate-pulse rounded-2xl bg-slate-100" />;
+  if (!credits) return <div aria-busy="true" aria-label={ui("Loading XP")} className="h-20 animate-pulse rounded-2xl bg-slate-100" />;
 
   const { level, xp, today, remaining, challenge, target, achievements } = learningProgress(credits);
   const complete = challenge === target;
@@ -78,13 +80,13 @@ export function LearningRewards({ expanded = false }: { expanded?: boolean }) {
                 const Icon = item.unlocked ? Award : LockKeyhole;
                 return <li key={item.name} className="flex items-start gap-2 text-slate-600">
                   <Icon size={18} aria-hidden="true" className={item.unlocked ? 'shrink-0 text-amber-600' : 'shrink-0 text-slate-500'} />
-                  <span><strong className="text-slate-800">{item.name}</strong> · {item.goal}
-                    <span className="sr-only">{item.unlocked ? ' (unlocked)' : ' (locked)'}</span>
+                  <span><strong className="text-slate-800">{ui(item.name)}</strong> · {ui(item.goal)}
+                    <span className="sr-only">{item.unlocked ? " " + ui("(unlocked)") : " " + ui("(locked)")}</span>
                   </span>
                 </li>;
               })}
             </ul>
-            <p className="pb-5 leading-6 text-slate-600">Rate a scheduled flashcard or answer a quiz question correctly without a hint. Extra practice, retry rounds and excluded questions earn no XP.</p>
+            <p className="pb-5 leading-6 text-slate-600">{ui("Rate a scheduled flashcard or answer a quiz question correctly without a hint. Extra practice, retry rounds and excluded questions earn no XP.")}</p>
           </details>
           {!complete && <Link className="inline-flex min-h-11 items-center font-semibold text-blue-700 underline underline-offset-4"
             href={'/quiz?format=typing&ids=' + credits.challenge_ids.join(',')}>

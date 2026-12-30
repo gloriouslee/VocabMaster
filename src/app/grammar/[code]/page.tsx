@@ -1,4 +1,5 @@
 'use client';
+import { useMessage } from '@/components/Appearance';
 import Link from 'next/link';
 import { ArrowLeft, Check, BookOpen } from 'lucide-react';
 import { notFound } from 'next/navigation';
@@ -9,6 +10,7 @@ import { topicStats } from '@/lib/grammar/model';
 import { grammar, grammarEnabled } from '@/lib/grammar/api';
 import { link, panel, practice, upload, useAction, useGrammar, Notice } from '@/components/grammar/shared';
 export default function Lesson({ params }: { params: { code: string } }) {
+  const ui = useMessage();
   const { data, error, refresh, loading } = useGrammar();
   const { busy, warning, run } = useAction();
   const code = params.code.toUpperCase(),
@@ -25,7 +27,7 @@ export default function Lesson({ params }: { params: { code: string } }) {
       <div className="mx-auto max-w-5xl space-y-5">
         <Link href="/grammar" className={link}>
           <ArrowLeft size={17} />
-          Grammar
+          {ui("Grammar")}
         </Link>
         <header>
           <p className="font-semibold text-blue-700">
@@ -90,43 +92,43 @@ export default function Lesson({ params }: { params: { code: string } }) {
                 }
               >
                 <Check size={16} />
-                {read ? 'Lesson read' : 'Mark as read'}
+                {read ? ui("Lesson read") : ui("Mark as read")}
               </button>
             )}
           </article>
           <aside className={panel + ' space-y-3'}>
-            <h2 className="text-lg font-bold">Practice</h2>
+            <h2 className="text-lg font-bold">{ui("Practice")}</h2>
             {loading ? (
-              'Loading…'
+              ui("Loading…")
             ) : stats.total ? (
               <>
                 <p className="text-sm">
-                  {stats.status} · {stats.done}/{stats.total} tried
+                  {ui(stats.status)} · {stats.done}/{stats.total} {ui("tried")}
                 </p>
                 {stats.count > 0 && (
                   <p className="text-sm text-slate-600">
-                    {stats.correct}/{stats.count} correct without hints on daily first attempts in 30 days.
+                    {stats.correct}/{stats.count} {ui("correct without hints on daily first attempts in 30 days.")}
                   </p>
                 )}
                 {stats.done > 0 && (
                   <p className="text-sm text-slate-600">
-                    New questions after 7+ days ·{' '}
+                    {ui("New questions after 7+ days ·")}{' '}
                     {stats.weekTotal
-                      ? stats.weekCorrect + '/' + stats.weekTotal + ' correct independently'
-                      : 'No qualifying attempts yet'}
+                      ? stats.weekCorrect + '/' + stats.weekTotal + " " + ui("correct independently")
+                      : ui("No qualifying attempts yet")}
                   </p>
                 )}
                 <Link href={href} className="study-primary w-full">
-                  Practise {Math.min(5, stats.total)} {stats.total === 1 ? 'question' : 'questions'}
+                  {ui("Practise")} {Math.min(5, stats.total)} {stats.total === 1 ? ui("question") : ui("questions")}
                 </Link>
                 {stats.total > 5 && (
                   <Link href={href + '&count=0'} className="study-secondary w-full">
-                    All {stats.total} questions
+                    {ui("All")} {stats.total} {ui("questions")}
                   </Link>
                 )}
                 {stats.errors > 0 && (
                   <Link href={href + '&source=weak'} className={link}>
-                    Review weak points · {stats.errors} open
+                    {ui("Review weak points ·")} {stats.errors} {ui("open")}
                   </Link>
                 )}
                 {sets.map((s) => (
@@ -139,12 +141,12 @@ export default function Lesson({ params }: { params: { code: string } }) {
               </>
             ) : (
               <p className="text-sm text-slate-600">
-                {error ? 'Practice unavailable.' : 'No exercises published yet.'}
+                {error ? ui("Practice unavailable.") : ui("No exercises published yet.")}
               </p>
             )}
             {data.publisher && (
               <Link className={link} href={upload + '&topic=' + code}>
-                Import for {code}
+                {ui("Import for")} {code}
               </Link>
             )}
           </aside>

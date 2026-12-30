@@ -55,7 +55,7 @@ html.dark body, html.dark .bg-slate-50 { background: #0b1917; color: #e8f3ef; }
   .search-open input { padding-left: 12px; padding-right: 52px; }
   .search-open .search-results { position:static; max-height:calc(100dvh - 95px); margin-top:12px; box-shadow:none; }
   body:has(.search-open) { overflow:hidden; }
-  body:has(.search-open) nav[aria-label="Primary"] { display:none; }
+  body:has(.search-open) nav[data-primary] { display:none; }
   input:not([type=checkbox],[type=radio]), textarea, select { font-size:16px !important; }
   .answer-action { position:sticky; bottom:0; padding:8px 0 max(8px,env(safe-area-inset-bottom)); z-index:2; }
 }

@@ -1,4 +1,5 @@
 'use client';
+import { useLabel } from '@/components/Appearance';
 import { useCallback, useEffect, useState } from 'react';
 import { grammar, grammarEnabled, errorText } from '@/lib/grammar/api';
 import type { Catalog } from '@/lib/grammar/model';
@@ -40,9 +41,10 @@ export function useGrammar() {
   return { data, loading, error, refresh };
 }
 export function Notice({ message }: { message: string }) {
+  const translate = useLabel();
   return message ? (
     <p role="alert" className="my-3 break-words rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
-      {message}
+      {translate(message)}
     </p>
   ) : null;
 }

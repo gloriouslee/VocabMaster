@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Folder as FolderIcon,
@@ -48,6 +49,7 @@ export function FolderTree({
   onShareFolder,
   onSyncFolder,
 }: FolderTreeProps) {
+  const ui = useMessage();
   const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
     new Set(folders.map((f) => f.id))
   );
@@ -121,7 +123,7 @@ export function FolderTree({
               <button
                 onClick={(e) => toggleExpand(folder.id, e)}
                 type="button"
-                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${folder.name}`}
+                aria-label={`${ui(isExpanded ? 'Collapse' : 'Expand')} ${folder.name}`}
                 className={`p-0.5 rounded hover:bg-slate-200/50 ${
                   isSelected ? 'text-white' : 'text-slate-400'
                 }`}
@@ -138,7 +140,7 @@ export function FolderTree({
             {isEditing ? (
               <input
                 type="text"
-                aria-label={`Rename ${folder.name}`}
+                aria-label={ui("Rename {0}", folder.name)}
                 value={editingName}
                 onChange={(e) => setEditingName(e.target.value)}
                 onKeyDown={(e) => {
@@ -161,13 +163,13 @@ export function FolderTree({
                 <FolderIcon className={`h-4 w-4 shrink-0 ${isSelected ? 'text-white' : 'text-blue-500'}`} />
                 <span className="min-w-0 flex-1 whitespace-normal break-words text-xs leading-tight">{folder.name}</span>
                 {sharedFolders?.has(folder.id) && (
-                  <span title={sharedFolders.get(folder.id) === 'public' ? 'Shared publicly' : 'Shared by link'} className="shrink-0">
-                    <Share2 className={`h-3 w-3 ${isSelected ? 'text-white/80' : 'text-blue-500'}`} aria-label="Shared" />
+                  <span title={sharedFolders.get(folder.id) === 'public' ? ui("Shared publicly") : ui("Shared by link")} className="shrink-0">
+                    <Share2 className={`h-3 w-3 ${isSelected ? 'text-white/80' : 'text-blue-500'}`} aria-label={ui("Shared")} />
                   </span>
                 )}
                 {subscribedFolders?.has(folder.id) && (
-                  <span title="You are subscribed to this collection" className="shrink-0">
-                    <Users className={`h-3 w-3 ${isSelected ? 'text-white/80' : 'text-emerald-600'}`} aria-label="Subscribed" />
+                  <span title={ui("You are subscribed to this collection")} className="shrink-0">
+                    <Users className={`h-3 w-3 ${isSelected ? 'text-white/80' : 'text-emerald-600'}`} aria-label={ui("Subscribed")} />
                   </span>
                 )}
                 <span className={`ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold ${isSelected ? 'bg-black/15 text-white' : 'bg-slate-100 text-slate-500'}`}>
@@ -188,8 +190,8 @@ export function FolderTree({
               <button
                 type="button"
                 onClick={() => onSyncFolder(subscribedFolders.get(folder.id)!.collectionId)}
-                aria-label={`Sync new words into ${folder.name}`}
-                title="The author added new words. Sync them"
+                aria-label={ui("Sync new words into {0}", folder.name)}
+                title={ui("The author added new words. Sync them")}
                 className="rounded p-1 text-amber-500 transition-colors hover:bg-amber-500/20 sm:opacity-100"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -199,8 +201,8 @@ export function FolderTree({
               <button
                 type="button"
                 onClick={() => onShareFolder(folder)}
-                aria-label={`Share ${folder.name}`}
-                title="Share as a collection"
+                aria-label={ui("Share {0}", folder.name)}
+                title={ui("Share as a collection")}
                 className={`rounded p-1 transition-colors hover:bg-white/20 ${isSelected ? 'text-white' : 'text-slate-400 hover:text-blue-600'}`}
               >
                 <Share2 className="h-3.5 w-3.5" />
@@ -213,11 +215,11 @@ export function FolderTree({
                   setCreateSubParentId(folder.id);
                   setNewSubName('');
                 }}
-                aria-label={`Add a subtopic under ${folder.name}`}
+                aria-label={ui("Add a subtopic under {0}", folder.name)}
                 className={`p-1 rounded hover:bg-white/20 transition-colors ${
                   isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-700'
                 }`}
-                title="Add Subfolder"
+                title={ui("Add Subfolder")}
               >
                 <FolderPlus className="w-3.5 h-3.5" />
               </button>
@@ -228,22 +230,22 @@ export function FolderTree({
                 setEditingId(folder.id);
                 setEditingName(folder.name);
               }}
-              aria-label={`Rename ${folder.name}`}
+              aria-label={ui("Rename {0}", folder.name)}
               className={`p-1 rounded hover:bg-white/20 transition-colors ${
                 isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-700'
               }`}
-              title="Rename Folder"
+              title={ui("Rename Folder")}
             >
               <Edit2 className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => onDeleteFolder(folder.id)}
-              aria-label={`Delete ${folder.name}`}
+              aria-label={ui("Delete {0}", folder.name)}
               className={`p-1 rounded hover:bg-red-500/20 transition-colors ${
                 isSelected ? 'text-white' : 'text-slate-400 hover:text-red-600'
               }`}
-              title="Delete Folder"
+              title={ui("Delete Folder")}
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -258,8 +260,8 @@ export function FolderTree({
           >
             <input
               type="text"
-              aria-label="New subtopic name"
-              placeholder="Subfolder name (e.g. Climate Change)"
+              aria-label={ui("New subtopic name")}
+              placeholder={ui("Subfolder name (e.g. Climate Change)")}
               value={newSubName}
               onChange={(e) => setNewSubName(e.target.value)}
               autoFocus
@@ -269,14 +271,14 @@ export function FolderTree({
               type="submit"
               className="px-2 py-1 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
             >
-              Add
+              {ui("Add")}
             </button>
             <button
               type="button"
               onClick={() => setCreateSubParentId(null)}
               className="px-2 py-1 text-xs text-slate-500 hover:text-slate-700"
             >
-              Cancel
+              {ui("Cancel")}
             </button>
           </form>
         )}
@@ -296,14 +298,14 @@ export function FolderTree({
       <div className="flex items-center justify-between pb-3 border-b border-slate-100">
         <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
           <BookOpen className="w-4 h-4 text-blue-600" />
-          Topics & Folders
+          {ui("Topics & Folders")}
         </h3>
         <button
           type="button"
           onClick={() => setIsCreatingRoot(true)}
-          aria-label="Create topic folder"
+          aria-label={ui("Create topic folder")}
           className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
-          title="Create Main Folder"
+          title={ui("Create Main Folder")}
         >
           <Plus className="w-4 h-4" />
         </button>
@@ -322,7 +324,7 @@ export function FolderTree({
         }`}
       >
         <BookOpen className="w-4 h-4" />
-        <span className="flex-1">All words</span>
+        <span className="flex-1">{ui("All words")}</span>
         <span className={`rounded-md px-1.5 py-0.5 text-xs ${selectedFolderId === null ? 'bg-black/15' : 'bg-slate-100 text-slate-500'}`}>{totalWords}</span>
         </button>
       </div>
@@ -332,8 +334,8 @@ export function FolderTree({
         <form onSubmit={handleCreateRoot} className="p-2.5 bg-slate-50 border border-blue-200 rounded-xl space-y-2">
           <input
             type="text"
-            aria-label="New topic name"
-            placeholder="Folder name (e.g. Environment)"
+            aria-label={ui("New topic name")}
+            placeholder={ui("Folder name (e.g. Environment)")}
             value={newRootName}
             onChange={(e) => setNewRootName(e.target.value)}
             autoFocus
@@ -345,13 +347,13 @@ export function FolderTree({
               onClick={() => setIsCreatingRoot(false)}
               className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-700"
             >
-              Cancel
+              {ui("Cancel")}
             </button>
             <button
               type="submit"
               className="px-3 py-1 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
             >
-              Create Folder
+              {ui("Create Folder")}
             </button>
           </div>
         </form>
@@ -360,7 +362,7 @@ export function FolderTree({
       {/* Folder Hierarchy */}
       <div className="max-h-[60vh] space-y-1 overflow-y-auto pr-1">
         {rootFolders.length === 0 && !isCreatingRoot && (
-          <p className="px-3 py-3 text-xs leading-relaxed text-slate-500">No topics yet. Create a folder to group related words.</p>
+          <p className="px-3 py-3 text-xs leading-relaxed text-slate-500">{ui("No topics yet. Create a folder to group related words.")}</p>
         )}
         {rootFolders.map((rf) => renderFolderNode(rf, 0))}
       </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import { useText } from '@/components/Appearance';
 import { grammarEnabled } from '@/lib/grammar/api';
 import { Subject, Tabs } from '@/components/grammar/Navigation';
@@ -129,6 +130,7 @@ export default function Page() {
 }
 
 function VocabularyPage() {
+  const ui = useMessage();
   const t = useText();
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -197,10 +199,10 @@ function VocabularyPage() {
         setWeakStats(stats);
         setSnapshot(readSnapshot(words, sessionKey.current));
       })
-      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Unable to load quiz data.'))
+      .catch((error) => setLoadError(error instanceof Error ? ui(error.message) : ui("Unable to load quiz data.")))
       .finally(() => setIsLoading(false));
     return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, readPrefs);
-  }, []);
+  }, [ui]);
 
   const persistSnapshot = (next: QuizSnapshot | null) => {
     setSnapshot(next);
@@ -252,8 +254,8 @@ function VocabularyPage() {
     const scope = vocabularies.filter((word) => !scopeSet || (word.folderId !== null && scopeSet.has(word.folderId)));
     const poolSize = dedupeWords(scope).length;
     if (poolSize < minimumWords(options.format)) {
-      setMessage(poolSize ? 'You need at least 4 unique words to retry this choice format. Choose typing for a smaller deck.'
-        : 'No active words in this selection. Add or resume a word to start.');
+      setMessage(poolSize ? ui("You need at least 4 unique words to retry this choice format. Choose typing for a smaller deck.")
+        : ui("No active words in this selection. Add or resume a word to start."));
       return;
     }
 
@@ -263,10 +265,10 @@ function VocabularyPage() {
     if (generated.length === 0) {
       setMessage(
         options.onlyIds
-          ? 'These words are paused or no longer in your library.'
+          ? ui("These words are paused or no longer in your library.")
           : options.source === 'weak'
-            ? 'No weak words found in this scope. Great job! Try random words or check mastered words.'
-            : 'No words match this quiz setup. Try another word source.',
+            ? ui("No weak words found in this scope. Great job! Try random words or check mastered words.")
+            : ui("No words match this quiz setup. Try another word source."),
       );
       return;
     }
@@ -342,13 +344,13 @@ function VocabularyPage() {
   const describeOutcomes = (outcomes: ReturnType<typeof quizReviewOutcomes>): string => {
     const count = (rating: string) => outcomes.filter((outcome) => outcome.rating === rating).length;
     const parts = [
-      count('good') > 0 && `${count('good')} typed correctly: moved ahead when due`,
-      count('hard') > 0 && `${count('hard')} counted as Hard (a correct choice on a due word, or a near-miss spelling)`,
-      count('forgot') > 0 && `${count('forgot')} missed: back to the start`,
-      count('recheck') > 0 && `${count('recheck')} missed before they were due: back tomorrow`,
+      count('good') > 0 && ui("{0} typed correctly: moved ahead when due", count('good')),
+      count('hard') > 0 && ui("{0} counted as Hard (a correct choice on a due word, or a near-miss spelling)", count('hard')),
+      count('forgot') > 0 && ui("{0} missed: back to the start", count('forgot')),
+      count('recheck') > 0 && ui("{0} missed before they were due: back tomorrow", count('recheck')),
     ].filter(Boolean);
-    if (parts.length === 0) return 'Your result was saved. No answers required a schedule change.';
-    return `Scheduled review · ${parts.join(' · ')}. Listening and dictation misses are logged as mistakes only.`;
+    if (parts.length === 0) return ui("Your result was saved. No answers required a schedule change.");
+    return ui("Scheduled review · {0}. Listening and dictation misses are logged as mistakes only.", parts.join(' · '));
   };
 
   const handleCompleteQuiz = async (allAnswers: QuizAnswer[]): Promise<void> => {
@@ -362,7 +364,7 @@ function VocabularyPage() {
 
     if (!isPractice && !answers.length) {
       persistSnapshot(null);
-      setScheduleNote('All questions were excluded. No result or review changes were saved.');
+      setScheduleNote(ui("All questions were excluded. No result or review changes were saved."));
     } else if (!isPractice) {
       const reviewOutcomes = quizSettings.applyToSchedule ? quizReviewOutcomes(answers) : [];
       const result = await StorageService.saveQuizResult(attemptId.current, {
@@ -380,13 +382,13 @@ function VocabularyPage() {
           setVocabularies(await StorageService.getDashboardWords());
           setScheduleNote(describeOutcomes(reviewOutcomes));
         } catch {
-          setScheduleNote('Your quiz result and review schedule were saved. Reload the quiz to refresh the updated word list.');
+          setScheduleNote(ui("Your quiz result and review schedule were saved. Reload the quiz to refresh the updated word list."));
         }
       } else {
-        setScheduleNote('Your score and mistakes were saved. Review schedules were not changed.');
+        setScheduleNote(ui("Your score and mistakes were saved. Review schedules were not changed."));
       }
     } else {
-      setScheduleNote('Practice only. Your saved score, mistakes, XP and review dates stay unchanged.');
+      setScheduleNote(ui("Practice only. Your saved score, mistakes, XP and review dates stay unchanged."));
     }
 
     setFinalAnswers(allAnswers);
@@ -409,14 +411,14 @@ function VocabularyPage() {
         <QuizParamBridge onChange={handleParams} />
       </Suspense>
       {replacement && (
-        <ConfirmDialog title="Replace your unfinished quiz?"
-          message="Starting a new quiz will discard the saved answers. Cancel to keep them and resume your quiz."
-          confirmLabel="Replace quiz" destructive
+        <ConfirmDialog title={ui("Replace your unfinished quiz?")}
+          message={ui("Starting a new quiz will discard the saved answers. Cancel to keep them and resume your quiz.")}
+          confirmLabel={ui("Replace quiz")} destructive
           onConfirm={() => handleStartQuiz(replacement, true)} onCancel={() => setReplacement(null)} />
       )}
       <div className="space-y-4 sm:space-y-6">
-        {storageWarning && <p role="alert" className="text-sm text-amber-900">This browser could not save your progress. Keep this tab open until you finish.</p>}
-        {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{loadError}</p>}
+        {storageWarning && <p role="alert" className="text-sm text-amber-900">{ui("This browser could not save your progress. Keep this tab open until you finish.")}</p>}
+        {loadError && <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">{ui(loadError)}</p>}
         {step === 'config' ? (
           <div className="mx-auto max-w-3xl">
             {grammarEnabled && <Tabs area="quiz" active="vocabulary" />}
@@ -424,7 +426,7 @@ function VocabularyPage() {
           <PageHeader icon={HelpCircle} title={t('Test yourself','Tự kiểm tra')} illustrated
               description={t('Choose a goal, then test your recall with your own words.', 'Chọn cách kiểm tra từ vựng trong thư viện của bạn.')} />
           </div>
-        ) : <h1 className="sr-only">{step === 'summary' ? 'Quiz results' : 'Quiz in progress'}</h1>}
+        ) : <h1 className="sr-only">{step === 'summary' ? ui("Quiz results") : ui("Quiz in progress")}</h1>}
 
         {step === 'config' && (
           <QuizConfig

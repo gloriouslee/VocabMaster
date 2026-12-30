@@ -1,5 +1,6 @@
 'use client';
 
+import { useMessage } from '@/components/Appearance';
 import React, { useState } from 'react';
 import {
   UploadCloud,
@@ -55,13 +56,13 @@ const TEMPLATE_ROWS = [
 ];
 
 /** One-line summary of a row's optional content, e.g. "2 collocations · 1 synonym · note". */
-function describeExtras(record: ParsedImportRecord): string {
+function describeExtras(record: ParsedImportRecord, ui: (key: string) => string): string {
   const parts: string[] = [];
-  const count = (items: string[], singular: string, plural: string) => { if (items.length > 0) parts.push(`${items.length} ${items.length === 1 ? singular : plural}`); };
+  const count = (items: string[], singular: string, plural: string) => { if (items.length > 0) parts.push(`${items.length} ${ui(items.length === 1 ? singular : plural)}`); };
   count(record.collocations, 'collocation', 'collocations');
   count(record.wordFamily, 'family word', 'family words');
   count(record.synonyms, 'synonym', 'synonyms');
-  if (record.notes) parts.push('note');
+  if (record.notes) parts.push(ui('note'));
   return parts.join(' · ');
 }
 /** Preview rows rendered at once; more appear on request so huge files stay responsive. */
@@ -89,6 +90,7 @@ export function ImportWizard({
   folders,
   onConfirmImport,
 }: ImportWizardProps) {
+  const ui = useMessage();
   const [step, setStep] = useState<'upload' | 'preview'>('upload');
   const [records, setRecords] = useState<ParsedImportRecord[]>([]);
   const [folderSelectionMode, setFolderSelectionMode] = useState<'existing' | 'new' | 'file'>('existing');
@@ -163,7 +165,7 @@ export function ImportWizard({
     try {
       showPreview(await parse(), sourceName);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to parse file.');
+      setErrorMsg(err.message || ui("Failed to parse file."));
     } finally {
       setLoading(false);
     }
@@ -206,15 +208,15 @@ export function ImportWizard({
 
       return edited.map((record) => {
         const errors: string[] = [];
-        if (!record.word.trim()) errors.push('Missing Word');
-        if (!record.meaning.trim()) errors.push('Missing Vietnamese Meaning');
-        if (!record.wordType) errors.push('Missing Word Type');
+        if (!record.word.trim()) errors.push(ui("Missing Word"));
+        if (!record.meaning.trim()) errors.push(ui("Missing Vietnamese Meaning"));
+        if (!record.wordType) errors.push(ui("Missing Word Type"));
 
         let status: ParsedImportRecord['status'] = errors.length > 0 ? 'invalid' : 'valid';
         const normalizedWord = normalizeWord(record.word);
         if (status !== 'invalid' && seen.has(normalizedWord)) {
           status = 'duplicate';
-          errors.push('Duplicate word detected in library or batch');
+          errors.push(ui("Duplicate word detected in library or batch"));
         }
         if (status !== 'invalid' && normalizedWord) seen.add(normalizedWord);
 
@@ -226,12 +228,12 @@ export function ImportWizard({
   const handleConfirm = async () => {
     const validRecords = records.filter((r) => r.status === 'valid');
     if (validRecords.length === 0) {
-      setValidationNotice('No valid records to import. Fix or remove invalid rows first.');
+      setValidationNotice(ui("No valid records to import. Fix or remove invalid rows first."));
       return;
     }
 
     if (folderSelectionMode === 'new' && !newFolderName.trim()) {
-      setValidationNotice('Please enter a name for the new folder.');
+      setValidationNotice(ui("Please enter a name for the new folder."));
       return;
     }
 
@@ -253,7 +255,7 @@ export function ImportWizard({
       setStep('upload');
       setNewFolderName('');
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : 'Unable to save imported vocabulary.');
+      setErrorMsg(error instanceof Error ? ui(error.message) : ui("Unable to save imported vocabulary."));
     } finally {
       setSaving(false);
     }
@@ -262,12 +264,12 @@ export function ImportWizard({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <ol aria-label="Import steps" className="flex items-center gap-3 font-semibold">
-          <li aria-current={step === 'upload' ? 'step' : undefined} className={step === 'upload' ? 'text-blue-700' : 'text-emerald-700'}>1. Add list</li>
+        <ol aria-label={ui("Import steps")} className="flex items-center gap-3 font-semibold">
+          <li aria-current={step === 'upload' ? 'step' : undefined} className={step === 'upload' ? 'text-blue-700' : 'text-emerald-700'}>{ui("1. Add list")}</li>
           <li aria-hidden="true"><ArrowRight className="h-4 w-4 text-slate-400" /></li>
-          <li aria-current={step === 'preview' ? 'step' : undefined} className={step === 'preview' ? 'text-blue-700' : 'text-slate-500'}>2. Review words</li>
+          <li aria-current={step === 'preview' ? 'step' : undefined} className={step === 'preview' ? 'text-blue-700' : 'text-slate-500'}>{ui("2. Review words")}</li>
         </ol>
-        <p className="text-xs text-slate-600">Up to {(MAX_IMPORT_FILE_BYTES / (1024 * 1024)).toLocaleString()} MB · {MAX_IMPORT_ROWS.toLocaleString()} rows</p>
+        <p className="text-xs text-slate-600">{ui("Up to")} {(MAX_IMPORT_FILE_BYTES / (1024 * 1024)).toLocaleString()} MB · {MAX_IMPORT_ROWS.toLocaleString()} {ui("rows")}</p>
       </div>
 
       {step === 'upload' ? (
@@ -286,16 +288,16 @@ export function ImportWizard({
 
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Drop your file here
+                  {ui("Drop your file here")}
                 </h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                  Excel, CSV, TXT or TSV. Include <strong>Word</strong> and <strong>Vietnamese Meaning</strong> columns.
+                  {ui("Excel, CSV, TXT or TSV. Include Word and Vietnamese Meaning columns.")}
                 </p>
               </div>
 
               <label className="study-primary cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 focus-within:ring-offset-2">
                 <FileSpreadsheet className="w-4 h-4" />
-                <span>Choose file</span>
+                <span>{ui("Choose file")}</span>
                 <input
                   type="file"
                   accept={ACCEPTED_EXTENSIONS.join(',')}
@@ -303,7 +305,7 @@ export function ImportWizard({
                   className="sr-only"
                 />
               </label>
-              <details className="text-sm text-slate-600"><summary className="cursor-pointer font-medium text-blue-700">Optional columns</summary><p className="mt-2">Word type, phonetic, level, example, folder, collocations, word family, synonyms and notes. Separate list entries with semicolons.</p></details>
+              <details className="text-sm text-slate-600"><summary className="cursor-pointer font-medium text-blue-700">{ui("Optional columns")}</summary><p className="mt-2">{ui("Word type, phonetic, level, example, folder, collocations, word family, synonyms and notes. Separate list entries with semicolons.")}</p></details>
             </div>
 
             {/* Paste box for Quizlet/Anki exports, spreadsheet cells and hand-written lists. */}
@@ -311,14 +313,14 @@ export function ImportWizard({
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <ClipboardPaste className="w-5 h-5 text-blue-600" />
-                  Paste a list
+                  {ui("Paste a list")}
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  One word per line with its meaning after a tab, &quot;-&quot;, &quot;:&quot;, &quot;;&quot; or &quot;,&quot;. Quizlet and Anki exports and cells copied from Google Sheets or Excel work as they are.
+                  {ui("One word per line with its meaning after a tab, \"-\", \":\", \";\" or \",\". Quizlet and Anki exports and cells copied from Google Sheets or Excel work as they are.")}
                 </p>
               </div>
               <textarea
-                aria-label="Paste a vocabulary list"
+                aria-label={ui("Paste a vocabulary list")}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
                 rows={5}
@@ -333,7 +335,7 @@ export function ImportWizard({
                 className="study-primary self-start"
               >
                 <ArrowRight className="w-4 h-4" />
-                Preview pasted list
+                {ui("Preview pasted list")}
               </button>
             </div>
           </div>
@@ -341,7 +343,7 @@ export function ImportWizard({
           {loading && (
             <div className="flex items-center justify-center space-x-2 text-xs text-blue-600 font-semibold">
               <RefreshCw className="w-4 h-4 animate-spin" />
-              <span>Parsing and validating vocabulary records...</span>
+              <span>{ui("Parsing and validating vocabulary records...")}</span>
             </div>
           )}
 
@@ -356,10 +358,10 @@ export function ImportWizard({
             <div className="space-y-1">
               <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <Download className="w-4 h-4 text-blue-600" />
-                Download Sample Import Templates
+                {ui("Download Sample Import Templates")}
               </h4>
               <p className="text-xs text-slate-500">
-                Pre-formatted with standard IELTS columns & sample vocabulary. Just fill in your words and upload!
+                {ui("Pre-formatted with standard IELTS columns & sample vocabulary. Just fill in your words and upload!")}
               </p>
             </div>
 
@@ -370,7 +372,7 @@ export function ImportWizard({
                 className="inline-flex items-center space-x-1.5 min-h-11 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Download Excel (.xlsx)</span>
+                <span>{ui("Download Excel (.xlsx)")}</span>
               </button>
 
               <button
@@ -379,7 +381,7 @@ export function ImportWizard({
                 className="inline-flex items-center space-x-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-xs transition-colors shadow-xs"
               >
                 <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span>Download CSV (.csv)</span>
+                <span>{ui("Download CSV (.csv)")}</span>
               </button>
             </div>
           </div>
@@ -389,14 +391,14 @@ export function ImportWizard({
         <div className="space-y-6">
           {sourceHint && (
             <p role="status" className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs font-medium text-blue-800">
-              <Info className="w-4 h-4 shrink-0" />{sourceHint}
+              <Info className="w-4 h-4 shrink-0" />{ui(sourceHint)}
             </p>
           )}
           {/* Summary Banner */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold text-slate-500">Total Uploaded</p>
+                <p className="text-xs font-semibold text-slate-500">{ui("Total Uploaded")}</p>
                 <p className="text-2xl font-bold text-slate-900 mt-0.5">{records.length}</p>
               </div>
               <div className="p-2.5 bg-slate-100 rounded-xl text-slate-700 font-bold text-sm">
@@ -406,7 +408,7 @@ export function ImportWizard({
 
             <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold text-emerald-700">Valid Records</p>
+                <p className="text-xs font-semibold text-emerald-700">{ui("Valid Records")}</p>
                 <p className="text-2xl font-bold text-emerald-900 mt-0.5">{validCount}</p>
               </div>
               <CheckCircle2 className="w-6 h-6 text-emerald-600" />
@@ -414,7 +416,7 @@ export function ImportWizard({
 
             <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold text-amber-700">Duplicates Detected</p>
+                <p className="text-xs font-semibold text-amber-700">{ui("Duplicates Detected")}</p>
                 <p className="text-2xl font-bold text-amber-900 mt-0.5">{duplicateCount}</p>
               </div>
               <AlertTriangle className="w-6 h-6 text-amber-600" />
@@ -422,7 +424,7 @@ export function ImportWizard({
 
             <div className="bg-rose-50 p-4 rounded-xl border border-rose-200 shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold text-rose-700">Invalid Records</p>
+                <p className="text-xs font-semibold text-rose-700">{ui("Invalid Records")}</p>
                 <p className="text-2xl font-bold text-rose-900 mt-0.5">{invalidCount}</p>
               </div>
               <XCircle className="w-6 h-6 text-rose-600" />
@@ -434,7 +436,7 @@ export function ImportWizard({
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <label className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <FolderPlus className="w-4 h-4 text-blue-600" />
-                Target Folder Assignment
+                {ui("Target Folder Assignment")}
               </label>
 
               {/* Selection Mode Toggle */}
@@ -448,7 +450,7 @@ export function ImportWizard({
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  Select Existing Folder
+                  {ui("Select Existing Folder")}
                 </button>
 
                 <button
@@ -461,7 +463,7 @@ export function ImportWizard({
                   }`}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Create New Folder
+                  {ui("Create New Folder")}
                 </button>
 
                 {hasFileFolders && (
@@ -474,7 +476,7 @@ export function ImportWizard({
                         : 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100'
                     }`}
                   >
-                    📁 Auto-create from File Column
+                    {ui("📁 Auto-create from File Column")}
                   </button>
                 )}
               </div>
@@ -483,13 +485,13 @@ export function ImportWizard({
             {/* Folder Mode Inputs */}
             {folderSelectionMode === 'existing' && (
               <div className="flex items-center space-x-3">
-                <span className="text-xs text-slate-500">Choose destination:</span>
+                <span className="text-xs text-slate-500">{ui("Choose destination:")}</span>
                 <select
                   value={targetFolderId || ''}
                   onChange={(e) => setTargetFolderId(e.target.value || null)}
                   className="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 max-w-xs"
                 >
-                  <option value="">(Uncategorized)</option>
+                  <option value="">{ui("(Uncategorized)")}</option>
                   {folders.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.name}
@@ -501,10 +503,10 @@ export function ImportWizard({
 
             {folderSelectionMode === 'new' && (
               <div className="flex items-center space-x-3">
-                <span className="text-xs text-slate-500">New Folder Name:</span>
+                <span className="text-xs text-slate-500">{ui("New Folder Name:")}</span>
                 <input
                   type="text"
-                  placeholder="e.g. IELTS Writing Academic Task 2"
+                  placeholder={ui("e.g. IELTS Writing Academic Task 2")}
                   value={newFolderName}
                   onChange={(e) => { setNewFolderName(e.target.value); setValidationNotice(null); }}
                   className="px-3.5 py-2 text-xs border border-blue-400 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 w-72 bg-white"
@@ -514,7 +516,7 @@ export function ImportWizard({
 
             {folderSelectionMode === 'file' && (
               <p className="text-xs text-indigo-700 font-medium">
-                ✨ Folders named in the file&apos;s folder column (e.g. &quot;Banking&quot;) are created automatically; &quot;Environment / Climate&quot; creates Climate inside Environment.
+                {ui("✨ Folders named in the file's folder column (e.g. \"Banking\") are created automatically; \"Environment / Climate\" creates Climate inside Environment.")}
               </p>
             )}
           </div>
@@ -528,7 +530,7 @@ export function ImportWizard({
                   onClick={handleRemoveDuplicates}
                   className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold rounded-xl text-xs transition-colors"
                 >
-                  Remove Duplicates ({duplicateCount})
+                  {ui("Remove Duplicates (")}{duplicateCount})
                 </button>
               )}
               {invalidCount > 0 && (
@@ -537,7 +539,7 @@ export function ImportWizard({
                   onClick={handleRemoveInvalid}
                   className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 font-semibold rounded-xl text-xs transition-colors"
                 >
-                  Remove Invalid ({invalidCount})
+                  {ui("Remove Invalid (")}{invalidCount})
                 </button>
               )}
             </div>
@@ -548,7 +550,7 @@ export function ImportWizard({
                 onClick={() => { setStep('upload'); setErrorMsg(null); setValidationNotice(null); }}
                 className="px-3.5 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-xs transition-colors"
               >
-                {sourceFileName === PASTED_SOURCE_NAME ? 'Back to paste' : 'Re-upload File'}
+                {sourceFileName === PASTED_SOURCE_NAME ? ui("Back to paste") : ui("Re-upload File")}
               </button>
               <button
                 type="button"
@@ -557,13 +559,13 @@ export function ImportWizard({
                 className="inline-flex items-center space-x-1.5 px-5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
               >
                 <Check className="w-4 h-4" />
-                <span>{saving ? 'Saving…' : `Confirm Import (${validCount} Valid)`}</span>
+                <span>{saving ? ui("Saving…") : ui("Confirm Import ({0} Valid)", validCount)}</span>
               </button>
             </div>
           </div>
           {/* Problems with the import are shown here, next to the Confirm button, so they are never out of view. */}
           {(errorMsg || validationNotice) && (
-            <p role="alert" className={`rounded-xl border p-3 text-sm ${errorMsg ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{errorMsg || validationNotice}</p>
+            <p role="alert" className={`rounded-xl border p-3 text-sm ${errorMsg ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{ui(errorMsg || validationNotice || '')}</p>
           )}
 
           {/* Preview Table */}
@@ -572,14 +574,14 @@ export function ImportWizard({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-200 text-slate-600 text-xs font-bold uppercase tracking-wider">
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Word</th>
-                    <th className="py-3 px-4">Vietnamese Meaning</th>
-                    <th className="py-3 px-4">Word Type</th>
-                    <th className="py-3 px-4">Folder Column</th>
-                    <th className="py-3 px-4">Example Sentence</th>
-                    <th className="py-3 px-4">More</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                    <th className="py-3 px-4">{ui("Status")}</th>
+                    <th className="py-3 px-4">{ui("Word")}</th>
+                    <th className="py-3 px-4">{ui("Vietnamese Meaning")}</th>
+                    <th className="py-3 px-4">{ui("Word Type")}</th>
+                    <th className="py-3 px-4">{ui("Folder Column")}</th>
+                    <th className="py-3 px-4">{ui("Example Sentence")}</th>
+                    <th className="py-3 px-4">{ui("More")}</th>
+                    <th className="py-3 px-4 text-right">{ui("Action")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -600,17 +602,17 @@ export function ImportWizard({
                         <td className="py-3 px-4">
                           {r.status === 'valid' && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
-                              <CheckCircle2 className="w-3 h-3" /> Valid
+                              <CheckCircle2 className="w-3 h-3" /> {ui("Valid")}
                             </span>
                           )}
                           {r.status === 'duplicate' && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
-                              <AlertTriangle className="w-3 h-3" /> Duplicate
+                              <AlertTriangle className="w-3 h-3" /> {ui("Duplicate")}
                             </span>
                           )}
                           {r.status === 'invalid' && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800">
-                              <XCircle className="w-3 h-3" /> Invalid
+                              <XCircle className="w-3 h-3" /> {ui("Invalid")}
                             </span>
                           )}
                         </td>
@@ -645,7 +647,7 @@ export function ImportWizard({
                           )}
                         </td>
 
-                        <td className="py-3 px-4 text-slate-600 capitalize">
+                        <td className="py-3 px-4 text-slate-600">
                           {isEditing ? (
                             <select
                               value={r.wordType}
@@ -658,16 +660,16 @@ export function ImportWizard({
                               }
                               className="px-2 py-1 border border-blue-400 rounded outline-none w-full bg-white text-xs"
                             >
-                              <option value="noun">Noun</option>
-                              <option value="verb">Verb</option>
-                              <option value="adjective">Adjective</option>
-                              <option value="adverb">Adverb</option>
-                              <option value="phrase">Phrase</option>
-                              <option value="idiom">Idiom</option>
-                              <option value="other">Other</option>
+                              <option value="noun">{ui("Noun")}</option>
+                              <option value="verb">{ui("Verb")}</option>
+                              <option value="adjective">{ui("Adjective")}</option>
+                              <option value="adverb">{ui("Adverb")}</option>
+                              <option value="phrase">{ui("Phrase")}</option>
+                              <option value="idiom">{ui("Idiom")}</option>
+                              <option value="other">{ui("Other")}</option>
                             </select>
                           ) : (
-                            r.wordType
+                            ui(r.wordType)
                           )}
                         </td>
 
@@ -680,7 +682,7 @@ export function ImportWizard({
                         </td>
 
                         <td className="py-3 px-4 text-slate-500 whitespace-nowrap" title={[...r.collocations, ...r.wordFamily, ...r.synonyms, r.notes].filter(Boolean).join(' · ')}>
-                          {describeExtras(r) || '-'}
+                          {describeExtras(r, ui) || '-'}
                         </td>
 
                         <td className="py-3 px-4 text-right">
@@ -690,7 +692,7 @@ export function ImportWizard({
                               onClick={() =>
                                 setEditingRecordId(isEditing ? null : r.id)
                               }
-                              aria-label={isEditing ? `Finish editing ${r.word || 'this row'}` : `Edit ${r.word || 'this row'}`}
+                              aria-label={isEditing ? ui("Finish editing {0}", r.word || ui("this row")) : ui("Edit {0}", r.word || ui("this row"))}
                               aria-pressed={isEditing}
                               className={`p-1 rounded ${isEditing ? 'text-blue-600' : 'text-slate-400 hover:text-blue-600'}`}
                             >
@@ -699,7 +701,7 @@ export function ImportWizard({
                             <button
                               type="button"
                               onClick={() => handleDeleteRecord(r.id)}
-                              aria-label={`Remove ${r.word || 'this row'} from the import`}
+                              aria-label={ui("Remove {0} from the import", r.word || ui("this row"))}
                               className="p-1 text-slate-400 hover:text-red-600 rounded"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -714,7 +716,7 @@ export function ImportWizard({
             </div>
             {records.length > visibleRows && (
               <button type="button" onClick={() => setVisibleRows((value) => value + PREVIEW_PAGE)} className="w-full border-t border-slate-100 py-3 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                Show more rows ({records.length - visibleRows} left)
+                {ui("Show more rows (")}{records.length - visibleRows} {ui("left)")}
               </button>
             )}
           </div>
