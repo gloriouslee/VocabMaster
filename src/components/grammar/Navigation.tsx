@@ -1,6 +1,5 @@
 'use client';
-import { useMessage } from '@/components/Appearance';
-import { useLabel } from '@/components/Appearance';
+import { useMessage, useLabel, useText } from '@/components/Appearance';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
@@ -9,15 +8,18 @@ import { grammarEnabled } from '@/lib/grammar/api';
 import { Shell } from '@/components/layout/Shell';
 const Practice = dynamic(() => import('./Practice'));
 const Import = dynamic(() => import('./Import'));
+const Repairs = dynamic(() => import('../weak/Repairs'));
 const Errors = dynamic(() => import('./Errors'));
 const paths = { quiz: '/quiz', import: '/import', 'weak-words': '/weak-words' };
 type Area = keyof typeof paths;
-export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'grammar' }) {
+export function Tabs({ area, active }: { area: Area; active: 'all' | 'vocabulary' | 'grammar' }) {
   const ui = useMessage();
   const translate = useLabel();
   const path = paths[area];
+  const t = useText();
   const tabs = [
-    ['vocabulary', area === 'weak-words' ? 'Weak words' : 'Vocabulary', area === 'quiz' ? '/study' : path],
+    ...(area === 'weak-words' ? [['all', t('All','Tất cả'), path]] : []),
+    ['vocabulary', 'Vocabulary', area === 'quiz' ? '/study' : area === 'weak-words' ? path + '?subject=vocabulary' : path],
     [
       'grammar',
       area === 'quiz' ? 'Grammar' : area === 'import' ? 'Grammar exercises' : 'Grammar errors',
@@ -47,6 +49,9 @@ export function Tabs({ area, active }: { area: Area; active: 'vocabulary' | 'gra
 }
 function Switch({ area, children }: { area: Area; children: ReactNode }) {
   const params = useSearchParams();
+  if (area === 'weak-words' && !params.has('subject')) return (
+    <Shell><Tabs area={area} active="all" /><Repairs /></Shell>
+  );
   if (params.get('subject') !== 'grammar') return children;
   if (area === 'quiz') return <Practice key={params.toString()} />;
   return (

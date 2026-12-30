@@ -1,5 +1,6 @@
 'use client';
 import { useMessage } from '@/components/Appearance';
+import { LessonChecks } from '@/components/grammar/LessonChecks';
 import Link from 'next/link';
 import { ArrowLeft, Check, BookOpen } from 'lucide-react';
 import { notFound } from 'next/navigation';
@@ -48,6 +49,7 @@ export default function Lesson({ params }: { params: { code: string } }) {
               Cách dùng
             </h2>
             <p>{lesson.rule}</p>
+            <LessonChecks key={code} code={code} total={stats.total}>
             <div className="divide-y divide-blue-100 rounded-xl bg-blue-50 px-4">
               {lesson.pair.map(([example, note]) => (
                 <div className="py-4" key={example}>
@@ -58,14 +60,7 @@ export default function Lesson({ params }: { params: { code: string } }) {
                 </div>
               ))}
             </div>
-            <h2 className="text-lg font-bold">Lỗi thường gặp</h2>
-            <div lang="en">
-              <p className="text-rose-800">
-                <del>{lesson.mistake}</del>
-              </p>
-              <p className="mt-2 font-semibold text-emerald-800">{lesson.fix}</p>
-            </div>
-            <p>{lesson.note}</p>
+            </LessonChecks>
             <Link className={link} href={next ? '/grammar/' + next.code : '/grammar'}>
               {next ? 'Xem tiếp · ' + next.title : 'Về danh sách bài học'}
             </Link>

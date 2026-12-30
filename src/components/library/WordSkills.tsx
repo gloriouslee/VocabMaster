@@ -1,4 +1,7 @@
 import { useMessage } from '@/components/Appearance';
+import { checks } from '@/lib/grammar/checks';
+import { grammarEnabled } from '@/lib/grammar/api';
+import { byCode } from '@/lib/grammar/catalog';
 import { useLabel } from '@/components/Appearance';
 import Link from 'next/link';
 import { speak } from '@/lib/speech';
@@ -45,6 +48,11 @@ export function WordSkills({ word, words, onClose }: { word: DashboardWord; word
           {!word.suspendedAt && <Link className="study-primary" href={'/study?start=1&practice=1&ids=' + word.id}>{translate("Practice")}</Link>}
         </div>
         {word.example && <p className="mt-3 rounded-xl bg-blue-50 p-3">{word.example}</p>}
+        {grammarEnabled && !word.suspendedAt && Object.entries(checks).map(([code, check]) =>
+          check[4] === word.word.trim().toLowerCase() && <Link key={code} href={'/grammar/' + code}
+            className="flex min-h-11 items-center font-semibold text-blue-700 hover:underline">
+            {translate('Grammar')} · {byCode.get(code)?.english} →
+          </Link>)}
         {!!detail?.collocations.length && <p className="mt-2">{detail.collocations.join(' · ')}</p>}
         {detail?.notes && <p className="mt-2 whitespace-pre-wrap">{detail.notes}</p>}
         <p className="mt-2 text-xs text-slate-600">{word.suspendedAt ? translate("Paused") : word.status === 'new' ? translate("New") :

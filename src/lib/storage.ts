@@ -407,6 +407,14 @@ export const StorageService = {
     if (error) throw error;
   },
 
+  async findLessonWord(lemma: string) {
+    const userId = await currentUserId();
+    const { data, error } = await client().from('vocabularies').select('id,word,meaning,example')
+      .eq('user_id', userId).is('suspended_at', null).ilike('word', lemma).limit(1);
+    if (error) throw new Error(error.message);
+    return data?.[0];
+  },
+
   async getDashboardWords(): Promise<DashboardWord[]> {
     const userId = await currentUserId();
     const columns = 'id,folder_id,word,meaning,word_type,phonetic,level,example,status,next_review_at,interval_days,repetitions,ease_factor,suspended_at,created_at';

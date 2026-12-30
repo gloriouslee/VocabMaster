@@ -11,6 +11,11 @@ async function main() {
   const sql = asUser(db);
   await db.query('insert into grammar.publishers values ($1)', [TEST_USERS.a]);
   let page;
+  const writes = [];
+  const words = [
+    {id:TEST_USERS.a,word:'mitigate',meaning:'reduce',example:'Mitigate the risk.'},
+    {id:TEST_USERS.b,word:'migrate',meaning:'move',example:'Birds migrate.'},
+  ];
   const errors = [];
   let chain = Promise.resolve();
   async function open(id) {
@@ -37,6 +42,14 @@ async function main() {
       const action = url.pathname.split('/').pop(),
         body = req.postDataJSON() || {};
       const send = (json) => route.fulfill({ json });
+      if (req.method() !== 'GET' && !['activity_summary_v2','learning_rewards_v2'].includes(action)
+        && !(action === 'grammar_request' && ['catalog','home'].includes(body.op))) writes.push(body.op || action);
+      if (action === 'vocabularies') return send(words.filter(w => !url.searchParams.has('word') ||
+        url.searchParams.get('word') === 'ilike.' + w.word));
+      if (action === 'mistake_logs') return send([{id:'m',vocabulary_id:words[0].id,word:'mitigate',meaning:'reduce',
+        question_type:'typing',user_answer:'mitigete',correct_answer:'mitigate',created_at:new Date().toISOString(),resolved:false}]);
+      if (action === 'quiz_results') return send([{quiz_result_folders:[],answer_details:[{
+        mode:'cloze',vocabulary_id:words[0].id,adaptive:[{skill:'context',outcome:'miss',peer:words[1].id}]}]}]);
       if (action === 'user') return send(user);
       if (action === 'grammar_request' || action === 'activity_summary_v2' || action === 'learning_rewards_v2') {
         chain = chain.then(async () => {
@@ -106,6 +119,36 @@ async function main() {
     await button(/^Publish$/).click();
     await page.getByText('Published to all learners.').waitFor();
     await open(TEST_USERS.b);
+    writes.length = 0;
+    await page.goto(origin + '/grammar/T03');
+    await button(/^has mitigated$/).click();
+    await page.getByText(/Từ trong thư viện/).waitFor();
+    await page.getByText(/Bạn còn nhớ/).click();
+    await page.getByText('Mitigate the risk.').waitFor();
+    await button(/^I have submitted/).click();
+    await page.getByText(/đúng 1\/2/).waitFor();
+    await check('lesson-feedback');
+    await button('Thử lại').click();
+    await button(/^has mitigated$/).click();
+    await button(/^I submitted/).click();
+    await page.getByText(/đúng 2\/2/).waitFor();
+    await page.goto(origin + '/weak-words');
+    await button(/Spelling/).click();
+    await page.getByText('mitig_te').waitFor();
+    await button(/^e$/).click();
+    await page.getByText(/different letter/).waitFor();
+    await button(/^a$/).click();
+    await page.getByText(/mitigete → mitigate/).waitFor();
+    await page.getByText(/mitigate \/ migrate/).click();
+    await button(/^migrate$/).click();
+    await page.locator('p[role=status]').filter({hasText:/✗ mitigate/}).waitFor();
+    await button(/Next meaning/).click();
+    await button(/^migrate$/).click();
+    await page.locator('p[role=status]').filter({hasText:/✓ migrate/}).waitFor();
+    await page.getByText(/Compare meanings/).click();
+    await page.getByText('Birds migrate.').waitFor();
+    await check('repairs');
+    assert.deepEqual(writes,[]);
     await page.goto(origin + '/grammar');
     await page.getByText('Full lesson', { exact: true }).first().waitFor();
     await check('topics');

@@ -212,7 +212,7 @@ export function ScopeSelector({
         )}
         {pausedCount > 0 && (
           <p className="text-center text-xs text-slate-500">
-            {t(`${pausedCount} paused words left out.`, `Đã bỏ qua ${pausedCount} từ tạm dừng.`)} <Link href="/weak-words" className="font-semibold text-blue-600 hover:underline">{ui("Resume them")}</Link> {ui("under Weak words.")}
+            {t(`${pausedCount} paused words left out.`, `Đã bỏ qua ${pausedCount} từ tạm dừng.`)} <Link href="/weak-words?subject=vocabulary" className="font-semibold text-blue-600 hover:underline">{ui("Resume them")}</Link> {ui("under Weak words.")}
           </p>
         )}
         {overdueTotal >= BACKLOG_RESTART_THRESHOLD && overdueTotal > (dailyPrefs.maxReviews || 50) && examPhase !== 'day-before' && (
