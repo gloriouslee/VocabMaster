@@ -23,7 +23,8 @@ import {
   Plus,
 } from 'lucide-react';
 import { getFolderScopeIds } from '@/lib/folderScope';
-import { looseKey, matchesLoose } from '@/lib/normalizeWord';
+import { matchesLibraryWord } from '@/lib/librarySearch';
+import { looseKey } from '@/lib/normalizeWord';
 import { DashboardWord, Folder, VocabStatus } from '@/types';
 import { speak } from '@/lib/speech';
 
@@ -73,12 +74,16 @@ export function VocabTable({
   const translate = useLabel();
   const t = useText();
   const [picks, setPicks] = useState<string[]>([]);
-  const picked = vocabularies.filter(w => picks.includes(w.id));
+  const picked = useMemo(() => {
+    const selected = new Set(picks);
+    return selected.size ? vocabularies.filter(w => selected.has(w.id)) : [];
+  }, [picks,vocabularies]);
   const activeIds = picked.filter(w => !w.suspendedAt).map(w => w.id);
   const [folder, setFolder] = useState('');
   const [moving, setMoving] = useState(false);
   const [notice, setNotice] = useState('');
   const [favorites, setFavorites] = useState<string[]>([]);
+  const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const [favoriteKey, setFavoriteKey] = useState('');
   const [history, setHistory] = useState<ReturnType<typeof profilesFor>>();
   const [selected, setSelected] = useState<DashboardWord>();
@@ -157,30 +162,23 @@ export function VocabTable({
   const [page, setPage] = useState(0);
 
   const filtered = useMemo(() => vocabularies.filter((vocab) => {
-    const matchesSearch = !query || [
-      vocab.word,
-      vocab.meaning,
-      vocab.example || '',
-      vocab.phonetic || '',
-      vocab.level || '',
-    ].some((value) => matchesLoose(value, query));
+    if (folderScope && (!vocab.folderId || !folderScope.has(vocab.folderId))) return false;
     const profile = history?.get(vocab.id);
     const matchesStatus = statusFilter === 'all' || vocab.status === statusFilter ||
       (statusFilter === 'due' && !vocab.suspendedAt && vocab.status !== 'new' && Date.parse(vocab.nextReviewAt) <= Date.now()) ||
       (statusFilter === 'recent' && Date.parse(vocab.createdAt) >= Date.now() - 7 * 86400000) ||
-      (statusFilter === 'favorite' && favorites.includes(vocab.id)) ||
+      (statusFilter === 'favorite' && favoriteIds.has(vocab.id)) ||
       (statusFilter === 'paused' && vocab.suspendedAt) ||
       (statusFilter === 'missing' && !vocab.example?.trim()) ||
       (statusFilter === 'forgotten' && (profile?.recall?.filter(a => a.outcome === 'miss').length ?? 0) >= 2) ||
       ((statusFilter === 'spelling' || statusFilter === 'recall' || statusFilter === 'listening') &&
         profile?.[statusFilter]?.some(a => a.outcome !== 'pass'));
-    return matchesSearch && matchesStatus &&
-      (!folderScope || (vocab.folderId !== null && folderScope.has(vocab.folderId)));
+    return matchesStatus && matchesLibraryWord(vocab, query);
   }).sort((a, b) => {
     if (sortBy === 'az') return a.word.localeCompare(b.word);
     if (sortBy === 'due') return new Date(a.nextReviewAt).getTime() - new Date(b.nextReviewAt).getTime();
     return 0; // The query already returns newest first.
-  }), [vocabularies, query, statusFilter, folderScope, sortBy, history, favorites]);
+  }), [vocabularies, query, statusFilter, folderScope, sortBy, history, favoriteIds]);
 
   useEffect(() => { setPage(0); }, [selectedFolderId, sortBy, statusFilter, query]);
   useEffect(() => { setPage((current) => Math.min(current, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1))); }, [filtered.length]);

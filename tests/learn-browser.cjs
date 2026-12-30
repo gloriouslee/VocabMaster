@@ -211,7 +211,11 @@ async function test() {
     }
     assert(keyboardChecked);
     await btn('Retry save').waitFor();
-    await btn('Retry save').click();
+    // Server committed, but the response was lost. Reconnect must reuse the same attempt.
+    await page.evaluate(() => localStorage.setItem('linguadesk.reliability.v1','on'));
+    await ctx.setOffline(true);
+    await page.getByText(/Offline\. Keep this tab/).waitFor();
+    await ctx.setOffline(false);
     await page.getByText(/Saved 4 words/).waitFor();
     await width();
     assert.equal(await draft(),null);

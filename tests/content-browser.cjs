@@ -32,7 +32,9 @@ async function test(){
       case 'get_collection': return send([{title:'Environment',word_count:8,level:'B2',visibility:'public',tags:[],subscriber_count:1}]);
       case 'get_collection_words': return send(rows);
       case 'vocabularies': return send(rows.slice(0,3));
-      case 'quiz_results': return send([{created_at:now,quiz_result_folders:[],answer_details:rows.slice(0,3)
+      case 'mistake_logs': return send([{id:'m1',vocabulary_id:'word-0',created_at:now,word:'mitigate',meaning:'reduce',
+        user_answer:'mitigete',correct_answer:'mitigate',resolved:true}]);
+      case 'quiz_results': return send([{id:'q1',total_questions:3,correct_count:2,wrong_count:1,score_percent:67,created_at:now,quiz_result_folders:[],answer_details:rows.slice(0,3)
         .map((r,i)=>({mode:'typing',correct:i!==0,vocabulary_id:r.id}))}]);
       case 'review_logs': return send([{rating:'good',vocabulary_id:rows[0].id}]);
       case 'activity_summary_v2': return send({answers_today:0,reviews_today:0,new_today:0,due_now:0,current_streak:0});
@@ -84,6 +86,39 @@ async function test(){
     await button(/Review word use/).click();
     await page.getByText(/Target words found · 2\/3/).waitFor();
     await widths();
+    await page.goto(origin+'/settings');
+    const pilot = page.getByRole('checkbox',{name:'Enable on this browser'});
+    await pilot.check();
+    const download = page.waitForEvent('download');
+    await button(/^Download history$/).click();
+    const file = await download;
+    const data = JSON.parse(require('node:fs').readFileSync(await file.path(),'utf8'));
+    assert.equal(data.owner,id);
+    assert.equal(data.mistakes[0].resolved,true);
+    assert.equal(data.quizzes[0].answers.length,3);
+    const upload = value => page.getByLabel('History file',{exact:true}).setInputFiles({
+      name:'history.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))
+    });
+    await upload({...data,owner:'other'});
+    await page.getByText(/Could not complete this action/).waitFor();
+    assert.equal(await button(/Restore local archive/).count(),0);
+    for (let n=0;n<2;n++) {
+      await upload(data);
+      await button(/Restore local archive/).click();
+      await page.getByText(/Local archive updated/).waitFor();
+      await page.getByText(/On this browser · 1 quiz results · 1 mistakes/).waitFor();
+    }
+    await page.reload();
+    await page.getByText(/On this browser · 1 quiz results · 1 mistakes/).waitFor();
+    await page.locator('#reliability summary').filter({hasText:/Mistakes/}).click();
+    await page.getByText('mitigete',{exact:true}).waitFor();
+    await widths();
+    await button(/Remove local archive/).click();
+    await button(/Confirm removal/).click();
+    await page.getByText(/On this browser ·/).waitFor({state:'detached'});
+    await pilot.uncheck();
+    await button(/^Download history$/).waitFor({state:'hidden'});
+    console.log('History export, owner isolation, repeated restore, reload, local removal and pilot opt-out passed.');
     assert.deepEqual(errors,[]);
     assert.deepEqual(writes,[]);
     console.log('Sample quiz, editable quality report, weekly report, reading and writing passed at four widths without writes.');

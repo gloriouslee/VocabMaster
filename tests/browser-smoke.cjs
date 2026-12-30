@@ -103,8 +103,17 @@ async function main() {
     await button(/Next question/).click();
     await input.fill('example'+(await page.getByText(/^meaning [01]$/).first().innerText()).split(' ')[1]);
     await button(/^Check$/).click();
+    await page.evaluate(() => localStorage.setItem('linguadesk.reliability.v1','on'));
+    await ctx.setOffline(true);
+    await page.getByText(/Offline\. Keep this tab open until/).waitFor();
     await button(/View results/).click();
+    await page.getByText(/Offline\. Keep this tab open to retry/).waitFor();
+    assert.equal(quizWrites,0);
+    await ctx.setOffline(false);
     await page.getByText(/Flagged for review/).waitFor();
+    assert.equal(quizWrites,1);
+    await page.evaluate(() => localStorage.removeItem('linguadesk.reliability.v1'));
+    console.log('Offline quiz reconnected with one save.');
     assert.equal(quiz.p_answers[0].flagged,true);
     assert.equal(quiz.p_reviews.length,0);
     await checkWidth();
@@ -215,7 +224,7 @@ async function main() {
     assert.equal(writes,2);
     console.log('Offline, undo, reload and stale second tab passed');
 
-    for (size of [40,1000,10000]) {
+    for (size of [40,1000,10000,50000]) {
       const times=[];
       for (let i=0;i<Number(process.env.RUNS || 3);i++) {
         session=null;

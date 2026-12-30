@@ -14,6 +14,7 @@ import { readLearning, writeLearning } from '@/lib/learningDraft';
 import { HAN_SCRIPT } from '@/lib/speech';
 import { FlashcardDeck, StudySummaryStats } from '@/components/study/FlashcardDeck';
 import { StorageService } from '@/lib/storage';
+import { useReconnect } from '@/components/common/Connection';
 import { recoverReviews } from '@/lib/pendingReviews';
 import { Folder, StudyWord, Vocabulary } from '@/types';
 import { Rating } from '@/lib/spacedRepetition';
@@ -75,6 +76,14 @@ export default function StudyPage() {
   const [studySession, setStudySession] = useState<Awaited<ReturnType<typeof StorageService.getActiveStudySession>>>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  useReconnect(() => {
+    if (loadError && !isLoading && !learning) {
+      setLoadError(null);
+      setIsLoading(true);
+      setReload(n => n+1);
+    }
+  });
   const [isStarting, setIsStarting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<StudyPrefs>(DEFAULT_STUDY_PREFS);
@@ -172,7 +181,7 @@ export default function StudyPage() {
       })
       .catch((error) => setLoadError(error instanceof Error ? ui(error.message) : ui("Unable to load study data.")))
       .finally(() => setIsLoading(false));
-  }, [ui]);
+  }, [ui,reload]);
 
   // The exam's final week locks new words and puts weak cards first; the day before is a light review.
   const finalWeek = finalWeekQueueOptions(examPhase(examGoal));

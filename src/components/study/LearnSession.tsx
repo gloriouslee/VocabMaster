@@ -2,7 +2,9 @@
 
 import { useMessage } from '@/components/Appearance';
 import { useLabel, useText } from '@/components/Appearance';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReconnect } from '@/components/common/Connection';
+import { pilotActive } from '@/lib/reliability';
 import { ContextPractice } from './ContextPractice';
 import Link from 'next/link';
 import { ArrowRight, Check, CircleHelp, Pause, Volume2 } from 'lucide-react';
@@ -88,8 +90,12 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
     } catch (e) { setError(errorText(e)); }
   }
 
-  async function submit(session: LearningSession) {
+  const submit = useCallback(async (session: LearningSession) => {
     if (saving.current) return;
+    if (!session.practice && pilotActive() && !navigator.onLine) {
+      setError(t('Saved on this device. Waiting for a connection.', 'Đã lưu trên thiết bị. Đang chờ kết nối.'));
+      return;
+    }
     saving.current = true;
     setError('');
     try {
@@ -101,9 +107,12 @@ export function LearnSession({ initial, onPause }: { initial: LearningSession; o
       setError(errorText(e));
       saving.current = false;
     }
-  }
+  }, [t]);
 
-  useEffect(() => { if (s.finished) void submit(s); }, [s]);
+  useReconnect(() => {
+    if (s.finished && error && saved === null) void submit(s);
+  });
+  useEffect(() => { if (s.finished) void submit(s); }, [s,submit]);
   useEffect(() => {
     if (s.finished) return;
     title.current?.focus({ preventScroll: true });

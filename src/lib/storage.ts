@@ -9,6 +9,7 @@ import type { ReviewChange, TodayActivity } from './dailyPlan';
 import { normalizeWord } from './normalizeWord';
 import { DEFAULT_LEVEL } from './vocabDefaults';
 import { Backup, orderFoldersParentFirst } from './backup';
+import { searchRows, shareSearchRows } from './librarySearch';
 import { STARTER_PACK } from './starterPack';
 import { DAILY_CHALLENGE } from './rewards';
 
@@ -415,13 +416,20 @@ export const StorageService = {
     return data?.[0];
   },
 
+  async getSearchWords(): Promise<DashboardWord[]> {
+    const owner = await currentUserId();
+    const rows = await (searchRows(owner) ?? this.getDashboardWords());
+    if (owner !== await currentUserId()) throw Error('Account changed');
+    return rows;
+  },
+
   async getDashboardWords(): Promise<DashboardWord[]> {
     const userId = await currentUserId();
     const columns = 'id,folder_id,word,meaning,word_type,phonetic,level,example,status,next_review_at,interval_days,repetitions,ease_factor,suspended_at,created_at';
-    const rows = await fetchLibrary((from, to) =>
+    return shareSearchRows(userId, fetchLibrary((from, to) =>
       client().from('vocabularies').select(columns, from === 0 ? { count: 'exact' } : {})
-        .eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to));
-    return rows.map(mapDashboardWord);
+        .eq('user_id', userId).order('created_at', { ascending: false }).order('id').range(from, to))
+      .then(rows => rows.map(mapDashboardWord)));
   },
 
   async getStudyWords(): Promise<StudyWord[]> {
@@ -770,6 +778,13 @@ export const StorageService = {
     });
     if (error) throw new Error(error.message);
     return mapQuizResult(data, result.folderIds || []);
+  },
+
+  async getMistakeHistory(): Promise<MistakeLog[]> {
+    const userId = await currentUserId();
+    const rows = await fetchAll((from,to) => client().from('mistake_logs').select('*')
+      .eq('user_id',userId).order('created_at',{ascending:false}).order('id').range(from,to));
+    return rows.map(mapMistake);
   },
 
   async getMistakeLogs(): Promise<MistakeLog[]> {

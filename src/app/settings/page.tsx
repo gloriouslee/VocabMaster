@@ -1,7 +1,7 @@
 'use client';
 
 import { useMessage } from '@/components/Appearance';
-import { useLabel } from '@/components/Appearance';
+import { useLabel, useText } from '@/components/Appearance';
 import { GrammarPlan } from '@/components/grammar/Plan';
 import { grammar, grammarEnabled, type RestoreCounts } from '@/lib/grammar/api';
 import { AppearanceSettings } from '@/components/Appearance';
@@ -26,7 +26,8 @@ import {
 } from '@/lib/dailyPlan';
 import { ExamGoal, loadExamGoal, planForExam, saveExamGoal } from '@/lib/examGoal';
 import type { Vocabulary } from '@/types';
-import { createBackup, parseBackup, previewBackupRestore } from '@/lib/backup';
+import { ReliabilitySettings } from '@/components/common/ReliabilitySettings';
+import { MAX_BACKUP_FILE_BYTES, createBackup, parseBackup, previewBackupRestore } from '@/lib/backup';
 import { STARTER_PACK_SIZE } from '@/lib/starterPack';
 import {
   AUTO_SPEAK_KEY,
@@ -71,6 +72,7 @@ function NoticeText({ notice }: { notice: Notice }) {
 export default function SettingsPage() {
   const ui = useMessage();
   const translate = useLabel();
+  const t = useText();
   const [prefs, setPrefs] = useState<DailyPrefs>(DEFAULT_DAILY_PREFS);
   const [leechThreshold, setLeechThreshold] = useState<number | null>(DEFAULT_LEECH_THRESHOLD);
   const [accent, setAccent] = useState<'en-US' | 'en-GB'>('en-US');
@@ -88,7 +90,7 @@ export default function SettingsPage() {
   const avatarInput = useRef<HTMLInputElement>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [nameDraft, setNameDraft] = useState('');
-  const [restorePreview, setRestorePreview] = useState<{ counts?: RestoreCounts; file: File; backup: ReturnType<typeof parseBackup>; foldersCreated: number; added: number; skipped: number } | null>(null);
+  const [restorePreview, setRestorePreview] = useState<{ owner: string; counts?: RestoreCounts; file: File; backup: ReturnType<typeof parseBackup>; foldersCreated: number; added: number; skipped: number } | null>(null);
 
   const loadProfile = async () => {
     if (!supabase) return;
@@ -191,9 +193,11 @@ export default function SettingsPage() {
   const handleExport = async () => {
     setIsBusy(true);
     try {
+      const owner = await StorageService.currentUserId();
       const [folders, words] = await Promise.all([StorageService.getFolders(), StorageService.getVocabularies()]);
       const backup = createBackup(folders, words);
       if (grammarEnabled) backup.grammar = await grammar('export').catch(() => undefined);
+      if (owner !== await StorageService.currentUserId()) throw Error(t('Account changed. Reload before exporting.','Tài khoản đã thay đổi. Tải lại trang trước khi xuất.'));
       const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -213,10 +217,14 @@ export default function SettingsPage() {
   const handleRestore = async (file: File) => {
     setIsBusy(true);
     try {
+      setRestorePreview(null);
+      if (file.size > MAX_BACKUP_FILE_BYTES) throw Error(t('Library backup exceeds 25 MB.','Tệp thư viện vượt giới hạn 25 MB.'));
+      const owner = await StorageService.currentUserId();
       const backup = parseBackup(await file.text());
       const { words, folders } = await refreshLibrary();
       const counts = backup.grammar ? await grammar('preview', { backup: backup.grammar }) : undefined;
-      setRestorePreview({ counts, file, backup, ...previewBackupRestore(backup, folders, words) });
+      if (owner !== await StorageService.currentUserId()) throw Error(t('Account changed. Reload the page.','Tài khoản đã thay đổi. Hãy tải lại trang.'));
+      setRestorePreview({ owner, counts, file, backup, ...previewBackupRestore(backup, folders, words) });
     } catch (error) {
       say('backup', 'error', error instanceof Error ? ui(error.message) : ui("Unable to restore this backup."));
     } finally {
@@ -229,6 +237,10 @@ export default function SettingsPage() {
     if (!restorePreview) return;
     setIsBusy(true);
     try {
+      if (restorePreview.owner !== await StorageService.currentUserId()) {
+        setRestorePreview(null);
+        throw Error(t('Account changed. Reopen your backup.','Tài khoản đã thay đổi. Hãy mở lại bản sao lưu.'));
+      }
       if (restorePreview.backup.grammar) await grammar('restore', { backup: restorePreview.backup.grammar });
       const result = await StorageService.restoreBackup(restorePreview.backup);
       say('backup', 'ok', ui("Restored {0} words ({1} already existed) and created {2} folders.", result.added, result.skipped, result.foldersCreated));
@@ -446,6 +458,7 @@ export default function SettingsPage() {
           </div>
         </Section>
 
+        <ReliabilitySettings />
         <Section id="backup-restore" title={ui("Backup and restore")} description={ui("Download words, folders and schedules. Grammar history restores to the original account, keeping newer progress. Published sets remain managed by their publishers. Vocabulary quiz history and mistake logs are excluded.")}>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={() => void handleExport()} disabled={isBusy} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">{ui("Download backup")}</button>

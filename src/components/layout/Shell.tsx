@@ -17,6 +17,9 @@ import { StorageService } from '@/lib/storage';
 import { UserStats } from '@/types';
 import { clearAuthTokensFromUrl, recoveryLink, supabase } from '@/lib/supabase';
 import { SETTINGS_UPDATED_EVENT, clearLocalSettings, syncSettingsFromServer } from '@/lib/settings';
+import { Connection } from '@/components/common/Connection';
+import { clearSearchRows } from '@/lib/librarySearch';
+import { notifyOtherTabs, pilotActive, refreshKey } from '@/lib/reliability';
 import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 import { authPathFor } from '@/lib/authRedirect';
 import { Profile, profileFromUser } from '@/lib/profile';
@@ -109,7 +112,20 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
     const refreshPreferences = () => {
       setToday((current) => (current ? todaySummary(current, current.dueNow) : current));
     };
-    window.addEventListener(STUDY_ACTIVITY_EVENT, refreshStudySummary);
+    const localChange = () => {
+      clearSearchRows();
+      refreshStudySummary();
+      if (pilotActive()) notifyOtherTabs();
+    };
+    const remoteChange = (event: StorageEvent) => {
+      if (event.key !== refreshKey || !pilotActive()) return;
+      clearSearchRows();
+      refreshStudySummary();
+    };
+    const reconnect = () => { if (pilotActive()) refreshStudySummary(); };
+    window.addEventListener('online', reconnect);
+    window.addEventListener('storage', remoteChange);
+    window.addEventListener(STUDY_ACTIVITY_EVENT, localChange);
     window.addEventListener(SETTINGS_UPDATED_EVENT, refreshPreferences);
 
     void supabase.auth.getSession().then(({ data, error }) => {
@@ -136,7 +152,9 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
 
     return () => {
       active = false;
-      window.removeEventListener(STUDY_ACTIVITY_EVENT, refreshStudySummary);
+      window.removeEventListener('online', reconnect);
+      window.removeEventListener('storage', remoteChange);
+      window.removeEventListener(STUDY_ACTIVITY_EVENT, localChange);
       window.removeEventListener(SETTINGS_UPDATED_EVENT, refreshPreferences);
       authListener.subscription.unsubscribe();
     };
@@ -184,6 +202,7 @@ export function Shell({ children, requireAuth = true, hideMobileNav = false }: S
           <Header stats={stats} userEmail={userEmail} profile={profile} onSignOut={handleSignOut} onMenuClick={() => setMenuOpen(true)} />
         </div>
         <main id="main-content" tabIndex={-1} className="outline-none flex-1 p-4 md:p-6 lg:p-8 max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))] max-w-[1440px] w-full mx-auto">
+          <Connection />
           {banner && (
             <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
               <span className="flex-1">{ui(banner)}</span>

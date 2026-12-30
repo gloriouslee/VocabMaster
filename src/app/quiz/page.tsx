@@ -32,6 +32,7 @@ import {
 } from '@/lib/quizBuilder';
 import { getFolderScopeIds } from '@/lib/folderScope';
 import { SETTINGS_UPDATED_EVENT, persistSetting } from '@/lib/settings';
+import { pilotActive } from '@/lib/reliability';
 import { STUDY_ACTIVITY_EVENT } from '@/lib/events';
 
 const SESSION_KEY = 'vocabmaster.quizSession';
@@ -137,6 +138,12 @@ function VocabularyPage() {
   const [vocabularies, setVocabularies] = useState<DashboardWord[]>([]);
   const [history, setHistory] = useState<QuizResult[]>([]);
   const sessionKey = useRef('');
+  const lastSnapshot = useRef<string | null | undefined>(undefined);
+  const snapshotChanged = () => {
+    if (lastSnapshot.current === undefined) return false;
+    try { return localStorage.getItem(sessionKey.current) !== lastSnapshot.current; }
+    catch { return false; }
+  };
   const attemptId = useRef('');
   const [storageWarning, setStorageWarning] = useState(false);
   const [weakStats, setWeakStats] = useState<Map<string, WeakWordStats>>(new Map());
@@ -197,6 +204,8 @@ function VocabularyPage() {
         setHistory(results);
         sessionKey.current = SESSION_KEY + '.' + ownerId;
         setWeakStats(stats);
+        try { lastSnapshot.current = localStorage.getItem(sessionKey.current); }
+        catch { lastSnapshot.current = undefined; }
         setSnapshot(readSnapshot(words, sessionKey.current));
       })
       .catch((error) => setLoadError(error instanceof Error ? ui(error.message) : ui("Unable to load quiz data.")))
@@ -205,10 +214,13 @@ function VocabularyPage() {
   }, [ui]);
 
   const persistSnapshot = (next: QuizSnapshot | null) => {
+    if (snapshotChanged()) { setStorageWarning(true); return; }
     setSnapshot(next);
     try {
-      if (next) window.localStorage.setItem(sessionKey.current, JSON.stringify(next));
+      const raw = next ? JSON.stringify(next) : null;
+      if (raw) window.localStorage.setItem(sessionKey.current, raw);
       else window.localStorage.removeItem(sessionKey.current);
+      lastSnapshot.current = raw;
       setStorageWarning(false);
     } catch {
       setStorageWarning(true);
@@ -366,6 +378,10 @@ function VocabularyPage() {
       persistSnapshot(null);
       setScheduleNote(ui("All questions were excluded. No result or review changes were saved."));
     } else if (!isPractice) {
+      if (pilotActive() && !navigator.onLine) throw Error(t("Offline. Keep this tab open to retry when connected.","Mất mạng. Giữ trang mở để thử lưu lại khi có kết nối."));
+      if (sessionKey.current !== SESSION_KEY + '.' + await StorageService.currentUserId())
+        throw Error(t("Account changed. Return to the original account to save.","Tài khoản đã thay đổi. Hãy quay lại tài khoản ban đầu để lưu."));
+      if (snapshotChanged()) throw Error(ui("This session changed in another tab. Reload to use the latest progress."));
       const reviewOutcomes = quizSettings.applyToSchedule ? quizReviewOutcomes(answers) : [];
       const result = await StorageService.saveQuizResult(attemptId.current, {
         folderIds, quizSource: quizSettings.source, quizFormat: quizSettings.format,

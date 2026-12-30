@@ -7,6 +7,7 @@ import { grammarEnabled } from '@/lib/grammar/api';
 import { topics } from '@/lib/grammar/catalog';
 import { Search } from 'lucide-react';
 import { StorageService } from '@/lib/storage';
+import { topMatches } from '@/lib/librarySearch';
 import { looseKey, matchesLoose } from '@/lib/normalizeWord';
 import { DashboardWord } from '@/types';
 
@@ -19,6 +20,7 @@ export function GlobalSearch() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const loadingRef = useRef(false);
+  const [failed, setFailed] = useState(false);
   const [term, setTerm] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -27,9 +29,10 @@ export function GlobalSearch() {
   const ensureWords = () => {
     if (words || loadingRef.current) return;
     loadingRef.current = true;
-    void StorageService.getDashboardWords()
+    setFailed(false);
+    void StorageService.getSearchWords()
       .then(setWords)
-      .catch(() => setWords([]))
+      .catch(() => setFailed(true))
       .finally(() => {
         loadingRef.current = false;
       });
@@ -64,14 +67,7 @@ export function GlobalSearch() {
             href: '/grammar/' + t.code,
           }))
       : [];
-    const vocabulary = (words || [])
-      .filter((word) =>
-        [word.word, word.meaning, word.phonetic, word.example, word.wordType, word.level].some((field) =>
-          matchesLoose(field, query),
-        ),
-      )
-      .sort((a, b) => Number(looseKey(b.word).startsWith(query)) - Number(looseKey(a.word).startsWith(query)))
-      .slice(0, MAX_RESULTS - grammar.length)
+    const vocabulary = topMatches(words || [],query,MAX_RESULTS - grammar.length)
       .map((w) => ({
         id: w.id,
         word: w.word,
@@ -157,7 +153,11 @@ export function GlobalSearch() {
       )}
       {expanded && (
         <div className="search-results absolute inset-x-0 top-full z-50 mt-1 max-h-[60svh] overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-          {!results.length && (
+          {failed && <button type="button" className="min-h-11 px-3 text-sm text-blue-700"
+            onMouseDown={e => e.preventDefault()} onClick={ensureWords}>
+            {t('Retry loading words','Thử tải lại từ')}
+          </button>}
+          {!failed && !results.length && (
             <p role="status" className="break-words px-3 py-2 text-sm text-slate-600">
               {words ? t('No matches for', 'Không tìm thấy kết quả cho') + ' “' + term.trim() + '”' : translate("Searching…")}
             </p>

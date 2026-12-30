@@ -1,6 +1,7 @@
 'use client';
 
 import { useMessage } from '@/components/Appearance';
+import { useReconnect } from '@/components/common/Connection';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, CheckCircle2, XCircle, ArrowRight, LogOut, AlertTriangle, Lightbulb } from 'lucide-react';
 import { QuizAnswer, QuizQuestion, TYPE_LABELS, isAnswerCorrect, isNearSpelling, isTypedType } from '@/lib/quizBuilder';
@@ -97,6 +98,9 @@ export function QuizSession({ questions, initialAnswers = [], initialHint, mode,
     setTyped('');
   };
 
+  useReconnect(() => {
+    if (error && !isSaving && pendingRef.current) void handleNext();
+  });
   const latest = useRef({ submitAnswer, handleNext, question, isAnswered, speak });
   latest.current = { submitAnswer, handleNext, question, isAnswered, speak };
 
